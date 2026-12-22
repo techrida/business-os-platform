@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/sign-off-a-project-milestone",
+    "title": "How do I sign off a project milestone?",
+    "shortTitle": "Sign off a milestone",
+    "description": "Accept a delivered project milestone in the Customer Portal by attaching sign-off evidence in the Sign off milestone dialog.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects -> Milestones",
+    "permissions": [],
+    "prerequisites": [
+      "Your account is enabled to sign off milestones.",
+      "The project is not completed and the milestone requires your sign-off and is not already accepted or cancelled."
+    ],
+    "keywords": [
+      "sign off",
+      "milestone",
+      "acceptance",
+      "sign-off evidence",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 240,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-milestones-tab",
+      "title": "Open the project Milestones tab",
+      "summary": "Select Projects in the top bar, open the project, and choose the Milestones tab.",
+      "uiTargets": [
+        "Projects",
+        "Milestones"
+      ]
+    },
+    {
+      "id": "select-sign-off",
+      "title": "Select Sign off on the milestone",
+      "summary": "Find the milestone card marked Delivered or In progress and select Sign off.",
+      "uiTargets": [
+        "Sign off"
+      ]
+    },
+    {
+      "id": "review-dialog",
+      "title": "Review the Sign off milestone dialog",
+      "summary": "The dialog asks you to confirm that you accept the milestone for the project.",
+      "uiTargets": [
+        "Sign off milestone"
+      ]
+    },
+    {
+      "id": "upload-evidence",
+      "title": "Upload the sign-off evidence",
+      "summary": "Under Sign-off evidence, select Upload or drop the document that records your acceptance. Wait for the Ready status after the file check passes.",
+      "uiTargets": [
+        "Sign-off evidence",
+        "Upload",
+        "Ready"
+      ]
+    },
+    {
+      "id": "confirm-sign-off",
+      "title": "Select Sign off milestone",
+      "summary": "Select Sign off milestone. The button shows Signing off... while the sign-off is recorded.",
+      "uiTargets": [
+        "Sign off milestone"
+      ]
+    },
+    {
+      "id": "check-result",
+      "title": "Check the updated milestone",
+      "summary": "A toast says Milestone signed off. The milestone badge becomes Accepted and the project progress updates.",
+      "uiTargets": [
+        "Milestone signed off.",
+        "Accepted"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Delivered -> Accepted",
+    "toastCopy": "Milestone signed off.",
+    "redirectPath": "/projects/[id]",
+    "downstreamEffects": [
+      "The milestone shows Accepted and the project progress percentage rises.",
+      "The company team sees your sign-off and evidence.",
+      "A linked payment schedule milestone may become ready for billing."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Sign off button not shown?",
+      "answer": "The milestone may not need your sign-off, may already be accepted or cancelled, the project may be completed, or your account is not enabled for sign-off."
+    },
+    {
+      "question": "Why is the Sign off milestone button disabled in the dialog?",
+      "answer": "Wait for the uploaded evidence file to finish checking and show Ready. A rejected or unscanned file cannot be used."
+    },
+    {
+      "question": "What if the sign-off fails to send?",
+      "answer": "If the sign-off cannot be confirmed, check the milestone card before trying again. If the error continues, reload the project page."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review milestone status, due date, and deliverables.",
+      "Sign off a milestone that requires your acceptance.",
+      "Attach the document that records your acceptance and see your progress update."
+    ],
+    "staysInternal": [
+      "How the company records your acceptance and prepares the next delivery step.",
+      "Internal delivery planning notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/review-a-uat-package",
+      "title": "Review a UAT package",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Record a UAT decision after testing deliveries."
+    },
+    {
+      "slug": "portal/customer/track-delivery-milestones-and-upload-evidence",
+      "title": "Track delivery milestones and upload evidence",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Use the full Milestones tab."
+    },
+    {
+      "slug": "portal/customer/projects-detail",
+      "title": "Project Detail and Tabs",
+      "type": "portal",
+      "estimatedMinutes": 5,
+      "description": "Understand the project tabs."
+    }
+  ]
+}

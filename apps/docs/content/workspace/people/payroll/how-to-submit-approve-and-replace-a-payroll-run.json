@@ -1,0 +1,168 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-submit-approve-and-replace-a-payroll-run",
+    "title": "How to submit, approve, cancel, or replace a payroll run",
+    "shortTitle": "Submit, approve & replace runs",
+    "description": "Send a calculated payroll run for approval, lock it with a second person's decision, return it for correction, cancel an unapproved run, or replace a locked run before salaries are paid.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "finance",
+      "hr",
+      "accountant"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/payroll/runs/[id]",
+    "sidebarPath": "People → Payroll → Runs",
+    "permissions": [
+      "payroll.run.read",
+      "payroll.run.prepare",
+      "approvals.requests.act"
+    ],
+    "prerequisites": [
+      "The run is Calculated with zero unresolved blockers.",
+      "The calculation is current (inputs, salaries, and settings unchanged since calculation).",
+      "The approver is a different active person from the preparer and can act on Payroll run requests in Inbox."
+    ],
+    "keywords": [
+      "submit payroll run",
+      "approve payroll",
+      "lock payroll",
+      "replace payroll run",
+      "supersede",
+      "cancel payroll run",
+      "separation of duties",
+      "approval"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 172,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-a-calculated-run",
+      "title": "Open the Calculated run and confirm there are no blockers",
+      "summary": "Open /payroll/runs/[id] from People → Payroll → Runs. The Summary status is Calculated and the Problems panel shows 0 stop the run. Submit is disabled while blockers remain; fix the problems and calculate again first.",
+      "uiTargets": [
+        "Runs",
+        "Calculated",
+        "Problems",
+        "Submit"
+      ]
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit and confirm",
+      "summary": "Click Submit. The Submit for approval dialog says Finance and then the Founder approve the run and that you cannot approve a run you prepared. Click Submit. The toast says Sent for approval; Status becomes Waiting for approval and an Approval panel appears on the run page and a Payroll run request appears in approvers' Inbox.",
+      "uiTargets": [
+        "Submit",
+        "Submit for approval",
+        "Sent for approval",
+        "Waiting for approval",
+        "Approval"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Approval snapshot",
+        "body": "Submitting creates an approval request whose snapshot action is lock, with the kind, period name, version, employee count, and trial flag. The preparer's user id is added to the separation-of-duties list, so the preparer cannot decide it."
+      }
+    },
+    {
+      "id": "approve-or-return",
+      "title": "Approve or return the request as a second person",
+      "summary": "An eligible approver opens the request from Inbox (Payroll run) or from the Approval panel on the run page and approves or returns it. Approval changes the run to Locked, marks every payslip Final, marks the input register Used by payroll, and for a non-trial run posts finance.payroll_run.locked to the ledger on the period end date. Returning changes the status back to Calculated so the preparer can fix and recalculate.",
+      "uiTargets": [
+        "Inbox",
+        "Payroll run",
+        "Approval",
+        "Locked",
+        "Final"
+      ]
+    },
+    {
+      "id": "replace-a-locked-run",
+      "title": "Before any payment, click Replace on a locked run and give a reason",
+      "summary": "When no payslip of a locked run is paid, a preparer sees Replace. The Replace this locked run dialog explains that after approval the run's posting is reversed and version {runVersion + 1} starts as a draft. Enter a Reason (up to 500 characters) and click Replace. The toast says Replacement sent for approval; after a second person approves, the old run becomes Superseded with the reason, its locked posting is reversed, and a new Draft run version exists for the month.",
+      "uiTargets": [
+        "Replace",
+        "Replace this locked run",
+        "Reason",
+        "Replacement sent for approval",
+        "Superseded"
+      ]
+    },
+    {
+      "id": "open-outputs-after-lock",
+      "title": "After lock, open Outputs or publish payslips",
+      "summary": "On a locked run the header shows Outputs when you hold payroll.report.read or payroll.payout.read, plus the Payslips to employees publish panel when you hold payroll.payslip.publish. Invoices, reports, salary payments, and employee My payslips now reflect the locked payslips.",
+      "uiTargets": [
+        "Outputs",
+        "Publish payslips",
+        "Payslips to employees"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Calculated → Waiting for approval → Locked; or Locked → Superseded after an approved replacement.",
+    "toastCopy": "Sent for approval / Replacement sent for approval",
+    "redirectPath": "/payroll/runs/[id]",
+    "downstreamEffects": [
+      "Approval consumes the payroll-input register and marks every payslip Final.",
+      "A live (non-trial) lock posts component totals and net pay to the general ledger; employer contributions post separately from net pay.",
+      "A returned request goes back to Calculated and keeps payslips editable only by recalculation.",
+      "Replacing a locked run reverses its posting and creates the next run version as Draft using the same locked inputs."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit disabled or refused?",
+      "answer": "Submit needs a Calculated run with zero blockers, no calculation running, current settings and inputs, and no example settings in force. Fix problems and calculate again; if example settings are in force, make it a trial run or have them signed off."
+    },
+    {
+      "question": "Why does Submit say \"Some payroll settings are still examples. Make this a trial run or have them signed off.\"?",
+      "answer": "A component version or band table in force is marked Example. A non-trial run cannot be submitted while the EXAMPLE_CONFIG exception remains. Either cancel and create the run as Trial, or have the accountant/books administrator record the Payroll sign-off (in this workspace the Record sign-off dialog on Accounting → Books lists Chart of accounts and Posting rules, so ask them to record the Payroll area), then calculate again."
+    },
+    {
+      "question": "Why does it say \"Settings or inputs changed since the calculation; calculate again\"?",
+      "answer": "The run stores a hash of the component versions, band tables, input register, and salaries used. Any change after calculation makes Submit stale. Calculate again and submit the refreshed run."
+    },
+    {
+      "question": "Why can't I approve this run, or why is Replace missing or refused?",
+      "answer": "The preparer cannot approve their own run; a different approver must decide it. Replace appears only on a Locked run with no paid payslips; once any payslip is paid the system refuses replacement with A payslip of this run is already paid."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-create-and-calculate-a-payroll-run",
+      "title": "How to create and calculate a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create, calculate, fix problems, and cancel runs."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-publish-and-unpublish-payslips",
+      "title": "How to publish and unpublish payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Release locked payslips to employees."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-create-salary-payout-batches-and-upload-proof",
+      "title": "How to create salary payout batches and upload bank proof",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Pay net salary from a payroll bank account."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-runs-overview",
+      "title": "Payroll Runs & Approvals Overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read all run states and rules."
+    }
+  ]
+}

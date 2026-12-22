@@ -1,0 +1,131 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/how-to/convert-vendor-submission",
+    "title": "How do I convert a vendor portal submission into a quotation?",
+    "shortTitle": "Convert a vendor submission",
+    "description": "Convert a clean, on-time Vendor Portal submission from the Vendor submissions panel into a quotation.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/rfqs/[id]",
+    "sidebarPath": "Purchasing → RFQs → Vendor submissions",
+    "permissions": [
+      "procurement.sourcing"
+    ],
+    "prerequisites": [
+      "You hold procurement.sourcing.",
+      "The RFQ is Open, the vendor uploaded through the Vendor Portal, the file scan is clean and it arrived by the deadline."
+    ],
+    "keywords": [
+      "vendor submission",
+      "Vendor Portal",
+      "convert quotation",
+      "Checks passed",
+      "Arrived late",
+      "virus scan"
+    ],
+    "order": 43
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "check-submission-badge",
+      "title": "Find a submission with the Checks passed badge",
+      "summary": "On the RFQ open Vendor submissions. Checks passed means convertible; any other badge shows why — Scanning, Waiting for upload, Virus found, File rejected, No file yet, Scan failed or Arrived late.",
+      "uiTargets": [
+        "Vendor submissions",
+        "Checks passed"
+      ]
+    },
+    {
+      "id": "click-convert",
+      "title": "Click Convert on that row",
+      "summary": "Click Convert. The page Convert a vendor submission shows the From facts (Vendor, Sent) and the vendor's file.",
+      "uiTargets": [
+        "Convert",
+        "Convert a vendor submission"
+      ]
+    },
+    {
+      "id": "enter-lines",
+      "title": "Enter the quoted lines",
+      "summary": "Type the lines exactly as when entering a quotation: tick quoted lines, set Quantity, Unit price, Tax code and Description. Vendor and file come from the submission.",
+      "uiTargets": [
+        "From",
+        "Line items",
+        "Quantity",
+        "Unit price",
+        "Tax code"
+      ]
+    },
+    {
+      "id": "convert-to-quotation",
+      "title": "Click Convert to quotation",
+      "summary": "Click Convert to quotation. Redirect to ?quoted=1 with \"The quotation was recorded.\" The submission leaves the waiting list.",
+      "uiTargets": [
+        "Convert to quotation"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Vendor submission consumed → quotation recorded for the submitting vendor",
+    "toastCopy": "The quotation was recorded.",
+    "redirectPath": "/procurement/rfqs/{id}?quoted=1",
+    "downstreamEffects": [
+      "The converted submission disappears from the Vendor submissions waiting list.",
+      "The quotation joins the Quotations table and can be compared, scored and recommended."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can a submission not be converted yet?",
+      "answer": "The file is not clean or still scanning (\"The file from {vendor} cannot be converted yet\" shows the reason). Wait for Checks passed, or reject the submission if the file is infected."
+    },
+    {
+      "question": "Why does a late submission refuse conversion?",
+      "answer": "A submission sent after the quotation deadline cannot be converted (\"This submission was sent after the quotation deadline, so it was not converted. Extend the deadline past the time it was sent to take it.\"). Extend the deadline past the send time, then convert."
+    },
+    {
+      "question": "Why does it say \"That submission is not waiting\"?",
+      "answer": "The submission was already converted, rejected or withdrawn, or another user acted first. Reload the RFQ to see the current Vendor submissions list."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/record-quotation",
+      "title": "How do I enter or revise a vendor's quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a vendor quotation with its document and line items, or revise a non-recommended quotation while the RFQ is open."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/grant-portal-access",
+      "title": "How do I invite a vendor contact to the vendor portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose or create a vendor contact with an email address and grant Vendor Portal access as administrator."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-enter-and-save-count-lines",
+    "title": "How do I enter and save counted quantities?",
+    "shortTitle": "Enter count lines",
+    "description": "Record what is on the shelf for each count line, including serial numbers, and save counts as you go.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse", "accountant", "operations_head"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/counts/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Counts",
+    "permissions": ["inventory.count.enter"],
+    "prerequisites": [
+      "The count is in Counting status (someone clicked Start).",
+      "You hold inventory.count.enter (Warehouse or Founder by default)."
+    ],
+    "keywords": [
+      "count sheet",
+      "counted quantity",
+      "serial numbers",
+      "save counts",
+      "blind count",
+      "stock count"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 260,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Saving as you go\n\nOnly lines you touched are saved on each **Save counts** click. The button stays disabled until at least one line changes. After a save the page shows **Counts saved**. Quantities allow up to four decimal places and cannot be negative. Serial-tracked lines replace the quantity box with a serial entry area; the hidden counted quantity is the number of serials you enter.",
+  "steps": [
+    {
+      "id": "open-counting-count",
+      "title": "Open the count in Counting status",
+      "summary": "From Inventory → Stock tasks → Counts open the count. When it is Counting and you have inventory.count.enter, the Count lines panel shows an editable card for each item and location with the hint \"Enter what you find at each place and save as you go.\"",
+      "uiTargets": ["Inventory → Stock tasks → Counts", "Counting", "Count lines"]
+    },
+    {
+      "id": "enter-quantities",
+      "title": "Enter the counted quantity on each line",
+      "summary": "For non-serial items type the quantity in the Counted box beside the item code, location and, where present, batch number. If the count is not blind, the card also shows \"System quantity {quantity} {unit}\" for reference.",
+      "uiTargets": ["Counted", "System quantity"]
+    },
+    {
+      "id": "enter-serials",
+      "title": "Enter serial numbers for serial-tracked lines",
+      "summary": "Serial-tracked lines show the Serial entry area instead of a quantity box. Enter one serial number per unit you found and watch the live \"N counted\" counter.",
+      "uiTargets": ["Serial numbers", "counted"]
+    },
+    {
+      "id": "save-counts",
+      "title": "Click Save counts",
+      "summary": "Select Save counts whenever you finish a batch of lines and wait through Saving…. The page confirms with \"Counts saved\". Save again after further edits.",
+      "uiTargets": ["Save counts", "Saving…", "Counts saved"],
+      "callout": {
+        "tone": "info",
+        "title": "Save before leaving",
+        "body": "Changes live in the form until saved. Unsaved edits are lost if you reload or navigate away."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Counting (lines saved, status unchanged)",
+    "downstreamEffects": [
+      "Saved quantities and serials appear on the count lines and in the Counted column of the read-only table after saving.",
+      "The Counted progress on the Counts list increases as lines receive a quantity.",
+      "System quantities and variance stay blank until someone with inventory.count.enter submits the count."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why don't I see editable Count lines?",
+      "answer": "Editing requires the count to be in Counting status and your roles to include inventory.count.enter. Before Start, during Draft, or after Submit the lines are read-only or absent. Ask someone with inventory.count.manage to click Start."
+    },
+    {
+      "question": "Why is Save counts disabled?",
+      "answer": "The button stays disabled while no line has changed or while a save is still in progress. Type a quantity or edit a serial list first."
+    },
+    {
+      "question": "Why does saving show \"Enter a count for every line before you save.\"?",
+      "answer": "A line was posted without a counted quantity or serial numbers. Enter a value on every changed line; serial lines count their serial list as the quantity."
+    },
+    {
+      "question": "Why does the card not show a system quantity?",
+      "answer": "The count was created with \"Hide the system quantity while counting\" checked (blind count). Expected quantities stay hidden during counting; the reviewer still sees both during review."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-counts",
+      "title": "Stock Counts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-and-review-a-stock-count",
+      "title": "How do I submit and review a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-count",
+      "title": "How do I create a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

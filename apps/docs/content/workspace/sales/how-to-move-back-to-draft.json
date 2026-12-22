@@ -1,0 +1,94 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-move-back-to-draft",
+    "title": "How to move an approved invoice back to draft",
+    "shortTitle": "Back to draft",
+    "description": "Return an Approved invoice to Draft with a reason so it can be corrected and submitted for approval again.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.issue"],
+    "prerequisites": [
+      "The invoice is in Approved status, for example because its due date passed since approval.",
+      "You hold invoice.issue (Finance; Founder all)."
+    ],
+    "keywords": ["back to draft", "approved invoice", "return to draft", "resubmit", "reason", "invoice"],
+    "lastVerified": "2026-12-21",
+    "order": 26,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-back-to-draft",
+      "title": "Click Back to draft",
+      "summary": "On the approved invoice at /invoices/[id], select Back to draft in the header.",
+      "uiTargets": ["Back to draft"]
+    },
+    {
+      "id": "read-dialog-and-enter-reason",
+      "title": "Read the dialog and enter a reason",
+      "summary": "The Move {name} back to draft dialog explains that the approval will no longer count and the invoice must be submitted again. Enter Reason (required, up to 1000 characters).",
+      "uiTargets": ["Move {name} back to draft", "Reason"],
+      "callout": {
+        "tone": "warning",
+        "title": "The earlier approval does not carry over",
+        "body": "Submitting again opens a new approval request. The reason stays in the invoice history."
+      }
+    },
+    {
+      "id": "confirm-move-to-draft",
+      "title": "Click Move to draft",
+      "summary": "Select Move to draft in the footer; the pending label reads Moving.",
+      "uiTargets": ["Move to draft", "Moving"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved → Draft",
+    "toastCopy": "Back in draft.",
+    "downstreamEffects": [
+      "The approved request stays decided in history, and the previous approval history panel is hidden while the invoice is in draft.",
+      "The invoice can be corrected (manual invoices can edit their due date) and submitted again for a fresh approval request.",
+      "The reason for moving back is kept in the invoice history."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog require a reason?",
+      "answer": "The reason is recorded in the invoice history. An empty reason gives Say why this invoice goes back to draft; over 1000 characters gives Keep the reason under 1000 characters."
+    },
+    {
+      "question": "Why does saving fail with a reload link?",
+      "answer": "The invoice changed since you opened it. Reload the invoice to see its current status; Back to draft only works from Approved."
+    },
+    {
+      "question": "Can I change the due date after moving back?",
+      "answer": "Only a manual tax invoice can edit its due date in draft. An order invoice or a debit note keeps the due date set at issue, and a credit note has no due date of its own."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-edit-due-date",
+      "title": "How to edit an invoice's due date",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

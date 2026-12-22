@@ -1,0 +1,148 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/onboarding-kyc",
+    "title": "Vendor Onboarding and Document Checklist",
+    "shortTitle": "Onboarding & documents",
+    "description": "Check your vendor account status, see which company documents are needed, upload them, and understand each checklist state and deadline date rule.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/onboarding/upload",
+    "sidebarPath": "Account -> Company papers",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal.",
+      "The company has requested one or more onboarding documents from your company."
+    ],
+    "keywords": [
+      "vendor onboarding",
+      "documents",
+      "PAN certificate",
+      "VAT certificate",
+      "tax clearance",
+      "KYC",
+      "KYB"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Your account status\n\nThe **Your account** card shows a status badge and summary:\n\n- **Setting up** - upload the documents below; orders and bills open once your company is approved.\n- **Documents needed** - upload the documents below; orders and bills open once your company is approved.\n- **Documents being checked** - the company has your documents and is checking them.\n- **Approved** - your company is approved; you can see your purchase orders and bills.\n- **Suspended** - your account can still view orders and bills, but cannot send anything new.\n- **Closed** or **Archived** - your account is closed to the portal; contact the person you work with at the company.\n\n### Onboarding checklist\n\nThe checklist table has columns **Document**, **Status**, and **Valid until**. When your account can send documents, a **Send a document** link opens the upload page with that document preselected. If no documents are needed yet, the table says **No documents are required yet.**\n\nPossible requested documents are **PAN certificate**, **VAT certificate**, **Company registration**, **Tax clearance certificate**, **Bank proof**, **Proprietor citizenship**, and **Foreign registration**. Some certificates also need a **Valid until** date, which must be today or later.\n\n### Sending a document\n\nOn the upload page, confirm **Document**, fill **Valid until** when shown, and upload **File** as a PDF or picture (PNG, JPEG, or WebP) up to 25 MB. Select **Send document**; a success alert says **We received your document. Our team will check it.**\n\nIf your company details changed, a warning says **Details changed on {date} by {name}; upload the documents again.** Files sent before the change cannot be used.",
+  "atAGlance": {
+    "where": "Vendor Portal -> Home -> Your account, or Account -> Company papers",
+    "who": "Any signed-in vendor account except a closed or archived account can view and send documents.",
+    "connectsTo": "Home, Account, RFQs, Purchase orders, Bills, and Deliveries once approved."
+  },
+  "stateFlow": [
+    {
+      "label": "Setting up",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Upload the requested documents."
+    },
+    {
+      "label": "Documents needed",
+      "tone": "warning",
+      "branch": "main",
+      "note": "One or more documents are not uploaded, rejected, or expired."
+    },
+    {
+      "label": "Documents being checked",
+      "tone": "info",
+      "branch": "main",
+      "note": "The company has your documents and is checking them."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Orders and bills open for your account."
+    },
+    {
+      "label": "Suspended",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "You can view orders and bills but cannot send new items."
+    },
+    {
+      "label": "Closed / Archived",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The account is closed to the portal."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Accepted documents open the portal",
+      "body": "Orders, bills, and full navigation open once your company is approved."
+    },
+    {
+      "title": "Document states",
+      "body": "Each checklist row shows Not uploaded, Received, Accepted, Rejected, or Expired."
+    },
+    {
+      "title": "Detail changes require new files",
+      "body": "If the company changes your company details, old files cannot be reused; upload every requested document again."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why can I no longer send a document while my account says Documents being checked?",
+      "answer": "The company is checking your documents, so they cannot be changed right now. The company will tell you if anything else is needed."
+    },
+    {
+      "question": "Why was my file refused after the company changed my details?",
+      "answer": "Files uploaded before a company detail change cannot be used. Upload the document again so it matches the updated details."
+    },
+    {
+      "question": "What file types and size are accepted?",
+      "answer": "Upload a PDF or a picture in PNG, JPEG, or WebP format, up to 25 MB. An empty or larger file is refused."
+    },
+    {
+      "question": "Why can I not send documents at all?",
+      "answer": "A closed or archived account, or one without document access, cannot send documents. Contact the person you work with at the company."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See your vendor account status and what it means for orders and bills.",
+      "Review the onboarding checklist with each requested document, its status, and valid-until date.",
+      "Upload a PDF or picture for each requested document, add an expiry date where required, and track its state.",
+      "Re-upload a document if it is rejected, expired, or affected by a company detail change."
+    ],
+    "staysInternal": [
+      "How the company reviews and accepts your documents.",
+      "Internal verification notes and checks."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/complete-vendor-onboarding-kyc",
+      "title": "Complete vendor onboarding and upload documents",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step upload process."
+    },
+    {
+      "slug": "portal/vendor/account",
+      "title": "Vendor Account, Company Papers and Bank Account",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Manage account tabs and bank account requests."
+    },
+    {
+      "slug": "portal/customer/access-and-session-states",
+      "title": "Portal Sign-In, Access and Edge States",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand access notices and sign-in behavior."
+    }
+  ]
+}

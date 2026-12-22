@@ -1,0 +1,218 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations",
+    "title": "Quotations overview",
+    "shortTitle": "Quotations",
+    "description": "Learn how Business OS tracks customer quotes from draft through 13% VAT calculation, NPR approval bands, portal sharing, and acceptance.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": [
+      "sales",
+      "management",
+      "finance",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/quotations",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": [
+      "quotations.view"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "quotation",
+      "quote",
+      "VAT",
+      "13%",
+      "NPR",
+      "FX lock",
+      "maker-checker",
+      "proposal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "full-media"
+  },
+  "atAGlance": {
+    "where": "CRM → Quotations",
+    "who": "Sales prepares quotes; Management or Founder approves above NPR 10,00,000.",
+    "connectsTo": "Opportunities, Customer Portal, Sales Orders, and Invoices."
+  },
+  "anatomyShot": {
+    "id": "quotations-anatomy",
+    "src": "/api/docs-media/workspace/crm/quotations/quotations-anatomy.webp",
+    "alt": "Business OS Quotations overview showing sidebar, header, filters, and quotation list",
+    "caption": "Quotations list tracks drafts through acceptance with 13% VAT totals in NPR.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "nav-quotations",
+        "stepNumber": 1,
+        "label": "CRM → Quotations in sidebar",
+        "xPct": 0.94,
+        "yPct": 68.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "quotation-filters",
+        "stepNumber": 2,
+        "label": "Status and customer filters",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable line items and taxes."
+    },
+    {
+      "label": "Pending Approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Triggered when value exceeds your NPR threshold or discount cap."
+    },
+    {
+      "label": "Approved",
+      "tone": "info",
+      "branch": "main",
+      "note": "Ready to email and publish to the Customer Portal."
+    },
+    {
+      "label": "Sent",
+      "tone": "info",
+      "branch": "main",
+      "note": "FX rate locked; customer can review online."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Unlocks Sales Order conversion."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Approver sent back with comments for revision."
+    },
+    {
+      "label": "Expired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Passed BS valid-until date without response."
+    },
+    {
+      "label": "Rejected / Lost",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Closed without converting to an order."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares and revises own quotations."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only for campaign attribution."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves quotes above NPR 10,00,000 if not the creator."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reviews VAT, TDS notes, and credit limits."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Final override for exception discounts."
+    }
+  ],
+  "makerCheckerNote": "The staff member who creates or revises a quotation can never approve it themselves. Quotations above NPR 10,00,000 automatically route to Management before the Send to Client button enables.",
+  "keyRules": [
+    {
+      "title": "13% VAT & 9-digit PAN",
+      "body": "Nepal VAT-registered customers display their 9-digit PAN (for example, 601234567) on every PDF and portal quote, with 13% VAT itemized separately from the subtotal."
+    },
+    {
+      "title": "Exchange rate (FX) freeze",
+      "body": "Foreign-currency quotations lock their NPR conversion rate at issuance (for example, 1 USD = NPR 134.50). Subsequent revisions create a new version (Rev 2, Rev 3) rather than overwriting history."
+    },
+    {
+      "title": "Bikram Sambat (BS) fiscal year",
+      "body": "Document numbers include the active BS fiscal year (QT-2083-0142 for FY 2083/84). Validity dates accept BS input such as 2083-09-20."
+    },
+    {
+      "title": "No internal margin leaks",
+      "body": "Unit cost, landed margin, and internal approval comments stay inside the staff Workspace and are never shown on the Customer Portal or exported PDF."
+    }
+  ],
+  "bodyMarkdown": "## Working with revisions\n\nWhen a customer requests price or quantity adjustments, click **Revise** in the header rather than editing an already-sent document. Business OS preserves `Rev 1` in the audit history and increments the active version cleanly.",
+  "related": [
+    {
+      "slug": "workspace/crm/leads/create-a-lead",
+      "title": "How to create a new lead",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Capture a new customer inquiry before qualifying it into an opportunity and quotation."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Reviewing and approving quotes (Customer Portal)",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See exactly what your customer sees when you publish a quotation."
+    }
+  ],
+  "demo": {
+    "webmSrc": "/api/docs-media/workspace/crm/quotations/quotations-a9781b32.webm",
+    "mp4Src": "/api/docs-media/workspace/crm/quotations/quotations-a9781b32.mp4",
+    "posterSrc": "/api/docs-media/workspace/crm/quotations/quotations-a9781b32-poster.webp",
+    "durationSec": 2.7,
+    "caption": "Quotations overview in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Quotations",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Open a quotation",
+        "startSec": 0.65
+      }
+    ]
+  }
+}

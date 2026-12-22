@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-create-a-manual-journal",
+    "title": "How to create a manual journal",
+    "shortTitle": "Create a manual journal",
+    "description": "Prepare a balanced adjustment, accrual or reclassification journal with postable accounts, optional foreign currency, party details and an auto-reverse date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/manual-journals/new",
+    "sidebarPath": "Finance → Ledger → Manual journals",
+    "permissions": ["gl.journal.prepare"],
+    "prerequisites": [
+      "Your roles include preparing manual journals.",
+      "A chart of accounts with active postable accounts exists and the books have been started.",
+      "For control-account lines, you know the customer or vendor id."
+    ],
+    "keywords": ["manual journal", "adjustment", "accrual", "reclassification", "double entry", "debit", "credit", "control account", "NPR", "BS"],
+    "lastVerified": "2026-12-22",
+    "order": 132,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-journal",
+      "title": "Open Manual journals and click New manual journal",
+      "summary": "Go to Finance → Ledger → Manual journals and click New manual journal (also available as a quick action). The list supports Status and Kind filters and shows existing journals with Number, Date, Kind, Memo, Amount (NPR), Status and Prepared by.",
+      "uiTargets": ["Finance → Ledger → Manual journals", "New manual journal"]
+    },
+    {
+      "id": "fill-journal-details",
+      "title": "Choose kind, journal date and memo",
+      "summary": "Pick Kind: Adjustment, Accrual or Reclassification. Enter the Journal date (for example 2026-07-31 for 15 Shrawan 2083), an optional Reverse automatically on date, and a required Memo up to 500 characters describing the entry.",
+      "uiTargets": ["Kind", "Adjustment", "Accrual", "Reclassification", "Journal date", "Reverse automatically on", "Memo"]
+    },
+    {
+      "id": "add-lines",
+      "title": "Add at least two balanced lines",
+      "summary": "For each line choose an Account by code or name, Debit or credit, Currency (NPR, INR or USD), Amount above zero and optional Memo. Select Add line to add more rows up to 200. For a non-NPR line enter the Rate; for a control account choose Party type Customer or Vendor and enter the Customer or vendor id.",
+      "uiTargets": ["Account", "Debit or credit", "Currency", "Amount", "Rate", "Party type", "Customer or vendor id", "Add line"]
+    },
+    {
+      "id": "check-totals",
+      "title": "Check Debit, Credit and Difference",
+      "summary": "The totals strip shows Debit NPR, Credit NPR and Difference NPR. Keep adding lines until Difference is 0.00 NPR; the Difference value is highlighted when it is not zero.",
+      "uiTargets": ["Debit", "Credit", "Difference"]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Select Save draft. The page opens the draft journal with a \"Draft saved\" toast, where it remains editable until submitted.",
+      "uiTargets": ["Save draft"],
+      "callout": {
+        "tone": "info",
+        "title": "Control account rule",
+        "body": "A control account line fails with \"Line N is on a control account. Choose its customer or vendor.\" until both the party type and party id are supplied."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New journal → Draft",
+    "toastCopy": "Draft saved",
+    "redirectPath": "/accounting/manual-journals/[id]",
+    "downstreamEffects": [
+      "A draft manual journal appears in the Manual journals list with status Draft and no number yet.",
+      "The draft can be edited, saved again, submitted for approval or discarded.",
+      "Nothing posts to the ledger until the journal is submitted and approved."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving fail with \"Debits and credits must be equal\"?",
+      "answer": "Total debit NPR must equal total credit NPR after converting any INR or USD lines at their Rate. Fix the line amounts so the Difference is 0.00 and save again."
+    },
+    {
+      "question": "Why is an account missing from the Account search?",
+      "answer": "Only active postable accounts are offered. Inactive or retired accounts and non-postable heading accounts cannot take manual journal lines; use Chart of accounts to pick a different account."
+    },
+    {
+      "question": "Why does the top error say \"The books have not been started yet. Ask Finance to start the books first.\"?",
+      "answer": "Posting needs the books in trial or live. Finance staff must start the trial under Finance → Ledger → Books before this journal can be saved or submitted."
+    },
+    {
+      "question": "Why is a line rejected with \"choose an active account that takes postings\"?",
+      "answer": "The selected account is no longer active on the journal date or is not postable. Choose another active postable account."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/journals-and-manual-journals-overview",
+      "title": "Journals and manual journals",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-submit-and-reverse-a-manual-journal",
+      "title": "How to submit and reverse a manual journal",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

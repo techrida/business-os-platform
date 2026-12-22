@@ -1,0 +1,153 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-open-my-record",
+    "title": "How to open My record and review your work",
+    "description": "Open Work → My record to see your My work tiles and team summary, then switch to Details for your employment and personal record.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Open My record",
+    "estimatedMinutes": 1,
+    "appRoute": "/me",
+    "sidebarPath": "Work → My record",
+    "permissions": [
+      "employee.directory.read",
+      "employee.read"
+    ],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with a staff account."
+    ],
+    "keywords": [
+      "my record",
+      "my work",
+      "details",
+      "my team",
+      "employee record",
+      "tiles",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-my-record",
+      "title": "Click My record in the sidebar",
+      "summary": "Under Work, click My record. The page title is My work with tabs My work and Details.",
+      "uiTargets": [
+        "Work → My record",
+        "My work",
+        "Details"
+      ]
+    },
+    {
+      "id": "read-my-team",
+      "title": "Read the My team panel (managers)",
+      "summary": "If you manage people, My team lists who is away today and how many decisions wait for you, with an Open inbox button when the count is above zero.",
+      "uiTargets": [
+        "My team",
+        "Away today",
+        "Waiting for your decision",
+        "Open inbox"
+      ]
+    },
+    {
+      "id": "review-tiles",
+      "title": "Review your work tiles",
+      "summary": "Read My record, My tasks, Timesheets, Leave, and Expenses. Follow tile links such as Open my record, Open projects, Open timesheets, New expense, or My claims.",
+      "uiTargets": [
+        "My record",
+        "My tasks",
+        "Timesheets",
+        "Leave",
+        "Expenses",
+        "Open my record",
+        "Open projects",
+        "Open timesheets",
+        "New expense",
+        "My claims"
+      ]
+    },
+    {
+      "id": "open-details-tab",
+      "title": "Open the Details tab",
+      "summary": "Click Details to open /me/profile (My record) and review Employment, Personal details, Emergency contact, Identity numbers, and Bank accounts.",
+      "uiTargets": [
+        "Details",
+        "Employment",
+        "Personal details",
+        "Emergency contact",
+        "Identity numbers",
+        "Bank accounts"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only navigation).",
+    "downstreamEffects": [
+      "GET /v1/me/work-summary returns your tiles and team summary.",
+      "Tiles update live after timesheet or expense changes."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"Could not load your work. Reload the page.\"?",
+      "answer": "The work summary request failed. Reload the page; if it keeps failing, check your connection and try again later."
+    },
+    {
+      "question": "Why do I see \"No employee record yet\"?",
+      "answer": "HR has not created your employee record. Tasks and timesheets tiles still work. Ask HR if you expect record panels."
+    },
+    {
+      "question": "Why do Documents and Reviews tabs not appear?",
+      "answer": "Those tabs are not ready yet and stay hidden. Only My work and Details are wired in this build."
+    },
+    {
+      "question": "Why does a portal account fail to load My work?",
+      "answer": "The work-summary and employee endpoints are staff-only. Portal accounts receive 403 and must use the staff Workspace."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-edit-personal-details",
+      "title": "How to edit your personal details and emergency contact",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update your personal details from the Details tab."
+    },
+    {
+      "slug": "workspace/people/how-to-change-profile-and-sign-in",
+      "title": "How to change your profile picture, name and sign-in methods",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Open the profile and security dialog."
+    },
+    {
+      "slug": "workspace/people/how-to-reveal-sensitive-details",
+      "title": "How to reveal your identity numbers and bank accounts",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Reveal masked PAN and bank values."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read what appears on both tabs."
+    },
+    {
+      "slug": "workspace/work/how-to-log-time",
+      "title": "How to log time as a draft",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record time that updates the Timesheets tile."
+    }
+  ]
+}

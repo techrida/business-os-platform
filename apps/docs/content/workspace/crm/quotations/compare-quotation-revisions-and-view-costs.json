@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/compare-quotation-revisions-and-view-costs",
+    "title": "How to compare quotation revisions and see internal costs",
+    "shortTitle": "Compare revisions and costs",
+    "description": "Browse every revision of a quotation, view an earlier version, and see unit cost and margin when your role allows cost access.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.read", "quotation.cost.read"],
+    "prerequisites": [
+      "You have quotation.read.",
+      "Internal unit cost and margin additionally require quotation.cost.read; the API omits those fields for everyone else."
+    ],
+    "keywords": ["quotation", "revisions", "compare", "Version", "unit cost", "margin", "Status history"],
+    "lastVerified": "2026-12-21",
+    "order": 45,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Costs never leave the workspace\n\nUnit cost, internal cost, and margin are sent only to roles holding `quotation.cost.read` (for example Finance, Accountant, Management, PMO, Founder, and Sales where configured). Without that grant the columns and rows are absent, not blank, and those figures never appear on the customer PDF or Customer Portal.",
+  "steps": [
+    {
+      "id": "open-revisions",
+      "title": "Open All revisions (N)",
+      "summary": "Open the quotation and click All revisions (N) in the panel header. The Revisions of `<number>` dialog lists newest first: Revision (Rev N, Current badge, revision reason note), Status, Total, Valid until, and PDF.",
+      "uiTargets": ["All revisions (N)", "Revisions of `<number>`", "Current"]
+    },
+    {
+      "id": "view-earlier-revision",
+      "title": "Open an earlier revision",
+      "summary": "Click a revision link such as Rev 1 to view it. The URL gains ?rev=<id>, the panel title becomes Revision N, and a bar shows Revision N contents with Back to current revision. Read Totals and Contents for that revision.",
+      "uiTargets": ["Rev 1", "Revision N", "Back to current revision"]
+    },
+    {
+      "id": "view-costs",
+      "title": "Read internal cost and margin",
+      "summary": "With quotation.cost.read, Contents → Line items adds a Unit cost column (an en dash when no cost is recorded) and below it Internal cost: <amount> and Margin: <percent>%. Without the grant those columns and rows are absent.",
+      "uiTargets": ["Unit cost", "Internal cost", "Margin"],
+      "callout": {
+        "tone": "info",
+        "title": "Cost-restricted viewers",
+        "body": "If you cannot see costs, you also cannot add, remove, or reorder lines on the quotation; you can still change quantities, prices, and tax codes."
+      }
+    },
+    {
+      "id": "review-history",
+      "title": "Review Status history",
+      "summary": "Scroll to Status history for the full audit trail newest first: event title, time, actor System or person, revision badge, and reason.",
+      "uiTargets": ["Status history"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only; no data changes",
+    "toastCopy": "",
+    "redirectPath": "/quotations/{id}?rev={id}",
+    "downstreamEffects": [
+      "Actions on the detail page always target the current revision, even while you view an earlier one.",
+      "Earlier revisions stay available with their own totals and PDF links.",
+      "Status history shows the full audit trail across all revisions."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the revisions dialog say No revisions yet?",
+      "answer": "The quotation has only its initial version and no revisions have been created yet."
+    },
+    {
+      "question": "Why does a warning say The current revision is missing from this answer?",
+      "answer": "The response omitted the current revision. Earlier revisions remain available to view; reload the page to restore the current revision."
+    },
+    {
+      "question": "Why can't my role see Unit cost or Margin?",
+      "answer": "Those fields are sent only with quotation.cost.read. Without it, the API omits them entirely so internal costs stay inside the staff Workspace. Roles without quotation.read see Your roles do not include quotations."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/revise-a-quotation",
+      "title": "How to revise a quotation into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a new revision that appears in the revisions list."
+    },
+    {
+      "slug": "workspace/crm/quotations/cancel-a-quotation-or-discard-a-revision",
+      "title": "How to cancel a quotation or discard a revision",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Cancel or discard versions safely while keeping history."
+    },
+    {
+      "slug": "workspace/crm/quotations/preview-or-download-a-quotation-pdf",
+      "title": "How to preview or download a quotation's customer PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Download the PDF for any approved revision."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See cost visibility and revision rules."
+    }
+  ]
+}

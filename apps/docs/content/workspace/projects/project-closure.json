@@ -1,0 +1,181 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/project-closure",
+    "title": "Project Closure",
+    "shortTitle": "Project closure",
+    "description": "Verify the five mandatory closure checklist items and complete a project from UAT, with a Management waiver allowed for the UAT sign-off item.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/closure",
+    "sidebarPath": "Projects → Project → Closure",
+    "permissions": [
+      "project.close"
+    ],
+    "prerequisites": [
+      "The project is in UAT status.",
+      "You are the assigned Project Manager and hold project.close access to verify items and complete the project."
+    ],
+    "keywords": [
+      "project closure",
+      "closure checklist",
+      "complete project",
+      "verify checklist",
+      "deliverables accepted",
+      "billing reconciled",
+      "support handover",
+      "profitability review"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 100,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Closure checklist panel\n\nThe Closure tab renders a panel titled \"Closure checklist\" with the description \"{n} of 5 items verified\" and a Complete Project header action that stays disabled with a reason until requirements are met. The Mandatory closure checklist table lists Checklist item, Status (Done, Waived or Open), Verification (note, completed timestamp, waiver id or a dash) and Action.\n\n## Verifying and completing\n\nClicking Mark done opens a Verify dialog titled \"Verify {label}\" with the description \"Confirm this requirement has been met.\" and an optional Verification note. Confirming shows \"Closure item verified\". Once all items are resolved, Complete Project asks \"All closure requirements are verified. Completing the project closes it to further changes.\" and completes with the toast \"Project completed\".\n\n## Error states\n\nComplete Project missing reasons cover missing permission, incomplete items and a project not in UAT. The page relies on the project layout for 404 and 401 alerts; other API errors appear as a failure toast and leave the dialog open.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Closure tab (/projects/[id]/closure), also linked from the Overview Complete Project link.",
+    "who": "Founder, PMO and Operations Head hold project.close by default, but only the assigned Project Manager who also holds project.close can verify items and complete the project. Others see the checklist read-only.",
+    "connectsTo": "UAT, UAT waivers, Projects Overview and all project subpages that become read-only after completion."
+  },
+  "stateFlow": [
+    {
+      "label": "Open",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Checklist item waiting for the assigned Project Manager to verify it."
+    },
+    {
+      "label": "Done",
+      "tone": "success",
+      "branch": "main",
+      "note": "Verified with an optional note and completion time."
+    },
+    {
+      "label": "Waived",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Allowed only for the UAT signed off item through an approved UAT waiver; shows the waiver approval id."
+    },
+    {
+      "label": "Project in UAT",
+      "tone": "info",
+      "branch": "main",
+      "note": "Only UAT can transition to Completed."
+    },
+    {
+      "label": "Completed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Terminal. The checklist and project subpages become read-only."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Terminal through cancellation approval; closure does not apply."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds project.close; can verify and complete when assigned as Project Manager."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds project.close; can verify and complete projects it manages."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds project.close; can verify and complete projects it manages."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the checklist on all projects; cannot verify or complete without project.close and the assigned PM role."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the checklist on all projects; read-only."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the checklist on all projects; read-only."
+    }
+  ],
+  "makerCheckerNote": "Verification and completion sit with the assigned Project Manager holding project.close, so a project cannot be closed by someone merely holding the permission without being assigned. The one item that can be satisfied outside direct verification, UAT signed off, requires an approved UAT waiver with a recorded approval id.",
+  "keyRules": [
+    {
+      "title": "Five mandatory items",
+      "body": "Deliverables accepted, UAT signed off, Billing reconciled, Support handover completed and Profitability reviewed are the five closure checklist items. All five must be Done, or validly Waived for UAT signed off, before completion."
+    },
+    {
+      "title": "Only UAT can complete",
+      "body": "Complete Project is blocked unless the project is in UAT and every checklist item is resolved. The missing reasons list the exact blocker."
+    },
+    {
+      "title": "Who can verify",
+      "body": "Mark done appears only for the assigned Project Manager who holds project.close on a non-terminal project. Other viewers see alerts such as \"Only the assigned Project Manager can verify closure items.\" or \"You do not have permission to verify closure items.\""
+    },
+    {
+      "title": "Waived is UAT-only",
+      "body": "Only UAT signed off can be waived, and only by an approved UAT waiver linked with an approval request id. Waived rows show \"Waiver approval: {id}\"."
+    },
+    {
+      "title": "Completion is terminal",
+      "body": "Completing sets the project to Completed. The checklist shows \"This project is closed. The checklist is read-only.\" and budget, change requests, UAT and board become read-only on their own pages."
+    },
+    {
+      "title": "No direct closed edits",
+      "body": "Verification calls the closure-items endpoint with expectedVersion and an optional note up to 2,000 characters. Completion calls the complete endpoint; a failure shows \"Could not update project\" with the API message."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/close-project",
+      "title": "How do I verify the closure checklist and complete a project?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/request-uat-waiver",
+      "title": "How do I request a Management waiver for critical UAT observations?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/receiving/overview",
+    "title": "Receiving (Goods & Service Receipts)",
+    "shortTitle": "Receiving",
+    "description": "Record goods and service receipts against issued purchase orders, confirm them to count and reverse mistakes instead of editing.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "warehouse",
+      "procurement",
+      "operations_officer",
+      "accountant",
+      "finance",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/procurement/receipts",
+    "sidebarPath": "Inventory → Receiving",
+    "permissions": [
+      "procurement.receipt.confirm",
+      "procurement.pr.create"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "receiving",
+      "goods receipt",
+      "GRN",
+      "service receipt",
+      "partial receipt",
+      "serial numbers",
+      "reversal"
+    ],
+    "order": 60
+  },
+  "atAGlance": {
+    "where": "Inventory → Receiving, or from a purchase order's Receive goods / Receive service buttons or a purchase request's Purchase orders panel.",
+    "who": "Warehouse records and confirms goods receipts with procurement.receipt.confirm. Service confirmations can be done by the person who raised the purchase request or by Warehouse. Every staff user sees Your purchase orders for requests they raised.",
+    "connectsTo": "Purchase Orders, Bill matching (3-way match against receipts), Purchase Requests and Vendor Bills."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Reserves quantities as Waiting in drafts; can be discarded to release them."
+    },
+    {
+      "label": "Confirmed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Quantities become final and count as received on the PO; cannot be edited."
+    },
+    {
+      "label": "Reversed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Original stays marked Reversed; a new reversal receipt stores negative quantities."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Draft discarded from audit view; reserved quantities become available again."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Default procurement.receipt.confirm for goods and service receipts."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can record and confirm service receipts for requests they raised."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can open POs and receipts through PO read grants."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads receipts for bill matching."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads receipts for bill matching."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access through PO grants."
+    }
+  ],
+  "makerCheckerNote": "Receipts are corrected by reversal, never by editing a confirmed receipt. Reversal needs a reason and can only be done by someone with the same handling rights as confirmation; the original stays untouched and a new negative receipt records the correction.",
+  "keyRules": [
+    {
+      "title": "One receipt takes one kind",
+      "body": "A receipt covers either goods lines or service lines, never mixed (receipt_kind_mismatch). Only POs that are Issued or Partly received take new receipts (isReceivable)."
+    },
+    {
+      "title": "Drafts reserve quantities",
+      "body": "The per-line cap is open quantity minus quantities already held by draft receipts (lineCap, \"Up to {n} {uom} can be received now.\"). Over-receipt returns 422 over_receipt. Discarding a draft releases its reservations."
+    },
+    {
+      "title": "Serial-tracked lines need unique whole units",
+      "body": "Serial-tracked lines accept 1 to 1000 whole units per receipt with one unique serial per unit (\"Enter {units} serial numbers, one per line.\"). Duplicate serials are refused (serial_duplicate); non-serial lines reject serials (serials_not_allowed)."
+    },
+    {
+      "title": "Receipt dates use Kathmandu time",
+      "body": "The date defaults to today in Kathmandu (+05:45) and cannot be in the future (RECEIPT_DATE_IN_FUTURE). Error message: \"Use a real date, such as 2026-11-09.\""
+    },
+    {
+      "title": "Goods are Warehouse-only; services can be confirmed by the requester",
+      "body": "Goods receipts need procurement.receipt.confirm (\"Receiving goods is for the warehouse.\"). Service receipts may be confirmed by whoever raised the purchase request or by Warehouse."
+    },
+    {
+      "title": "Reversal is final",
+      "body": "A reversal receipt cannot itself be reversed. If the goods arrive again, make a new receipt. A confirmed receipt can be reversed only while the PO is Issued, Partly received or Fully received."
+    },
+    {
+      "title": "Stuck drafts show why",
+      "body": "If a draft's purchase order is no longer receivable (closed, waiting for amendment or otherwise), the draft shows \"This draft cannot be confirmed now.\""
+    }
+  ],
+  "bodyMarkdown": "## What receiving is for\n\nReceiving records what physically arrived (goods) or what was performed (service) against a specific issued purchase order. Drafts reserve quantities, confirmation makes them count, and mistakes are fixed by reversing or discarding a draft rather than editing.\n\n## Screen map\n\n- `/procurement/receipts` — without a PO query it offers a picker with Waiting to be received, Recently received and Your purchase orders. With `?po={id}` it shows Receipts for that PO, a New receipt button when receivable, the Receipts table and a Where the order stands progress table.\n- `/procurement/receipts/new?po={id}` — New receipt form with Receipt details, Line items, serial numbers, Inspection and Discrepancy note.\n- `/procurement/receipts/[id]` — Receipt detail with Confirm receipt, Reverse receipt or Discard draft actions, Receipt details, Linked records and Lines.\n\n## Progress figures\n\nWhere the order stands uses four figures: Ordered, Received (confirmed only), Waiting in drafts and Still open.",
+  "related": [
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+      "title": "How do I record a goods receipt (full or partial)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/confirm-receipt",
+      "title": "How do I confirm a draft receipt?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Confirm a draft receipt so its quantities count as received on the purchase order and become final."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-service-receipt",
+      "title": "How do I record and confirm a service receipt?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Record performed service lines against a purchase order and confirm them as the requester or Warehouse."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/reverse-or-discard-receipt",
+      "title": "How do I reverse a confirmed receipt or discard a draft?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Discard a draft receipt to release reserved quantities or reverse a confirmed receipt with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

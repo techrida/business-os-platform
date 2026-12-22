@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+    "title": "How do I add a vendor in Nepal?",
+    "shortTitle": "Add a Nepal vendor",
+    "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendors/new",
+    "sidebarPath": "Purchasing → Vendors → + Add vendor",
+    "permissions": [
+      "vendor.write"
+    ],
+    "prerequisites": [
+      "You hold vendor.write (Procurement by default).",
+      "The vendor's 9-digit PAN (Permanent Account Number) and optional VAT (Value Added Tax) registration status are ready."
+    ],
+    "keywords": [
+      "add vendor",
+      "domestic vendor",
+      "Nepal vendor",
+      "PAN",
+      "9 digits",
+      "VAT registered",
+      "duplicate name"
+    ],
+    "order": 11
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-vendor",
+      "title": "Open Vendors and click + Add vendor",
+      "summary": "Go to Purchasing → Vendors and click + Add vendor at the top-right of the hub header, next to Import from CSV.",
+      "uiTargets": [
+        "Purchasing → Vendors",
+        "+ Add vendor"
+      ]
+    },
+    {
+      "id": "fill-basics",
+      "title": "Fill Vendor details in 01 · The basics",
+      "summary": "Enter Legal name, optional Trade name and pick Kind: Company (registered, with a PAN), Sole proprietor (a person trading under a PAN) or Individual (a person, with a PAN). For example, Himalayan Traders Pvt. Ltd.",
+      "uiTargets": [
+        "Legal name",
+        "Trade name",
+        "Kind"
+      ]
+    },
+    {
+      "id": "tax-registration",
+      "title": "Enter the 9-digit PAN in 02 · Tax registration",
+      "summary": "Type the 9-digit PAN (for example 301234567) and tick Registered for VAT if the vendor is VAT registered.",
+      "uiTargets": [
+        "PAN",
+        "Registered for VAT"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "PAN format",
+        "body": "A PAN must be exactly 9 digits. If the vendor is outside Nepal, use the foreign vendor flow with a Tax ID instead."
+      }
+    },
+    {
+      "id": "fill-address",
+      "title": "Fill 03 · Address",
+      "summary": "Country defaults to Nepal (\"Vendors in Nepal use Nepal.\"). Optionally enter street address and city, but street and city must be filled together or both left empty.",
+      "uiTargets": [
+        "Country",
+        "Street address",
+        "City"
+      ]
+    },
+    {
+      "id": "confirm-duplicate-and-save",
+      "title": "Handle the same-name alert and click Add vendor",
+      "summary": "If an existing vendor shares the legal name, an alert \"A vendor with this name already exists\" lists matches that open in new tabs. Compare them, tick \"This is a different vendor. Add it anyway.\" and click Add vendor again.",
+      "uiTargets": [
+        "A vendor with this name already exists",
+        "This is a different vendor. Add it anyway.",
+        "Add vendor"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "toastCopy": "Vendor added. Add a contact and a bank account before starting review.",
+    "redirectPath": "/vendors/{id}?created=1",
+    "downstreamEffects": [
+      "The vendor appears in Purchasing → Vendors with a Draft status badge.",
+      "You can now add contacts, propose a bank account and start the KYB review."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the PAN field rejected?",
+      "answer": "A PAN is required unless the vendor is foreign and must be exactly 9 digits (\"A PAN is 9 digits, for example 301234567.\"). Check for spaces or letters."
+    },
+    {
+      "question": "Why does the address card refuse to save?",
+      "answer": "Street and city go together: enter both or clear both (\"Enter the city too, or clear the address.\" / \"Enter the street address too, or clear the city.\")."
+    },
+    {
+      "question": "What does \"Another vendor already has this PAN.\" mean?",
+      "answer": "The API refuses duplicate PAN with duplicate_pan_vat. Search the vendor list by PAN to find the existing record instead of creating a second one."
+    },
+    {
+      "question": "Why did clicking Add vendor show \"Nothing was saved\"?",
+      "answer": "The form hit a 403, 409 or server error, or the page is stale (\"This page is out of date\" offers Reload this vendor). Reload and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-foreign-vendor",
+      "title": "How do I add a foreign vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a vendor outside Nepal with a Foreign kind, country and optional Tax ID instead of a PAN."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-vendor-contact",
+      "title": "How do I add a vendor contact or change the primary contact?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add a contact to a vendor, validate its phone numbers and promote a contact to primary contact."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+      "title": "How do I propose and verify a vendor bank account?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

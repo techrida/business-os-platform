@@ -1,0 +1,188 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-complete-a-performance-review",
+    "title": "How to complete, moderate, and release a performance review",
+    "shortTitle": "Complete a review",
+    "description": "Write self-review and manager evaluation, invite project feedback, set goals, moderate the final rating, release the review, acknowledge it, and finalise the record.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "management",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/performance/reviews/[id]",
+    "sidebarPath": "People → Performance → My reviews / Team / Cycles",
+    "permissions": [
+      "performance.read",
+      "performance.respond",
+      "performance.manage"
+    ],
+    "prerequisites": [
+      "You hold performance.read and are the employee, assigned manager, invited project feedback author, or HR with performance.manage.",
+      "The review cycle is in a phase that allows your part (self-review, manager review, or moderation)."
+    ],
+    "keywords": [
+      "performance review",
+      "self-review",
+      "manager evaluation",
+      "project feedback",
+      "goals",
+      "moderation",
+      "release",
+      "acknowledge",
+      "finalise",
+      "addendum"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 200,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Review screen\n\nEach review opens at /performance/reviews/[id] with the employee name, cycle name, and a status badge in the header. Panels depend on who you are and the review's status: Self-review, Manager evaluation, Project manager feedback, Addendum, Goals, Moderation, Final rating, Release and acknowledgement, and Acknowledge.\n\n## Parts and forms\n\nA part form draws the template sections assigned to that part (answers are rating selects or text areas). Save stores a draft; Submit sends the part. Non-editable parts show the stored answers as facts. Managers also enter a Manager rating, and HR moderates the final rating against it.",
+  "steps": [
+    {
+      "id": "open-review",
+      "title": "Open a review from My reviews, Team, or Cycles",
+      "summary": "Open /performance and click Open on a review (Your turn marks the ones waiting on you), or open it from Team, a cycle's Reviews table, or the employee Performance tab.",
+      "uiTargets": [
+        "Open",
+        "Your turn"
+      ]
+    },
+    {
+      "id": "write-self-review",
+      "title": "Write and submit the self-review (employee)",
+      "summary": "While the cycle is in Self-review and the review is Not started, the employee fills the Self-review form: choose a rating or write text for each question, then click Save for a draft or Submit to send it. The status becomes Self-review submitted.",
+      "uiTargets": [
+        "Self-review",
+        "Save",
+        "Submit"
+      ]
+    },
+    {
+      "id": "write-manager-evaluation",
+      "title": "Write the manager evaluation and manager rating",
+      "summary": "The assigned manager (or HR with performance.manage when the review has no manager) fills the Manager evaluation once the review is Not started or Self-review submitted and the cycle is writing. Answer each question, enter Manager rating, then Save or Submit. The status becomes Manager evaluation submitted.",
+      "uiTargets": [
+        "Manager evaluation",
+        "Manager rating",
+        "Save",
+        "Submit"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Invite project feedback",
+        "body": "Managers and HR can click Invite project manager on the Manager evaluation panel, choose a Project, and click Invite. Each invited project manager gets a Project manager feedback panel."
+      }
+    },
+    {
+      "id": "pm-feedback",
+      "title": "Give invited project manager feedback",
+      "summary": "An invited project manager sees a Project manager feedback panel for their project and fills its draft form, then Save or Submit. Project managers can also add feedback up to the moderation phase.",
+      "uiTargets": [
+        "Project manager feedback",
+        "Save",
+        "Submit"
+      ]
+    },
+    {
+      "id": "set-goals",
+      "title": "Set and score goals when the template has goals",
+      "summary": "When goals are enabled, the Goals panel shows goal rows with Goal, Measure, Target, Weight (%), status, and scores. The employee proposes goals and adds a Self score while Not started; the manager edits status (Proposed, Agreed, Dropped) and adds a Manager score while Not started or Self-review submitted. Click Add goal (up to 30) and Save goals.",
+      "uiTargets": [
+        "Goals",
+        "Add goal",
+        "Save goals",
+        "Self score",
+        "Manager score"
+      ]
+    },
+    {
+      "id": "moderate",
+      "title": "Moderate the final rating (HR)",
+      "summary": "With performance.manage during Moderation or Released, the Moderation panel appears once the manager rating exists. Enter Final rating (leave it as it is to keep the manager's rating) and an optional Moderation note, then click Moderate. The status becomes Moderated.",
+      "uiTargets": [
+        "Moderation",
+        "Final rating",
+        "Moderation note",
+        "Moderate"
+      ]
+    },
+    {
+      "id": "release-acknowledge",
+      "title": "Release the review and let the employee acknowledge",
+      "summary": "With performance.manage, click Release on a Moderated review to make it visible to the employee. The employee then opens the released review, writes an optional Comment, ticks I disagree with this review when they disagree, and clicks Acknowledge.",
+      "uiTargets": [
+        "Release",
+        "Comment",
+        "I disagree with this review",
+        "Acknowledge"
+      ]
+    },
+    {
+      "id": "finalise-addendum",
+      "title": "Finalise or add an addendum (HR)",
+      "summary": "With performance.manage, click Finalise on a Released or Acknowledged review; give a Reason when the review is not yet acknowledged. The status becomes Final and the content fingerprint (SHA-256) is shown. Add addendum opens a note dialog on Released, Acknowledged, or Final reviews and keeps the note beside the review.",
+      "uiTargets": [
+        "Finalise",
+        "Reason",
+        "Add addendum",
+        "Note",
+        "Content fingerprint (SHA-256)"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Not started → Self-review submitted → Manager evaluation submitted → Moderated → Released → Acknowledged → Final",
+    "toastCopy": "Saved. / Submitted. / Moderated. / Released. / Acknowledged. / Finalised. / Addendum added.",
+    "redirectPath": "/performance/reviews/[id]",
+    "downstreamEffects": [
+      "Submitting a part updates the review status and the row in My reviews, Team, and the cycle table.",
+      "Release makes the manager evaluation and final rating visible to the employee.",
+      "Acknowledging records agreement or disagreement and any comment.",
+      "Finalising locks the review with a SHA-256 content fingerprint; an addendum can still explain a later change."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Self-review form missing for me?",
+      "answer": "The form only shows to the review's employee while the cycle is in Self-review or Manager review, the review is Not started, and the self part is not already submitted. Once submitted it is read-only."
+    },
+    {
+      "question": "Why can't the manager submit yet?",
+      "answer": "The manager evaluation opens during the self-review or manager-review phase and waits for the review status; the API also refuses an early manager submit before the self-review is submitted, with its own message."
+    },
+    {
+      "question": "Why is Release or Moderate not offered?",
+      "answer": "Both need performance.manage and the right cycle phase and status: Moderate needs Manager evaluation submitted during Moderation or Released; Release needs Moderated during Moderation or Released."
+    },
+    {
+      "question": "Why does Finalise demand a Reason?",
+      "answer": "Finalising a Released review that the employee has not acknowledged yet requires a reason. Once acknowledged, the reason is optional."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/performance-overview",
+      "title": "Performance",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-review-cycles",
+      "title": "How to create and run a review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-an-employee-record",
+      "title": "How to manage an employee record",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

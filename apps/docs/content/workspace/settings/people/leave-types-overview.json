@@ -1,0 +1,88 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/leave-types-overview",
+    "title": "Leave types",
+    "shortTitle": "Leave types",
+    "description": "Define leave types, accrual rules, entitlement caps, and the leave year used by balances and leave requests.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/leave-types",
+    "sidebarPath": "Settings → People → Leave types",
+    "permissions": ["leave.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage leave configuration (Founder or HR)."
+    ],
+    "keywords": ["leave types", "leave rules", "accrual", "leave year", "BS year", "carry forward", "paid leave", "private leave"],
+    "lastVerified": "2026-12-21",
+    "order": 422,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Leave types and the leave year\n\nThe Leave types page lists every leave type with its key, paid and private flags, the rule in force, and its status. The Leave year panel chooses the basis for leave years and opens or closes individual years so balances have a period to belong to.\n\n## Rules on a leave type\n\nEach leave type can have effective-dated rules. A rule sets how days are earned, caps, half days, negative balances, weekend and holiday counting, and who is eligible. Each rule must be confirmed before the leave type can rely on it.",
+  "atAGlance": {
+    "where": "Settings → People → Leave types",
+    "who": "Founders or HR staff with leave configuration permission maintain leave types, rules, and leave years.",
+    "connectsTo": "Leave requests, employee leave balances, calendar and holidays, and expense setup."
+  },
+  "stateFlow": [
+    { "label": "Draft leave type", "tone": "neutral", "branch": "main", "note": "New leave type before it is activated." },
+    { "label": "Active", "tone": "success", "branch": "main", "note": "People can request the leave type." },
+    { "label": "Retired", "tone": "warning", "branch": "main", "note": "No longer requestable; balances and past leave stay." },
+    { "label": "Rule not confirmed", "tone": "warning", "branch": "exception", "note": "Seeded or changed rules show Not confirmed until someone clicks Confirm." },
+    { "label": "Leave year Open", "tone": "info", "branch": "main", "note": "Balances accrue and leave can be booked in the year." },
+    { "label": "Leave year Closed", "tone": "neutral", "branch": "exception", "note": "Unused days carry forward up to each rule's cap." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to leave types, rules, and leave years." },
+    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Maintains leave types and leave years with leave configuration permission." },
+    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads leave rules when reviewing team requests." }
+  ],
+  "keyRules": [
+    {
+      "title": "Leave type basics",
+      "body": "Create a leave type with Key, Name, Paid leave, and Private: hide the type from colleagues. Keys must be unique; a duplicate key is rejected. Leave types are Draft, Active, or Retired."
+    },
+    {
+      "title": "Effective-dated rules",
+      "body": "Rules accept From and optional To, an accrual method (No accrual, All at the start of the year, or Each BS month), day amounts, max balance, carry-forward cap, eligibility, and flags for half days, negative balances, counting weekends and holidays, and unpaid pay deduction."
+    },
+    {
+      "title": "Rule confirmation",
+      "body": "Rules show Confirmed or Not confirmed. Default or seeded choices show a Default, please confirm badge until someone reviews and confirms them with the Confirm action."
+    },
+    {
+      "title": "Leave year basis",
+      "body": "Choose Fiscal year (Shrawan to Asar) or BS calendar year (Baisakh to Chaitra) before opening the first leave year. Changing the basis later does not move existing years."
+    },
+    {
+      "title": "Closing a leave year",
+      "body": "An open leave year lists its label, start, and end dates. Closing it carries unused days forward up to each rule's cap; the rest expire."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/how-to-add-and-activate-leave-type",
+      "title": "How to add and activate a leave type with its rule",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Create a leave type, add and confirm its rule, and activate it."
+    },
+    {
+      "slug": "workspace/settings/people/how-to-set-leave-year-basis-and-open-close-year",
+      "title": "How to set the leave year basis and open or close a year",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose the leave year basis and manage open and closed leave years."
+    },
+    {
+      "slug": "workspace/settings/people/people-calendar-overview",
+      "title": "Calendar and holidays",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Weekend and holiday rules that leave rules count against."
+    }
+  ]
+}

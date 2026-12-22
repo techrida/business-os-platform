@@ -1,0 +1,113 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-record-delivery-and-signed-note",
+    "title": "How do I record a delivery and its signed note?",
+    "shortTitle": "Record delivery",
+    "description": "Complete a dispatched delivery order by naming the receiver, uploading the clean signed delivery note and downloading the delivery note PDF.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse", "pmo"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/deliveries/[id]",
+    "sidebarPath": "Inventory → Delivery orders",
+    "permissions": ["inventory.delivery.acknowledge", "inventory.delivery.dispatch"],
+    "prerequisites": [
+      "The delivery order is in Dispatched status.",
+      "You hold inventory.delivery.acknowledge (Warehouse, PMO or Founder by default).",
+      "You have a scan or photo of the signed delivery note as PDF, JPEG or PNG."
+    ],
+    "keywords": [
+      "record delivery",
+      "signed delivery note",
+      "proof of delivery",
+      "delivery note PDF",
+      "received by",
+      "download delivery note"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 320,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Delivery note PDF\n\nThe Delivery note panel appears after dispatch. When the note is ready, click **Download delivery note** to fetch the PDF through a single-use signed link. While it is being prepared or after a failed attempt, the panel reads \"The delivery note is being prepared.\" with a **Try again** button; a failure shows \"The delivery note could not be requested again. Try again later.\"",
+  "steps": [
+    {
+      "id": "open-dispatched-order",
+      "title": "Open the Dispatched delivery order",
+      "summary": "In Inventory → Delivery orders open the Dispatched order. The header shows Record delivery when the order is Dispatched and you hold inventory.delivery.acknowledge.",
+      "uiTargets": ["Inventory → Delivery orders", "Dispatched", "Record delivery"]
+    },
+    {
+      "id": "enter-received-by",
+      "title": "Enter the name of the person who received the goods",
+      "summary": "In the Record delivery dialog type the receiver's name in Received by (required, up to 120 characters). This is the person who signed the paper delivery note.",
+      "uiTargets": ["Record delivery", "Received by"]
+    },
+    {
+      "id": "upload-signed-note",
+      "title": "Upload the signed delivery note",
+      "summary": "Under Signed delivery note upload a photo or scan of the note the customer signed (PDF, JPEG or PNG). Wait for the upload to finish; while it uploads the dialog locks and the confirm button stays disabled.",
+      "uiTargets": ["Signed delivery note"],
+      "callout": {
+        "tone": "warning",
+        "title": "Wait for the scan",
+        "body": "The API records the delivery only after the signed note passes its scan: \"Wait until the signed delivery note has been checked, then record the delivery.\""
+      }
+    },
+    {
+      "id": "confirm-record-delivery",
+      "title": "Click Record delivery",
+      "summary": "Select Record delivery in the dialog and wait through Recording…. On success the toast reads \"Delivery recorded.\", the dialog closes and the status becomes Delivered. Facts add Received by and Delivered time.",
+      "uiTargets": ["Record delivery", "Recording…", "Delivered"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Dispatched → Delivered",
+    "toastCopy": "Delivery recorded.",
+    "redirectPath": "/inventory/deliveries/[id]",
+    "downstreamEffects": [
+      "The signed delivery note is stored as clean evidence on the order.",
+      "The matching sales order schedule line is marked billable with the delivery as evidence, so Finance can draft the invoice.",
+      "The Delivered status finishes the delivery order lifecycle; Returns remains available for returns."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does recording say \"Upload the signed delivery note.\"?",
+      "answer": "No signed note file finished uploading, or the uploaded file is not PDF, JPEG or PNG. Attach the signed note again and wait for the upload to complete."
+    },
+    {
+      "question": "Why does recording say to wait until the signed note has been checked?",
+      "answer": "The file is still being scanned. Once its scan status is clean, click Record delivery again. A rejected or infected file must be replaced."
+    },
+    {
+      "question": "Why does recording say \"Only a dispatched delivery order can be recorded as delivered. Reload to see where it stands.\"?",
+      "answer": "The order is no longer Dispatched, or the page was stale. Reload the order to see its current status."
+    },
+    {
+      "question": "Why does the Delivery note panel show Try again instead of Download delivery note?",
+      "answer": "The note render is still pending or failed. Click Try again to request another render; once ready the Download delivery note button replaces it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/delivery-orders",
+      "title": "Delivery Orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-dispatch-a-delivery-order",
+      "title": "How do I dispatch a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-release-or-cancel-a-delivery-order",
+      "title": "How do I release or cancel a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

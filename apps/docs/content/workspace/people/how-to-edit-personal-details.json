@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-edit-personal-details",
+    "title": "How to edit your personal details and emergency contact",
+    "description": "Update your gender, date of birth, personal contact details, current and permanent addresses, and emergency contact from My record.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Edit personal details",
+    "estimatedMinutes": 2,
+    "appRoute": "/me/profile",
+    "sidebarPath": "Work → My record → Details",
+    "permissions": [
+      "employee.personal.read",
+      "employee.personal.write"
+    ],
+    "prerequisites": [
+      "You have an employee record and your role grants employee.personal.read and employee.personal.write.",
+      "Your personal details are not past the retention period."
+    ],
+    "keywords": [
+      "personal details",
+      "emergency contact",
+      "address",
+      "gender",
+      "date of birth",
+      "municipality",
+      "district",
+      "province",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-personal-details",
+      "title": "Open the Personal details panel",
+      "summary": "Go to Work → My record → Details and find the Personal details panel on /me/profile.",
+      "uiTargets": [
+        "Work → My record",
+        "Details",
+        "Personal details"
+      ]
+    },
+    {
+      "id": "open-edit-dialog",
+      "title": "Click Edit personal details",
+      "summary": "Click Edit personal details to open the dialog.",
+      "uiTargets": [
+        "Edit personal details"
+      ]
+    },
+    {
+      "id": "fill-contact",
+      "title": "Fill gender, birth date, email, and phone",
+      "summary": "Set any of Gender (Not set by default), Date of birth, Personal email, or Personal phone. All fields are optional.",
+      "uiTargets": [
+        "Gender",
+        "Date of birth",
+        "Personal email",
+        "Personal phone"
+      ]
+    },
+    {
+      "id": "fill-addresses",
+      "title": "Fill Current address and Permanent address",
+      "summary": "Enter Address line 1 (required if any other address field is filled), optional Address line 2, Municipality, District, Province, and Country (defaults to NP, Nepal). Repeat under Permanent address if needed.",
+      "uiTargets": [
+        "Current address",
+        "Address line 1",
+        "Address line 2",
+        "Municipality",
+        "District",
+        "Province",
+        "Country",
+        "Permanent address"
+      ]
+    },
+    {
+      "id": "fill-emergency-contact",
+      "title": "Fill Emergency contact",
+      "summary": "Enter Name, Relationship, and Phone, or leave all three empty. A partial emergency contact is rejected.",
+      "uiTargets": [
+        "Emergency contact",
+        "Name",
+        "Relationship",
+        "Phone"
+      ]
+    },
+    {
+      "id": "save-details",
+      "title": "Click Save",
+      "summary": "Click Save to store the changes, or Cancel to discard them. The dialog closes and the panel refreshes.",
+      "uiTargets": [
+        "Save",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Employee personal details updated; the employee version increments.",
+    "toastCopy": "Personal details saved.",
+    "redirectPath": "/me/profile",
+    "downstreamEffects": [
+      "The panel refreshes with the new values.",
+      "The save sends expectedVersion to protect against overwriting a newer change."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Edit personal details button missing?",
+      "answer": "Your role lacks employee.personal.write, or your details were removed after the retention period. Purged details show \"Removed after the retention period.\""
+    },
+    {
+      "question": "Why does the address say \"Enter the first line, or clear the whole address.\"?",
+      "answer": "An address with any part filled needs Address line 1. Fill the first line or clear every part of that address."
+    },
+    {
+      "question": "Why does the emergency contact refuse to save?",
+      "answer": "Emergency contact needs all three fields, Name, Relationship, and Phone, or none. The message says \"Fill in name, relationship and phone, or leave all three empty.\""
+    },
+    {
+      "question": "Why does saving ask me to reload the page?",
+      "answer": "Your record changed since you opened the dialog (409 version conflict). Reload the page and try again, then reapply your edits."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-open-my-record",
+      "title": "How to open My record and review your work",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Find the Details tab and panels."
+    },
+    {
+      "slug": "workspace/people/how-to-change-profile-and-sign-in",
+      "title": "How to change your profile picture, name and sign-in methods",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Update your picture, name, and sign-in security."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the full record layout and rules."
+    }
+  ]
+}

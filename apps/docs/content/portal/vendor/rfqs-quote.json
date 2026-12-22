@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/rfqs-quote",
+    "title": "RFQ Detail and Quotation Submission",
+    "shortTitle": "RFQ detail & quote",
+    "description": "Review RFQ items and buyer files, check the closing deadline, and submit your quotation file, currency, total, reference, validity date, and delivery days.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/rfqs/[id]/quote",
+    "sidebarPath": "RFQs -> Request detail",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved.",
+      "You have received an invitation to the RFQ.",
+      "The closing deadline has not passed."
+    ],
+    "keywords": [
+      "RFQ detail",
+      "submit quotation",
+      "quotation file",
+      "delivery days",
+      "vendor portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## RFQ detail page\n\nThe detail page shows the RFQ number, **Quotations close (Nepal time)**, and **Items to quote** with columns **No.**, **Description**, **Unit**, and **Quantity**. **Files from the buyer** lists any shared files with a **Download** link.\n\nWhen the request is open, select **Submit quotation** to open the quote form. If the deadline has passed, a warning says **The deadline for this request has passed** and explains that a new date will show if the deadline is extended.\n\n### Quotation form\n\nThe form asks for **Your quotation** (single file), **Currency**, **Total of your quotation**, optional **Your reference** (up to 64 characters), optional **Prices valid until**, and optional **Delivery time in days** (0 to 1000). Select **Submit quotation**. A success alert says **We received your quotation. Our team will review it against the other quotations for this request.**\n\n### Missing requests\n\nAn unknown, closed, or unavailable request shows the Vendor Portal **Page not found** page with a back button to your account.",
+  "atAGlance": {
+    "where": "Vendor Portal -> RFQs -> open a request",
+    "who": "Fully approved vendor accounts invited to the request.",
+    "connectsTo": "RFQ list, Home to-do items, and the company review of your quotation."
+  },
+  "stateFlow": [
+    {
+      "label": "Open for quotations",
+      "tone": "info",
+      "branch": "main",
+      "note": "Submit quotation is available."
+    },
+    {
+      "label": "Quotation received",
+      "tone": "success",
+      "branch": "main",
+      "note": "Confirmation alert appears on the quote page."
+    },
+    {
+      "label": "Deadline passed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Quotation button hidden; no new submission accepted."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "One quotation file",
+      "body": "Upload your quotation as a single PDF or picture in PNG, JPEG, or WebP format, up to 25 MB."
+    },
+    {
+      "title": "Total and delivery days",
+      "body": "Enter the total in an enabled currency. Optionally add your reference, a prices-valid-until date, and delivery days from 0 to 1000."
+    },
+    {
+      "title": "Deadline is enforced",
+      "body": "When the deadline passes, the quotation form is hidden and a late submission is refused."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is the Submit quotation button missing?",
+      "answer": "The closing deadline has passed, or your account is not fully approved. Check the warning on the request page."
+    },
+    {
+      "question": "Why was my quotation file refused?",
+      "answer": "Add your quotation as a single PDF or picture (PNG, JPEG, or WebP) up to 25 MB. Remove any rejected file and upload a clean copy."
+    },
+    {
+      "question": "Why does it say the deadline for this request has passed when I submit?",
+      "answer": "The deadline passed while the form was open. The company can no longer take a quotation unless it extends the deadline."
+    },
+    {
+      "question": "Why is a currency missing from the list?",
+      "answer": "Only currencies the company has enabled appear. Choose one of the available currencies."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review items to quote and download files shared by the company.",
+      "Submit a quotation file with currency, total, optional reference, price validity date, and delivery time in days.",
+      "See a confirmation alert after sending your quotation before the deadline."
+    ],
+    "staysInternal": [
+      "Other vendors and the company evaluation of submissions.",
+      "Internal review and award decisions."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/submit-an-rfq-quotation",
+      "title": "Submit a quotation for an RFQ",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step instructions."
+    },
+    {
+      "slug": "portal/vendor/rfqs",
+      "title": "RFQ List",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find open requests."
+    },
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Respond to RFQs and submit bids",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview guide for RFQ responses."
+    }
+  ]
+}

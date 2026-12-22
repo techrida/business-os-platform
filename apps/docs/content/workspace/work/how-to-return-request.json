@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-return-request",
+    "title": "How to return a request for changes",
+    "description": "Send a request back to the person who prepared it with a required reason so they can update and resubmit it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": [
+      "all-staff",
+      "management",
+      "finance",
+      "founder"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Return a request",
+    "estimatedMinutes": 2,
+    "appRoute": "/inbox/[id]",
+    "sidebarPath": "Work → Inbox",
+    "permissions": [
+      "approvals.requests.act"
+    ],
+    "prerequisites": [
+      "You are the active-step approver, or you hold approvals.requests.act.",
+      "You will write a clear reason for the change."
+    ],
+    "keywords": [
+      "return",
+      "inbox",
+      "changes",
+      "reason",
+      "resubmit",
+      "approval",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "read-snapshot",
+      "title": "Open the request and read the snapshot",
+      "summary": "Check Submitted details, the Approval route, and History before returning. Returning skips all remaining waiting steps.",
+      "uiTargets": [
+        "Submitted details",
+        "Approval route"
+      ]
+    },
+    {
+      "id": "click-return",
+      "title": "Click Return for changes",
+      "summary": "In the Your decision panel, click Return for changes.",
+      "uiTargets": [
+        "Your decision",
+        "Return for changes"
+      ]
+    },
+    {
+      "id": "write-reason",
+      "title": "Write the reason for return",
+      "summary": "Read the guidance \"The requester can update and resubmit this request. Tell them what needs to change.\" and fill Reason for return (required, placeholder \"Describe what needs to change\").",
+      "uiTargets": [
+        "Return request for changes",
+        "Reason for return"
+      ]
+    },
+    {
+      "id": "confirm-return",
+      "title": "Confirm Return for changes",
+      "summary": "Click Return for changes in the dialog footer to record the decision.",
+      "uiTargets": [
+        "Return for changes"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Pending → Returned; waiting steps become Skipped.",
+    "toastCopy": "The request was returned to the person who prepared it.",
+    "redirectPath": "/inbox?decided=return",
+    "downstreamEffects": [
+      "The requester is notified \"{documentNumber} was returned\" with your reason.",
+      "A memo becomes Returned and editable again; a timesheet entry becomes Returned with the reason shown under its badge.",
+      "The audit event approvals.return is recorded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"Say what needs to change…\" and not accept my return?",
+      "answer": "A reason is mandatory. Clicking Return with an empty Reason for return focuses the box and tells you to say what needs to change so the preparer knows what to fix."
+    },
+    {
+      "question": "Why does the server answer \"a comment is required to return or reject\"?",
+      "answer": "The API enforces the same rule as the form. Enter a non-empty reason, at most 2,000 characters, and submit again."
+    },
+    {
+      "question": "Why do I see a reload prompt after confirming?",
+      "answer": "The request changed since you opened it (409). Click Reload this request and decide again from the fresh version."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-edit-returned-memo",
+      "title": "How to edit a returned memo and resubmit",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Fix and resubmit a returned memo."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-delete-entry",
+      "title": "How to edit or delete a timesheet entry",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit a returned time entry and its reason."
+    },
+    {
+      "slug": "workspace/work/how-to-reject-request",
+      "title": "How to reject a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "End the approval instead of returning it."
+    },
+    {
+      "slug": "workspace/work/how-to-review-inbox",
+      "title": "How to review and filter your Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Return to your queue."
+    }
+  ]
+}

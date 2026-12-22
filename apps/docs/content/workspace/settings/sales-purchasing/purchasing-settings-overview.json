@@ -1,0 +1,79 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/sales-purchasing/purchasing-settings-overview",
+    "title": "Purchasing settings",
+    "shortTitle": "Purchasing settings",
+    "description": "Set sourcing quote counts, three-quote exemptions, bill matching tolerances, default purchase order terms, acknowledgement reminders, and approval bands.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/purchasing",
+    "sidebarPath": "Settings → Sales and purchasing → Purchasing",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as a Founder with permission to change company settings."
+    ],
+    "keywords": ["purchasing settings", "sourcing", "quote exemption", "bill matching", "tolerance", "PO terms", "approval bands", "NPR"],
+    "lastVerified": "2026-12-21",
+    "order": 412,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What this page controls\n\nPurchasing settings holds the rules that govern sourcing, bill matching, purchase order wording, vendor reminders, and approval routing. Every change is versioned and recorded in the audit trail.\n\n## How values are used\n\nUpdated values apply to future purchase orders, future bill matching checks, and future approval routing; records already in progress keep the values they were created with.",
+  "atAGlance": {
+    "where": "Settings → Sales and purchasing → Purchasing",
+    "who": "Founders configure purchasing rules; every change is recorded in the audit trail.",
+    "connectsTo": "Purchase requests, RFQs, purchase orders, vendor bills, three-way matching, and approval routing."
+  },
+  "stateFlow": [
+    { "label": "Loaded", "tone": "neutral", "branch": "main", "note": "Current versions of the purchasing cards are shown." },
+    { "label": "Changed", "tone": "info", "branch": "main", "note": "Unsaved changes appear on the sticky action bar." },
+    { "label": "Saved", "tone": "success", "branch": "main", "note": "Toast confirms the save and audit records new versions." },
+    { "label": "Stale conflict", "tone": "error", "branch": "exception", "note": "The page asks you to reload when someone else saved first." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can view and change purchasing rules and reset fields to defaults." },
+    { "role": "procurement", "view": false, "create": false, "approve": false, "note": "Works within these rules; the settings page is Founder-only." },
+    { "role": "management", "view": false, "create": false, "approve": false, "note": "Page requires accounting settings change permission." }
+  ],
+  "keyRules": [
+    {
+      "title": "Sourcing quotes and exemption",
+      "body": "Quotes needed before a recommendation accepts 1 to 10; needing fewer requires a written reason. The optional One quote is enough at or below (NPR) amount sets the three-quote exemption threshold."
+    },
+    {
+      "title": "Bill matching tolerances",
+      "body": "Control Quantity tolerance (%), Price tolerance (%), Price tolerance (NPR), and Tax difference allowed per line (NPR) used when matching vendor bills against purchase orders and receiving."
+    },
+    {
+      "title": "Purchase order terms",
+      "body": "Default terms and conditions accepts up to 10,000 characters and is copied onto each new purchase order."
+    },
+    {
+      "title": "Vendor acknowledgement reminder",
+      "body": "Remind the vendor after (days) accepts 1 to 60 days and schedules the follow-up when a vendor has not acknowledged a purchase order."
+    },
+    {
+      "title": "Approval bands",
+      "body": "Management approval above (NPR) and Founder approval above (NPR) set the purchase order approval thresholds. Every change is recorded in the audit trail."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/sales-purchasing/how-to-configure-purchasing-rules",
+      "title": "How to configure purchasing rules and approval bands",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Walk through all six purchasing cards and save new rules."
+    },
+    {
+      "slug": "workspace/settings/sales-purchasing/sales-settings-overview",
+      "title": "Sales settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Configure sales defaults for leads, quotations, and sales orders."
+    }
+  ]
+}

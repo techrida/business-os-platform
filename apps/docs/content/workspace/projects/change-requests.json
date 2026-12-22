@@ -1,0 +1,223 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/change-requests",
+    "title": "Change Requests",
+    "shortTitle": "Change requests",
+    "description": "Control scope and commercial changes from request through assessment, internal and customer approval, then Finance applies the change to plan, budget and order.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 6,
+    "appRoute": "/projects/[id]/change-requests",
+    "sidebarPath": "Projects → Project → Change Requests",
+    "permissions": [
+      "change_request.read",
+      "change_request.create",
+      "change_request.assess",
+      "change_request.submit",
+      "change_request.apply",
+      "project.budget.read",
+      "project.cost.read",
+      "project.milestone.write"
+    ],
+    "prerequisites": [
+      "You can reach the project and hold change request read access (default Founder, Management, Finance, Accountant, PMO, Operations Head).",
+      "The project must not be Completed or Cancelled."
+    ],
+    "keywords": [
+      "change request",
+      "CR",
+      "scope change",
+      "impact assessment",
+      "signed addendum",
+      "descope",
+      "credit note",
+      "customer approval",
+      "apply change",
+      "amendment"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## List and creation\n\nThe Change requests list filters by Status (all eight labels) and shows Number, Title, Origin (Customer or Staff), Status, Priced amount with Descope or Addition for priced requests, and Created date. New change request collects Title (maximum 200), Description (maximum 20,000), Reason (maximum 5,000) and optional Attachments, then opens the new request.\n\n## Detail and assessment\n\nThe detail header shows \"{number}: {title}\" with the status badge and state-dependent actions Withdraw, Submit for approval and Apply. The Impact assessment form records Scope impact, Effort (hours), Timeline impact (days, can be negative), Budget impact, Pricing, Currency, Amount, NPR equivalent and optional cost and margin impacts. Request details, Attachments, Internal approval timeline, Customer approval timeline, Applied changes links and Customer comments complete the page.\n\n## Dialogs\n\nSubmit for approval confirms the saved assessment, asks for a clean signed addendum when above NPR 1,00,000.00 and routes to the internal approval workflow. Withdraw requires a reason. Apply confirms the plan, budget and sales order amendment, asks for a tax code when needed and asks how to bill a descope.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Change Requests tab (/projects/[id]/change-requests). Each request opens at /projects/[id]/change-requests/[crId].",
+    "who": "Founder, Management, Finance, Accountant, PMO and Operations Head read by default. Founder, PMO and Operations Head create, assess and submit; Founder, Finance and Accountant apply approved requests. Customers submit or approve through the Customer Portal.",
+    "connectsTo": "Projects Overview, Budget revisions, Sales Orders, Quotations, Customer Portal and approvals workflow."
+  },
+  "stateFlow": [
+    {
+      "label": "Submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Raised by staff or a customer from the portal. Project Manager can begin assessment."
+    },
+    {
+      "label": "Assessing",
+      "tone": "info",
+      "branch": "main",
+      "note": "Scope, effort, timeline, budget, pricing and optional cost impact are recorded."
+    },
+    {
+      "label": "Internal approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Approval workflow change_request runs by magnitude; signed addendum is required above NPR 1,00,000.00."
+    },
+    {
+      "label": "Customer approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Customer admin approves or rejects in the Customer Portal."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Internally and customer approved; waiting for Finance or Accountant to apply."
+    },
+    {
+      "label": "Applied",
+      "tone": "success",
+      "branch": "main",
+      "note": "Plan, budget and sales order are amended where applicable."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Rejected during approval."
+    },
+    {
+      "label": "Withdrawn",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Ended by a submitter; cancels any pending internal approval."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access, including creating, assessing, submitting, approving and applying."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads change requests, budgets and costs; approves in workflows by band. Not a creator by default."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, assesses and submits change requests."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, assesses and submits change requests."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads change requests and costs; applies approved requests after customer approval."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads change requests; applies approved requests after customer approval."
+    }
+  ],
+  "makerCheckerNote": "Change control separates preparation, approval and application: the Project Manager or PMO assesses and submits, internal approval runs through the approval workflow (banded by magnitude) and customer approval happens in the Customer Portal. Applying the approved change is reserved for Founder, Finance and Accountant by default, not the Project Manager.",
+  "keyRules": [
+    {
+      "title": "Signed addendum above NPR 1,00,000.00",
+      "body": "When the absolute priced magnitude is above NPR 1,00,000.00, the assessment shows \"Signed addendum needed: the change is above NPR 1,00,000.00\" and submission requires a signed addendum document that passes its security scan."
+    },
+    {
+      "title": "Priced or not priced",
+      "body": "Priced requests carry a signed amount: positive adds to the order, negative descopes it, and a read-only NPR equivalent applies when currency is NPR. Not priced requests still require scope impact and pricing choice before submission."
+    },
+    {
+      "title": "Field visibility is gated",
+      "body": "Budget impact needs project budget read access; without it the form hints that you cannot see the current budget impact and must enter it again. Internal cost impact and margin impact need cost read access and are not sent if you lack it. Revised quotation picker needs quotation read access."
+    },
+    {
+      "title": "Apply conditions",
+      "body": "Apply appears only on Approved requests with customer decision Approved for users with apply access and an open project. If the sales order has multiple tax codes you must choose one; descope requests choose Reduce planned billing lines or Issue a credit note."
+    },
+    {
+      "title": "Withdraw ends the request",
+      "body": "Submit access lets you withdraw from Submitted, Assessing, Internal approval or Customer approval with a required reason. The status becomes Withdrawn and any pending internal approval is cancelled."
+    },
+    {
+      "title": "Error handling",
+      "body": "Permission errors show \"You do not have permission to make this change.\" A 409 appends reload guidance, a missing request shows \"Change request not found.\" and other failures fall back to \"The change could not be saved. Try again.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/project-milestones",
+      "title": "Milestones, Portal Sharing & Comments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/create-change-request",
+      "title": "How do I raise a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/assess-change-request",
+      "title": "How do I record the impact assessment of a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/submit-change-request",
+      "title": "How do I submit a change request for approval (including a signed addendum)?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/withdraw-change-request",
+      "title": "How do I withdraw a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/apply-change-request",
+      "title": "How do I apply an approved change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

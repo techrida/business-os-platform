@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/activities/how-to-log-an-activity-on-a-lead-or-opportunity",
+    "title": "How do I log a call, meeting, email, or note on a lead or opportunity?",
+    "shortTitle": "Log an activity",
+    "description": "Record a call, meeting, email, or note on a lead or opportunity so it appears in History and on the Activities page.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write", "crm.opportunity.write"],
+    "prerequisites": [
+      "You can edit the lead or opportunity you are logging against; the form is hidden for read-only viewers."
+    ],
+    "keywords": ["activity", "log activity", "call", "meeting", "email", "note", "history", "lead", "opportunity"],
+    "lastVerified": "2026-12-21",
+    "order": 61,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-log-activity-form",
+      "title": "Open the Log activity form on the record",
+      "summary": "For a lead, go to CRM → Leads and open the **Log activity** panel. For an opportunity, go to CRM → Opportunities, open the deal, click **Log activity** in the **Activities** panel to reveal the form.",
+      "uiTargets": ["CRM → Leads", "Log activity", "Activities", "History"]
+    },
+    {
+      "id": "choose-activity-type",
+      "title": "Choose the activity type",
+      "summary": "Pick **Call** (default), **Meeting**, **Email**, or **Note** in **Type**.",
+      "uiTargets": ["Type", "Call", "Meeting", "Email", "Note"]
+    },
+    {
+      "id": "fill-subject-and-details",
+      "title": "Fill What it was about and optional Details",
+      "summary": "Enter **What it was about** (required, up to 200 characters), for example 'Discussed dispatch automation needs with Himalayan Traders Pvt. Ltd.', and optional **Details** (up to 10,000 characters).",
+      "uiTargets": ["What it was about", "Details"]
+    },
+    {
+      "id": "submit-activity",
+      "title": "Click Log activity",
+      "summary": "Click **Log activity** and wait for Saving. The form clears back to Call with empty fields for the next entry.",
+      "uiTargets": ["Log activity", "Saving"],
+      "callout": {
+        "tone": "info",
+        "title": "Logging does not move the stage",
+        "body": "Logging an activity records history but does not change the lead or opportunity stage. Use Mark contacted or the stage buttons to advance the record."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New logged activity added to History",
+    "toastCopy": "Activity logged.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The entry shows in History on the lead or opportunity and under Logged on /activities with its kind badge, subject, details, time, and who logged it.",
+      "Logged calls, emails, and meetings count as contact evidence for stage moves that require it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Log activity form hidden?",
+      "answer": "You have read-only access to the parent record. The form appears only when your live grants include lead write or opportunity write on that record; read-only viewers see History only."
+    },
+    {
+      "question": "Why does it say 'This form is incomplete. Reload the page.'?",
+      "answer": "The hidden record identifiers on the form are malformed. Reload the page so the form picks up the correct record, then try again."
+    },
+    {
+      "question": "Why did my entry not save?",
+      "answer": "Missing subject or an oversized subject/details shows an inline error. An API refusal shows an error Alert at the top of the form and keeps your typed text so you can correct and resubmit."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-schedule-a-follow-up",
+      "title": "How do I schedule a follow-up on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-mark-a-lead-contacted",
+      "title": "How do I mark a lead as contacted?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-browse-and-filter-activities",
+      "title": "How do I browse and filter the Activities page?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

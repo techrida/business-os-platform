@@ -1,0 +1,141 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/receivables-reminders",
+    "title": "Payment reminders, holds & promises to pay",
+    "shortTitle": "Reminders & holds",
+    "description": "Configure automated payment reminder rules, send reminders by hand, put invoices on hold and record customer promises to pay.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 5,
+    "appRoute": "/receivables/reminders",
+    "sidebarPath": "Sales → Receivables → Reminders",
+    "permissions": ["settings.finance.write", "receivables.hold.manage", "receivables.reminder.send", "payment.record", "ar.read"],
+    "prerequisites": [],
+    "keywords": ["reminder", "payment reminder", "reminder rules", "hold", "dispute", "promise to pay", "collections", "skip Saturday"],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Sales → Receivables → Reminders (/receivables/reminders) and the Hold, Promise to pay and Reminders cards on /invoices/[id]",
+    "who": "Accountant and Finance configure rules, manage holds, send reminders and record promises; the Founder can change rules through admin settings.",
+    "connectsTo": "Issued invoices, Inbox tasks, Customer billing contacts and the Receivables aging report."
+  },
+  "stateFlow": [
+    {
+      "label": "Reminder scheduled",
+      "tone": "info",
+      "branch": "main",
+      "note": "Steps run relative to the invoice due date at or after the send hour in Kathmandu time, skipping Saturday when enabled."
+    },
+    {
+      "label": "Reminder sent",
+      "tone": "success",
+      "branch": "main",
+      "note": "Billing contacts and portal users receive one email; optional call task is created. History entry shows Sent and masked emails."
+    },
+    {
+      "label": "Reminder skipped",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Skipped with a label such as Paid, On hold, Promise open, Proof waiting for review, Customer opted out, No billing contact or Superseded."
+    },
+    {
+      "label": "Invoice on hold",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Dispute or On hold with a reason; reminders stop and the customer sees it is under review, not the reason."
+    },
+    {
+      "label": "Hold resolved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Moved to Earlier holds with a resolution note; reminders resume from the next step due."
+    },
+    {
+      "label": "Promise open",
+      "tone": "info",
+      "branch": "main",
+      "note": "Customer promised a payment date; a new promise replaces it, and a missed promise feeds aging notes and collection calls."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Configures reminder rules, manages holds, sends reminders and records promises to pay."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Configures reminder rules, manages holds, sends reminders and records promises to pay."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can change reminder rules through admin settings and holds every permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Reminder rules: 1 to 8 steps",
+      "body": "Each step is a whole number of days from -60 to 365 relative to the due date and must use its own day. Each step can optionally create a call task. The send hour is 00:00 to 23:00 Kathmandu time, with an optional Skip Saturday setting."
+    },
+    {
+      "title": "Skipped reminders have named reasons",
+      "body": "Reminders are skipped for Paid, On hold, Promise open, Proof waiting for review, Customer opted out, No billing contact, Superseded or Reminders switched off."
+    },
+    {
+      "title": "Holds stop reminders",
+      "body": "An open hold is either Dispute or On hold, needs a reason, and for Dispute can carry an optional amount in dispute no larger than what the invoice owes. Only one open hold is allowed at a time."
+    },
+    {
+      "title": "Sending while on hold needs a reason",
+      "body": "Send reminder now sends one email to billing contacts and portal users. If the invoice is on hold the API returns 409 invoice_on_hold and the dialog asks for a reason of up to 1000 characters before sending anyway."
+    },
+    {
+      "title": "Promises require an open balance",
+      "body": "A promise to pay needs a date of today or later in Kathmandu time and an optional note up to 1000 characters. Recording a new promise replaces the open one, which moves to Earlier promises as Replaced."
+    }
+  ],
+  "bodyMarkdown": "## Reminder rules vs manual reminders\n\n**Reminder rules** at `/receivables/reminders` control the automatic schedule for every customer: step days relative to the due date, optional call tasks, send hour, and Skip Saturday. The email preview on the right shows a sample subject and body.\n\n**Send reminder now** on an invoice sends a single manual reminder immediately and records it in the invoice's Reminders panel with step By hand.\n\n### Holds and disputes\n\nPutting an invoice on hold stops reminders and marks the customer's aging row as Disputed / on hold. Resolving the hold requires a resolution note and resumes reminders from the next step due.\n\n### Promises to pay\n\nRecord the customer's promised date and an optional note. Promises show as Kept, Missed or Replaced in history, and open or missed promises appear as notes on the receivables aging rows.",
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-configure-reminder-rules",
+      "title": "How to configure reminder rules",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Set reminder steps, send hour, Skip Saturday and review the email preview."
+    },
+    {
+      "slug": "workspace/sales/how-to-send-reminder-now",
+      "title": "How to send a payment reminder now",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send one manual reminder from an invoice, with a reason if it is on hold."
+    },
+    {
+      "slug": "workspace/sales/how-to-put-invoice-on-hold",
+      "title": "How to put an invoice on hold and resolve it",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Record a dispute or hold and resolve it later with a note."
+    },
+    {
+      "slug": "workspace/sales/how-to-record-promise-to-pay",
+      "title": "How to record a customer's promise to pay",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Capture the promised date and note on an open invoice."
+    }
+  ]
+}

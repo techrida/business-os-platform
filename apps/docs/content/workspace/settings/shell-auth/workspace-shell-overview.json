@@ -1,0 +1,86 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/workspace-shell-overview",
+    "title": "Workspace shell: navigation, search, and notifications",
+    "shortTitle": "Workspace shell",
+    "description": "Navigate the Workspace sidebar, find records with global search, see live counts, check notifications from the header bell, and sign out.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 3,
+    "appRoute": "/",
+    "sidebarPath": "Workspace header and sidebar",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in with a staff account that has at least one role."
+    ],
+    "keywords": ["workspace shell", "sidebar", "global search", "notifications", "bell", "sign out", "breadcrumbs", "shortcuts"],
+    "lastVerified": "2026-12-21",
+    "order": 460,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## The frame around every page\n\nThe Workspace shell is the sidebar, header, global search, notifications bell, and account card that surround every staff page. The sidebar only lists navigation groups and settings sections your roles can open.\n\n## Search, counts, and notifications\n\nGlobal search filters the sidebar menu and searches records from one input. Background shell counts keep group badges and the bell's unread dot current without refreshing the page.",
+  "atAGlance": {
+    "where": "Every Workspace page: left sidebar, top header, and bottom account card",
+    "who": "Any signed-in staff member with at least one role; other accounts are routed to access notices.",
+    "connectsTo": "All Workspace modules, settings sections, notifications, profile dialog, and sign-out."
+  },
+  "stateFlow": [
+    { "label": "Signed in", "tone": "success", "branch": "main", "note": "Permission-filtered sidebar and header render." },
+    { "label": "Live counts", "tone": "info", "branch": "main", "note": "Counts update from the stream with a 90-second fallback poll." },
+    { "label": "Search open", "tone": "info", "branch": "main", "note": "Results appear from two characters after the panel first opens." },
+    { "label": "Notifications unread", "tone": "warning", "branch": "main", "note": "Bell shows an unread dot and count in its label." },
+    { "label": "Session ended", "tone": "error", "branch": "exception", "note": "The shell redirects to sign-in with the return path." }
+  ],
+  "roleMatrix": [
+    { "role": "all-staff", "view": true, "create": false, "approve": false, "note": "Every signed-in staff member uses the shell; menu items are filtered by permission." },
+    { "role": "founder", "view": true, "create": true, "approve": false, "note": "Sees the Settings item because every settings section opens for a Founder." }
+  ],
+  "keyRules": [
+    {
+      "title": "Permission-filtered navigation",
+      "body": "Sidebar groups (Overview, Work, CRM, Sales, Purchasing, Inventory, Projects, People, Finance, Insights, System) show only items your roles can open. The admin Settings item appears only when at least one settings section is available to you."
+    },
+    {
+      "title": "Global search shortcuts",
+      "body": "Press / outside a text field or Ctrl+K (Cmd+K on Mac) to focus Search. The sidebar filters as you type and a record results panel appears from two characters onward; Enter opens the first hit, ArrowDown moves into results, and Escape closes the panel while keeping your text."
+    },
+    {
+      "title": "Notifications bell",
+      "body": "The bell shows an unread dot and an aria label with the unread count when unread notifications exist. Opening the Notifications panel never marks anything read; clicking an unread item marks it read and navigates, and Mark all read clears the rest."
+    },
+    {
+      "title": "Counts never show a false zero",
+      "body": "Shell counts arrive from the counts endpoint and a live stream with a 90-second fallback poll and retry. An unknown count shows no badge rather than zero."
+    },
+    {
+      "title": "Sign out is a POST action",
+      "body": "The header Sign out button submits a POST form to /auth/logout so signing out cannot be triggered by a simple link."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/how-to-search-records-and-pages",
+      "title": "How to find a record or a page quickly",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Use global search or keyboard shortcuts to jump to records."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-check-and-clear-notifications",
+      "title": "How to check and clear notifications",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Read notifications and clear unread markers safely."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/profile-security-overview",
+      "title": "Your profile and sign-in security",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Update your picture, name, and sign-in methods."
+    }
+  ]
+}

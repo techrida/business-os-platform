@@ -1,0 +1,116 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/overview",
+    "title": "Contracts",
+    "shortTitle": "Contracts",
+    "description": "Track customer contracts from template-based drafts and clause edits through approval, PDF download, revision, and termination.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "pmo", "operations_head", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/contracts",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.read", "contract.draft", "contract.submit", "contract.terminate"],
+    "prerequisites": [],
+    "keywords": ["contract", "agreement", "NDA", "SLA", "partnership", "clauses", "approval", "terminate", "PDF", "template"],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "CRM → Contracts",
+    "who": "Sales, PMO, and Management draft and revise contracts; Management, Finance, Accountant, or Founder approve; Management and Founder terminate.",
+    "connectsTo": "Accepted quotations, Customers, Work → Inbox approval requests, Document templates, and the contract PDF."
+  },
+  "stateFlow": [
+    { "label": "Draft", "tone": "neutral", "branch": "main", "note": "Contract and version start here; clauses are editable." },
+    { "label": "Waiting for approval", "tone": "warning", "branch": "main", "note": "Submitted and routed to approvers in Work → Inbox." },
+    { "label": "Approved", "tone": "success", "branch": "main", "note": "Approval cleared or auto-approved; contract becomes Active." },
+    { "label": "Active", "tone": "info", "branch": "main", "note": "The agreement is in force; an active contract can be terminated." },
+    { "label": "Returned", "tone": "warning", "branch": "exception", "note": "Approver sent the version back; edit clauses and submit again." },
+    { "label": "Rejected", "tone": "error", "branch": "exception", "note": "Approval rejected; revise into a new version to continue." },
+    { "label": "Superseded", "tone": "neutral", "branch": "exception", "note": "An older version stays in the Versions table as history." },
+    { "label": "Terminated", "tone": "error", "branch": "exception", "note": "Ended with a reason; no further revision is possible." },
+    { "label": "Cancelled / Discarded", "tone": "neutral", "branch": "exception", "note": "Discard draft cancels the contract and version." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "All permissions, including templates.manage and terminate." },
+    { "role": "management", "view": true, "create": true, "approve": true, "note": "All contracts by default; drafts, submits, approves, and terminates." },
+    { "role": "finance", "view": true, "create": false, "approve": true, "note": "Reads all contracts and can approve approval requests." },
+    { "role": "accountant", "view": true, "create": false, "approve": true, "note": "Reads all contracts and can approve approval requests." },
+    { "role": "pmo", "view": true, "create": true, "approve": false, "note": "All contracts; drafts and submits; no terminate by default." },
+    { "role": "operations_head", "view": true, "create": false, "approve": false, "note": "Read-only access to all contracts." },
+    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Own contracts only; drafts and submits own contracts." }
+  ],
+  "makerCheckerNote": "The person who drafted or edited a contract version cannot approve its own approval request. Separation of duties (SoD: one person prepares, another approves) is enforced by the API, and clause edits must be saved before submitting, revising, discarding, or terminating.",
+  "keyRules": [
+    {
+      "title": "Creation source by type",
+      "body": "Commercial types (Fixed price, Time and materials, Retainer / AMC, Subscription, Hardware sale) require an accepted quotation version. NDA, SLA, and Partnership require a customer. A quotation can have only one contract."
+    },
+    {
+      "title": "Templates and clause editing",
+      "body": "Templates are filtered to the chosen contract type; leaving Default template sends no template id. Clause Title allows 200 characters and Text 20,000. Merge fields written as {{…}} are resolved by the server on save, and the resolved text replaces the editor."
+    },
+    {
+      "title": "Clause editor locks actions",
+      "body": "While clauses are dirty or saving, Submit, Revise, Discard draft, and Terminate stay disabled with reasons such as Save the clauses before submitting or Save the clauses before changing the contract."
+    },
+    {
+      "title": "PDF lifecycle",
+      "body": "Draft and returned versions show The PDF is made when the contract is submitted. A submitted version renders in the background; a clean PDF opens via a single-use signed link and downloads as {number}-v{versionNo}.pdf. The Retry button requires contract.draft."
+    },
+    {
+      "title": "Approval routing",
+      "body": "Submitting auto-approves when no approval step applies; otherwise it routes to eligible approvers in Work → Inbox. Default bands route above NPR 1,00,000 to Management and above NPR 10,00,000 to Founder. If no route exists, submission fails with Contract approval is not set up yet. Ask an administrator."
+    },
+    {
+      "title": "No send or e-signature yet",
+      "body": "Contract sending and e-signature are not available in this workspace yet. The Awaiting signature view is not available, and Out for signature, Signed, and Declined are status labels only until that flow ships."
+    },
+    {
+      "title": "Templates tab permission",
+      "body": "The Templates tab opens Settings document templates filtered to contracts and requires templates.manage (Founder by default)."
+    }
+  ],
+  "bodyMarkdown": "## Screens and routes\n\n- **`/contracts`** — the Contracts hub with tabs **All** (default) and **Templates** (opens `/settings/documents/templates?documentType=contract` when you have `templates.manage`). The **New contract** header button appears only with `contract.draft`. The Awaiting signature view is declared not ready and is not available.\n- **`/contracts/{id}`** — contract detail with breadcrumb Contracts → number, alerts for **Contract created.** (`?created=1`) or **Saved.** (`?saved=1`), `ContractHeader` with contract and version status badges and `ContractActions`, facts, the **Approval** panel when the current version has an approval request, **Clauses**, **Document**, **Versions**, and comments.\n- **Document routes** — `/contracts/{id}/versions/{vid}/document`, `/preview`, and `/retry` issue single-use signed links.\n\n## Actions shown by capability\n\nButtons appear only when the API's `contract.can` flags allow them: `can.submit`, `can.revise`, `can.discard`, `can.terminate`, and `can.edit`. Read-only viewers see clauses as a list, and the note The clauses differ from the template. appears when `clausesEdited` is true.\n\n## Versions and history\n\nRevising copies the current version into a new Draft while the old version remains in the **Versions** table. Each version carries its own reason fact (Reason for this version), status, and PDF. Terminating an active contract ends it immediately and blocks any further revision. Discarding a draft cancels the contract and redirects to `/contracts`.",
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/create-a-contract-from-an-accepted-quotation",
+      "title": "How to create a contract from an accepted quotation",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start a commercial contract draft from an accepted quotation."
+    },
+    {
+      "slug": "workspace/crm/contracts/create-a-standalone-contract-from-a-customer",
+      "title": "How to create an NDA, SLA, or partnership contract",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Draft a non-commercial contract for a customer."
+    },
+    {
+      "slug": "workspace/crm/contracts/edit-contract-clauses",
+      "title": "How to edit and save a contract's clauses",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update clause titles and text and resolve merge fields."
+    },
+    {
+      "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+      "title": "How to submit a contract for approval",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Send a saved draft to approval or auto-approve it."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how accepted quotations feed commercial contracts."
+    }
+  ]
+}

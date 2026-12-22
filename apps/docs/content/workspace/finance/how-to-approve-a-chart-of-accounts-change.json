@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-approve-a-chart-of-accounts-change",
+    "title": "How to approve a chart of accounts change",
+    "shortTitle": "Approve a chart change",
+    "description": "Review a pending ledger change as a second Finance person, or withdraw your own request from the Waiting for approval panel.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": [
+      "finance",
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/accounting/accounts",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": [
+      "gl.account.read",
+      "gl.account.write"
+    ],
+    "prerequisites": [
+      "You can read the chart of accounts.",
+      "You are a Finance approver other than the person who asked for the change, or you are the requester wanting to withdraw."
+    ],
+    "keywords": [
+      "approve chart change",
+      "pending change",
+      "withdraw",
+      "waiting for approval",
+      "maker-checker"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 14,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-pending-change",
+      "title": "Open the Waiting for approval panel",
+      "summary": "On Finance → Ledger → Chart of accounts, scroll to Waiting for approval and click a pending change. The panel shows who asked and when, and opens the change with its details. Your own row also offers Withdraw.",
+      "uiTargets": [
+        "Waiting for approval",
+        "Withdraw"
+      ]
+    },
+    {
+      "id": "review-proposed-change",
+      "title": "Review Proposed change and the Approval panel",
+      "summary": "Read the facts in Proposed change for the exact account, field and new value. Then use the decision controls in the Approval panel to approve or reject the request as another Finance person.",
+      "uiTargets": [
+        "Proposed change",
+        "Approval"
+      ]
+    },
+    {
+      "id": "withdraw-own-request",
+      "title": "Withdraw your own request if needed",
+      "summary": "If you asked for the change and no longer want it, click Withdraw on your pending row. Another user cannot withdraw it for you.",
+      "uiTargets": [
+        "Withdraw"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Requester only",
+        "body": "Trying to withdraw someone else's change returns \"Only the person who asked for this change can withdraw it.\""
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Pending change → Applied (approved) or Removed (withdrawn or rejected)",
+    "redirectPath": "/accounting/accounts",
+    "downstreamEffects": [
+      "An approved change is applied to the chart of accounts.",
+      "A withdrawn or rejected change leaves the chart unchanged and disappears from Waiting for approval."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I approve my own change?",
+      "answer": "The Approval panel requires another Finance person. Your own pending row offers Withdraw instead of a decision."
+    },
+    {
+      "question": "Why does it say No other Finance person can approve this change?",
+      "answer": "No other Finance user holds the approval permission. Ask an administrator to add another Finance person."
+    },
+    {
+      "question": "Why can't someone else withdraw my request?",
+      "answer": "Only the requester can withdraw. Others see \"Only the person who asked for this change can withdraw it.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Learn how the account tree, roles, links and approvals work."
+    },
+    {
+      "slug": "workspace/finance/how-to-add-an-account-to-the-chart-of-accounts",
+      "title": "How to add an account to the chart of accounts",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a new ledger account."
+    },
+    {
+      "slug": "workspace/finance/how-to-edit-or-retire-an-account",
+      "title": "How to edit or retire an account",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Update account details or close an account."
+    }
+  ]
+}

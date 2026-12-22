@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/send-uat-package",
+    "title": "How do I send a UAT package to the customer?",
+    "shortTitle": "Send a UAT package",
+    "description": "Send a draft UAT package to the customer for acceptance sign-off; the package becomes Sent and the project moves to UAT.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]/uat",
+    "sidebarPath": "Projects → Project → UAT",
+    "permissions": [
+      "uat.submit"
+    ],
+    "prerequisites": [
+      "The package is in Draft status and the project is open.",
+      "You hold UAT submit access."
+    ],
+    "keywords": [
+      "send UAT package",
+      "send to customer",
+      "customer sign-off",
+      "UAT",
+      "project moves to UAT"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 370,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-send-to-customer",
+      "title": "Click Send to customer on a draft package",
+      "summary": "On the UAT tab find the draft package panel and click Send to customer. The button appears only for submit-capable users on draft packages.",
+      "uiTargets": [
+        "Send to customer"
+      ]
+    },
+    {
+      "id": "confirm-send",
+      "title": "Confirm in the Send UAT package to customer? dialog",
+      "summary": "The dialog explains \"The package will be sent for customer acceptance and the project moves to UAT.\" Click Send to customer to confirm, or cancel to leave it as a draft.",
+      "uiTargets": [
+        "Send to customer"
+      ],
+      "callout": {
+        "tone": "success",
+        "title": "Customer sign-off begins",
+        "body": "The package status becomes Sent and the customer admin can sign off in the Customer Portal: accept, accept with observations or reject."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "UAT package Draft → Sent (sent_to_customer); project moves to UAT",
+    "toastCopy": "UAT package sent to customer.",
+    "downstreamEffects": [
+      "The package records its sent date and waits for the customer decision.",
+      "The customer admin can sign off in the Customer Portal, including an optional signed acceptance document; signer and time are recorded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Send to customer missing?",
+      "answer": "It appears only for users with UAT submit access on a Draft package. Already Sent, Accepted or Rejected packages cannot be sent again."
+    },
+    {
+      "question": "Why did the send fail?",
+      "answer": "The API returned an error toast, often because the project or package changed. Reload the UAT tab, confirm the package is still Draft and retry."
+    },
+    {
+      "question": "Why is the UAT tab read-only?",
+      "answer": "Completed or Cancelled projects disable all UAT capabilities, including sending packages."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/create-uat-package",
+      "title": "How do I create a UAT package?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/resolve-uat-observations",
+      "title": "How do I mark a UAT observation fixed or close it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/request-uat-waiver",
+      "title": "How do I request a Management waiver for critical UAT observations?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

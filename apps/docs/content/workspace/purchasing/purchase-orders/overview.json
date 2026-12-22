@@ -1,0 +1,218 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-orders/overview",
+    "title": "Purchase Orders",
+    "shortTitle": "Purchase orders",
+    "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder",
+      "accountant",
+      "finance",
+      "warehouse"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/procurement/orders",
+    "sidebarPath": "Purchasing → Purchase orders",
+    "permissions": [
+      "procurement.po.issue",
+      "payables.bill.enter",
+      "payables.bill.read",
+      "procurement.receipt.confirm"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "purchase order",
+      "PO",
+      "issue",
+      "version",
+      "amend",
+      "short-close",
+      "cancel",
+      "PDF"
+    ],
+    "order": 50
+  },
+  "atAGlance": {
+    "where": "Purchasing → Purchase orders, with receipts in Inventory → Receiving and bills in Purchasing → Bills.",
+    "who": "Anyone with a PO read grant (procurement.po.issue, payables.bill.enter, payables.bill.read or procurement.receipt.confirm) can open orders. Only procurement.po.issue (Procurement, Founder) can issue, change, amend, short-close, cancel or recreate.",
+    "connectsTo": "Purchase Requests, RFQs, Receiving, Bills, Payment Requests and vendor PDF delivery outside the platform."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created automatically when commitment is approved; lines come from the approved quotation."
+    },
+    {
+      "label": "Issued",
+      "tone": "info",
+      "branch": "main",
+      "note": "Issue purchase order creates version 1 and its PDF; nothing can be received before issue."
+    },
+    {
+      "label": "Partly received",
+      "tone": "info",
+      "branch": "main",
+      "note": "Some confirmed receipts exist; more receipts or short-close are possible."
+    },
+    {
+      "label": "Fully received",
+      "tone": "success",
+      "branch": "main",
+      "note": "All ordered quantities are confirmed received."
+    },
+    {
+      "label": "Amendment pending",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Changes that raise the total or change terms wait for approval; new receipts are paused."
+    },
+    {
+      "label": "Short-closed",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Stops expecting the remainder of a partly received order."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Only on Issued with nothing received; non-voided bills must be voided first."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Default procurement.po.issue for all order actions; draft PO is created by approval, not manually."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds procurement.po.issue."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access via payables.bill.enter / payables.bill.read; Enter bill link decided by can.enterBill."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access via payables.bill.read."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access via procurement.receipt.confirm; receive button by can.receive."
+    }
+  ],
+  "makerCheckerNote": "Purchase orders are never created by hand: there is no manual PO creation form. A draft PO is raised automatically when a recommended quotation gets its commitment approved. Drafts can be edited or changed by procurement.po.issue; higher-total amendments and vendor changes wait for Inbox approval.",
+  "keyRules": [
+    {
+      "title": "POs are created implicitly on commitment approval",
+      "body": "A draft PO appears when the purchase request with a recommended quotation is approved. Until issue its proposed lines are read-only and show \"They are written to the order when it is issued.\""
+    },
+    {
+      "title": "Issue requires an active, verified vendor and lines",
+      "body": "Issue refuses with PO_HAS_NO_LINES, VENDOR_NOT_APPROVED, VENDOR_NOT_IN_ENTITY or PO_CHANGED if the page is stale. Issuing cannot be undone, only amended. The terms typed in the Issue dialog print on the PO PDF."
+    },
+    {
+      "title": "Every post-issue change is a new version",
+      "body": "Versions are numbered v1, v2 and so on, each with its own PDF and approval band (Base, Management or Founder). The Versions table lists Version, Why, Total, Total in NPR, Band, Issued and View PDF."
+    },
+    {
+      "title": "Change vendor is draft-only and RFQ-bound",
+      "body": "The new vendor must have quoted on the order's RFQ, be approved, in your entity and have an active verified bank account. Lines, prices and totals become that quotation's and payment terms come from the new vendor. A different total goes for approval first (pendingVendorChange blocks issue). If the order carries VAT and the vendor is not VAT registered, tick \"I understand, change the vendor anyway\"."
+    },
+    {
+      "title": "Amendments may need approval",
+      "body": "Amend is allowed on Issued, Partly received and Fully received. Per-line quantity cannot go below received plus cancelled, a changed line must really change and each line can be changed once. A higher total or changed payment terms or terms and conditions moves the order to Amendment pending with new receipts paused."
+    },
+    {
+      "title": "Cancel needs nothing received and no open bills",
+      "body": "Cancel order only works on Issued before any receipt. If a draft receipt is open or a receipt is confirmed (PO_HAS_RECEIPTS), or non-voided bills exist (PO_HAS_BILLS), the action is blocked. Once goods are received, use Short-close instead."
+    },
+    {
+      "title": "Short-close only on Partly received",
+      "body": "Short-close accepts what arrived, stops expecting the rest and needs a reason. It is blocked while a draft receipt is open. Cancel and recreate cancels an unreceived order and opens a new draft with the same lines and prices."
+    }
+  ],
+  "bodyMarkdown": "## What a purchase order is\n\nA purchase order (PO) is the binding order issued to an approved vendor. Because a draft PO is created automatically when a purchase request with a recommended quotation is commitment-approved, Procurement starts at the draft, checks the proposed lines, issues version 1 and shares the PDF with the vendor.\n\n## Screen map\n\n- `/procurement/orders` — Purchase orders list with stat cards Total purchase orders, Drafts to issue, Waiting for delivery and Amendments pending, search by number or vendor, and columns Number, Vendor, Approved total, Version, Issued, Status and Action.\n- `/procurement/orders/[id]` — detail with Order details, Linked records, Terms and conditions, Approval history, Lines, Delivery notices, PO acknowledgement, Versions and pending-change alerts.\n- PDF routes — `/procurement/orders/{id}/versions/{version}/document` for download, `/preview` for in-app preview and `/document/retry` for retries.\n\n## Reading the lines table\n\nOn a draft the Lines panel shows Ordered, Received, Waiting in drafts, Still open, Unit price, Tax and Line total. Received counts only confirmed receipts, so lead times stay clear.",
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/download-po-pdf",
+      "title": "How do I view or download a purchase order PDF?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open the Versions panel to preview or download the PDF of any issued version of a purchase order."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/change-vendor-draft-po",
+      "title": "How do I change the vendor on a draft purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change the vendor on a draft PO to another RFQ vendor with a quotation, handling VAT warning and approval routing."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/amend-po",
+      "title": "How do I amend a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Amend quantities, prices, payment terms or terms and conditions on an open PO, either directly or via approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/short-close-cancel-recreate",
+      "title": "How do I short-close, cancel or cancel-and-recreate a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "End open purchase orders with the right action and reason: short-close, cancel or cancel and recreate a draft."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/commit-and-extend-deadline",
+      "title": "How do I submit a recommendation for commitment approval or extend the deadline?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a recommended quotation for commitment approval or extend an open RFQ deadline in Kathmandu time."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/overview",
+      "title": "Receiving (Goods & Service Receipts)",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Record goods and service receipts against issued purchase orders, confirm them to count and reverse mistakes instead of editing."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

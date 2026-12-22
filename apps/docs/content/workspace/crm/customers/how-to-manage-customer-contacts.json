@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-manage-customer-contacts",
+    "title": "How do I add, edit, or remove a customer's contacts?",
+    "shortTitle": "Manage contacts",
+    "description": "Add, edit, or remove customer contacts, switch who is the main contact, and keep the billing contact up to date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write"],
+    "prerequisites": [
+      "You have edit access to the customer and the record is not merged.",
+      "The first contact with an email cannot be removed by leaving the customer without any email."
+    ],
+    "keywords": ["contacts", "main contact", "billing contact", "add contact", "remove contact"],
+    "lastVerified": "2026-12-21",
+    "order": 13,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-contacts-tab",
+      "title": "Open the customer's Contacts tab",
+      "summary": "Go to CRM → Customers, open the customer, and select the **Contacts** tab. The **Contacts** panel lists everyone already on the customer.",
+      "uiTargets": ["CRM → Customers", "Contacts", "Contacts panel"]
+    },
+    {
+      "id": "add-contact",
+      "title": "Click Add Contact and fill the contact form",
+      "summary": "Click **+ Add Contact**, fill **Full name**, optional **Job title**, **Email**, **Country**, and optional **Phone** numbers. Email is required when the customer has no contact with an email yet; the field then shows 'Required: quotations are sent to it.'",
+      "uiTargets": ["+ Add Contact", "Full name", "Job title", "Email", "Country", "Phone"],
+      "callout": {
+        "tone": "info",
+        "title": "Main and billing marks",
+        "body": "Tick Make this the main contact only when the customer has no main contact; otherwise choose it on another contact later. Tick Billing contact for the person who receives billing questions."
+      }
+    },
+    {
+      "id": "save-new-contact",
+      "title": "Click Add contact",
+      "summary": "Click **Add contact** in the dialog footer. The dialog saves and the contact appears with Main contact or Billing contact badges.",
+      "uiTargets": ["Add contact"]
+    },
+    {
+      "id": "edit-or-remove-contact",
+      "title": "Edit or remove a contact from its row menu",
+      "summary": "Open **Actions for `<name>`** and choose **Edit** to reopen the contact or **Remove** to delete it. Removing asks you to confirm **Remove contact**; existing quotations and invoices keep the name they already recorded.",
+      "uiTargets": ["Actions for", "Edit contact", "Save changes", "Remove contact"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Contact list updated; main contact mark may move",
+    "toastCopy": "`<Name>` was added / was saved / was removed",
+    "redirectPath": "/customers/[id]",
+    "downstreamEffects": [
+      "New quotations pre-select the customer's main contact.",
+      "Contacts with an email become available for Customer Portal invites."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I remove or untick the main contact?",
+      "answer": "Every customer needs one main contact. Tick Make this the main contact on another contact first; the current main contact's box is locked with 'Choose another primary contact first.'"
+    },
+    {
+      "question": "Why does the email field say 'Required: quotations are sent to it.'?",
+      "answer": "This is the first contact on the customer that will have an email. Business OS requires at least one contact email so quotations can be sent."
+    },
+    {
+      "question": "Why does saving show 'This customer already has a main contact. Untick it and save again.'?",
+      "answer": "Another person set a main contact while you were editing. Reload the page, pick the correct main contact, and save again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-invite-a-customer-portal-admin",
+      "title": "How do I invite a customer contact to the customer portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-edit-a-customer-organization",
+      "title": "How do I edit a customer organization?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-sales-vat-register-export",
+    "title": "How to view the Sales VAT register and export CSV",
+    "shortTitle": "Sales VAT register CSV",
+    "description": "Choose an AD issue-date period, read per-currency VAT totals with NPR equivalents, and download the sales-vat CSV for filing.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/vat-register",
+    "sidebarPath": "Finance → Tax → Sales VAT",
+    "permissions": ["vat.sales.read"],
+    "prerequisites": [
+      "You hold vat.sales.read (Accountant, Finance; Founder all).",
+      "At least one issued tax invoice or note exists in the period for meaningful rows."
+    ],
+    "keywords": ["VAT", "sales VAT register", "export CSV", "filing", "BS date", "PAN", "NPR equivalent", "tax period"],
+    "lastVerified": "2026-12-21",
+    "order": 33,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-period",
+      "title": "Choose From (AD) and To (AD)",
+      "summary": "Open Finance → Tax → Sales VAT (/invoices/vat-register). Pick the start and end dates in From (AD) and To (AD); the end must be on or after the start.",
+      "uiTargets": ["From (AD)", "To (AD)"]
+    },
+    {
+      "id": "show-register",
+      "title": "Click Show register",
+      "summary": "Select Show register to load the cards and the Sales VAT table. The URL carries the period as from and to.",
+      "uiTargets": ["Show register"]
+    },
+    {
+      "id": "review-totals",
+      "title": "Review the cards and table",
+      "summary": "Check the cards Taxable sales and VAT charged for the currency, plus Taxable sales (NPR equivalent, all currencies) and VAT charged (NPR equivalent, all currencies). The table lists BS date, Document, Buyer / PAN, Currency, Taxable, VAT, Exempt, Zero-rated, Total and Rate to NPR, followed by the NPR columns.",
+      "uiTargets": ["Taxable sales", "VAT charged", "Sales VAT", "BS date", "Document"],
+      "callout": {
+        "tone": "info",
+        "title": "Drafts, proformas and discarded documents are excluded",
+        "body": "Only issued tax invoices (positive), debit notes (positive) and credit notes (negative) appear, by AD issue date. Every row also shows its NPR equivalent at the issue rate."
+      }
+    },
+    {
+      "id": "export-csv",
+      "title": "Click Export CSV",
+      "summary": "Select Export CSV in the Sales VAT panel header. The browser downloads sales-vat-{from}-{to}.csv with the same server totals as the table.",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — no documents change",
+    "downstreamEffects": [
+      "The CSV downloads immediately as sales-vat-{from}-{to}.csv with a UTF-8 BOM and formula-safe cells.",
+      "Columns include Date (BS), Date (AD), Document, Invoice number, Buyer, Buyer PAN, Currency, Taxable, VAT, Exempt, Zero-rated, Total, Rate to NPR and the NPR columns, then per-currency totals and NPR filing total (all currencies)."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see an alert that my roles do not include the sales VAT register?",
+      "answer": "Reading and exporting the register both need vat.sales.read, held by Accountant, Finance and the Founder. Ask an administrator if you need access."
+    },
+    {
+      "question": "Why is my period refused?",
+      "answer": "Both dates are required and the end date must be on or after the start date. A blank date gives Choose the start date or Choose the end date; an invalid period gives Choose valid start and end dates, with the end on or after the start. The CSV route returns the same message as a 400 JSON error."
+    },
+    {
+      "question": "Why does the register show no rows?",
+      "answer": "Before a period is chosen it says Choose a period. If nothing was issued in that range it says No issued documents in this period — choose another period to view issued invoices and notes."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/sales-vat-register",
+      "title": "Sales VAT register",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-create-credit-note",
+      "title": "How to create a credit note against an issued tax invoice",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

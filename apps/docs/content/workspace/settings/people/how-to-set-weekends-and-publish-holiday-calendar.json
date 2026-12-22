@@ -1,0 +1,105 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/how-to-set-weekends-and-publish-holiday-calendar",
+    "title": "How to set weekends and publish the holiday calendar",
+    "shortTitle": "Set weekends & holidays",
+    "description": "Choose working days, weekends, and half days, add each holiday for a Bikram Sambat year, and publish the year for leave and attendance.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/calendar",
+    "sidebarPath": "Settings → People → Calendar and holidays",
+    "permissions": ["calendar.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage the people calendar.",
+      "You know the public and company holidays for the Bikram Sambat year you are publishing."
+    ],
+    "keywords": ["weekend days", "holidays", "Bikram Sambat", "BS year", "publish calendar", "half day", "calendar not published"],
+    "lastVerified": "2026-12-21",
+    "order": 421,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-calendar-settings",
+      "title": "Open Calendar and holidays",
+      "summary": "In the sidebar, go to Settings → People → Calendar and holidays. The page shows the Weekend days panel, the Holidays panel for the selected BS year, and a Month view panel.",
+      "uiTargets": ["Settings → People → Calendar and holidays"]
+    },
+    {
+      "id": "set-weekend-days",
+      "title": "Choose weekday types and effective date",
+      "summary": "In Weekend days, set each weekday to Working day, Weekend, or Half day. Choose a Starts on date and click Save. If the rule still shows Default, please confirm, confirm it once your company has agreed the pattern.",
+      "uiTargets": ["Working day", "Weekend", "Half day", "Starts on", "Save"]
+    },
+    {
+      "id": "add-holidays",
+      "title": "Add holidays for the BS year",
+      "summary": "Use Previous year or Next year to reach the Bikram Sambat (BS: Nepali calendar) year. Fill Name, optional Name in Nepali, BS month, and BS day; check the computed AD date. Pick Kind (Public or Company), For (Everyone, Women, or Men), tick Half day if needed, and click Add holiday.",
+      "uiTargets": ["Previous year", "Next year", "Name", "BS month", "BS day", "Kind", "For", "Half day", "Add holiday"],
+      "callout": {
+        "tone": "info",
+        "title": "Check the AD date line",
+        "body": "As you choose the BS month and day, the form shows the computed AD date so you can confirm it matches the holiday you mean."
+      }
+    },
+    {
+      "id": "publish-holiday-year",
+      "title": "Publish the holiday year",
+      "summary": "Once every holiday is listed, click Publish year and confirm Publish. The status badge changes from Draft to Published and shows the new revision number. Use Publish again later if you change the year; the confirmation explains that leave and attendance counts using the year will be checked again.",
+      "uiTargets": ["Publish year", "Publish", "Draft", "Published"],
+      "callout": {
+        "tone": "warning",
+        "title": "Publish is disabled when empty",
+        "body": "When the year has no holidays, Publish year is disabled with the tooltip Add the year's holidays first."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft holiday year → Published holiday year (revision n)",
+    "redirectPath": "/settings/people/calendar",
+    "downstreamEffects": [
+      "Leave and attendance counts use the published holidays for this BS year.",
+      "The calendar-not-published notice stops showing for counts that use the year.",
+      "Weekday choices apply from the Starts on date for new attendance and leave calculations."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Add holiday say a holiday already exists?",
+      "answer": "The same date and people group can only be entered once. Edit or delete the existing entry for that date and group instead of adding a duplicate."
+    },
+    {
+      "question": "Why does it say the day is not in the chosen BS month?",
+      "answer": "Each Bikram Sambat month has a different number of days. Choose a BS day that exists in the selected BS month, then confirm the computed AD date line."
+    },
+    {
+      "question": "Why is Publish year disabled?",
+      "answer": "A year needs at least one holiday before it can be published. The disabled button tooltip says Add the year's holidays first."
+    },
+    {
+      "question": "Can I change a published year?",
+      "answer": "Yes. Add, edit, or delete holidays and click Publish year again. Business OS records a new revision and rechecks leave and attendance counts that use the year."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/people-calendar-overview",
+      "title": "Calendar and holidays overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand weekday rules, holiday kinds, and publishing."
+    },
+    {
+      "slug": "workspace/settings/people/how-to-add-and-activate-leave-type",
+      "title": "How to add and activate a leave type",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Set up leave rules that count working days from the calendar."
+    }
+  ]
+}

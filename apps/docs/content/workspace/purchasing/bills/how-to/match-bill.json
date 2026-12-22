@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/match-bill",
+    "title": "How do I match a bill against its purchase order and receipts?",
+    "shortTitle": "Match a bill",
+    "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/bills/[id]",
+    "sidebarPath": "Purchasing → Bills → Match against the order and receipts",
+    "permissions": [
+      "payables.bill.enter"
+    ],
+    "prerequisites": [
+      "You hold payables.bill.enter.",
+      "The bill is linked to a PO and its status is Draft, Matching or Outside tolerance. Goods may have arrived since entry."
+    ],
+    "keywords": [
+      "3-way match",
+      "3-way matching",
+      "Match again",
+      "tolerance",
+      "variance",
+      "Outside tolerance",
+      "Matched",
+      "purchase order"
+    ],
+    "order": 73
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-match-table",
+      "title": "Open Match against the order and receipts",
+      "summary": "On the bill page open Match against the order and receipts to see per-line Billed, Received (\"Nothing received\" if none), Quantity variance, Price variance, VAT variance and Result (Matched or Variance).",
+      "uiTargets": [
+        "Match against the order and receipts",
+        "Billed",
+        "Received",
+        "Quantity variance",
+        "Price variance",
+        "VAT variance",
+        "Result"
+      ]
+    },
+    {
+      "id": "run-match-again",
+      "title": "Click Match again and confirm",
+      "summary": "Click Match again. The dialog \"Match {bill}\" explains \"Compares this bill with its purchase order and the receipts again, line by line. Use it after goods were received or the order changed. Nothing is approved by matching.\" Click Match bill.",
+      "uiTargets": [
+        "Match again",
+        "Match bill"
+      ]
+    },
+    {
+      "id": "read-result",
+      "title": "Read the result and close with Done",
+      "summary": "The done message reads \"The bill was matched against its purchase order and receipts again. Result: {matched|outside tolerance}.\" Click Done to refresh the status badge.",
+      "uiTargets": [
+        "Done",
+        "Matched",
+        "Outside tolerance"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Match status → Matched or Outside tolerance (bill status matching or variance)",
+    "toastCopy": "The bill was matched against its purchase order and receipts again. Result: {matched|outside tolerance}.",
+    "redirectPath": "/payables/bills/[id]",
+    "downstreamEffects": [
+      "Tolerances come from Settings → Sales and purchasing → Purchasing → Bill matching tolerance (procurement.match.qty_pct, price_pct, price_npr, tax_npr).",
+      "When the result is Outside tolerance the bill shows \"This bill is outside the tolerance\" and cannot be submitted until re-matched or an exception is approved.",
+      "A Matched bill is ready to submit for approval."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"This bill has no purchase order, so there is nothing to match it against.\"?",
+      "answer": "A bill with no PO has match status No order (not_required) and does not need matching. Submit it for approval with the usual rules instead."
+    },
+    {
+      "question": "Why can the bill no longer be matched?",
+      "answer": "Match again is only allowed while the bill is Draft, Matching or Outside tolerance. Once submitted (Awaiting approval) or Approved it cannot be matched (\"This bill can no longer be matched. Reload to see where it stands.\")."
+    },
+    {
+      "question": "Why is the result Outside tolerance?",
+      "answer": "A billed quantity, price or VAT differs from the PO and confirmed receipts beyond the configured tolerance. Receive missing goods, re-match after the order changes, or request a match exception for Finance."
+    },
+    {
+      "question": "Why does matching say the bill changed?",
+      "answer": "The bill was updated since you opened it (\"This bill changed since you opened it. Reload and try again.\"). Reload the bill and run Match again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/request-match-exception",
+      "title": "How do I request a match exception for an out-of-tolerance bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Explain an out-of-tolerance variance and optionally upload evidence so Finance can approve or reject a match exception."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

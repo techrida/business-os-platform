@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/add-vendor-contact",
+    "title": "How do I add a vendor contact or change the primary contact?",
+    "shortTitle": "Add a vendor contact",
+    "description": "Add a contact to a vendor, validate its phone numbers and promote a contact to primary contact.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendors/[id]",
+    "sidebarPath": "Purchasing → Vendors → Contacts",
+    "permissions": [
+      "vendor.write"
+    ],
+    "prerequisites": [
+      "You hold vendor.write and the vendor is editable."
+    ],
+    "keywords": [
+      "vendor contact",
+      "primary contact",
+      "phone number",
+      "portal administrator",
+      "Contacts panel"
+    ],
+    "order": 15
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "fill-contact",
+      "title": "Fill Add a contact in the Contacts panel",
+      "summary": "Enter Name, optional Role (placeholder \"Accounts\"), optional Email (\"Needed if this person will get portal access.\"), Country (defaults to the vendor country) and optional Phone numbers (one row per number). Tick \"Marks this person as the vendor's portal administrator\" if applicable.",
+      "uiTargets": [
+        "Contacts",
+        "Name",
+        "Role",
+        "Email",
+        "Country",
+        "Phone numbers"
+      ]
+    },
+    {
+      "id": "add-contact",
+      "title": "Click Add contact",
+      "summary": "Click Add contact to save. A toast confirms \"{Name} was added.\" and the contact list refreshes showing \"N on file.\"",
+      "uiTargets": [
+        "Add contact"
+      ]
+    },
+    {
+      "id": "make-primary",
+      "title": "Click Make primary to change the main contact",
+      "summary": "Under a non-primary contact in the table click Make primary. The badge Primary contact moves to the chosen contact and the toast reads \"The primary contact was changed.\"",
+      "uiTargets": [
+        "Make primary",
+        "Primary contact"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Contact added; primary contact may change",
+    "toastCopy": "{Name} was added. / The primary contact was changed.",
+    "downstreamEffects": [
+      "The contact is available for RFQ invitations, PO notifications and Vendor Portal access.",
+      "The primary contact receives vendor emails when the vendor has no portal user."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Add contact refusing my phone row?",
+      "answer": "Every started phone row must be complete or removed (\"Finish or remove the phone number marked below.\"). Invalid numbers show a field error such as \"Phone 2: not a valid United States number.\""
+    },
+    {
+      "question": "Why does the error \"This vendor already has a main contact.\" appear?",
+      "answer": "The API refused a second primary contact (primary_contact_exists). Refresh the vendor page and use Make primary on an existing contact instead of adding another main contact."
+    },
+    {
+      "question": "Why did my contact not save?",
+      "answer": "The panel shows \"Contact not saved\" with the reason. If the row is stale, reload the page using the link shown and add the contact again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/grant-portal-access",
+      "title": "How do I invite a vendor contact to the vendor portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose or create a vendor contact with an email address and grant Vendor Portal access as administrator."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/edit-vendor",
+      "title": "How do I edit a vendor's details?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update vendor details while respecting identity locks on approved or suspended vendors and re-verification rules."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

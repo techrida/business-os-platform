@@ -1,0 +1,212 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/project-milestones",
+    "title": "Milestones, Portal Sharing & Comments",
+    "shortTitle": "Milestones & portal sharing",
+    "description": "Define customer-facing milestones, deliverables and billing schedule links, and control what customers see through shared documents and comments.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/projects/[id]/milestones",
+    "sidebarPath": "Projects → Project → Milestones",
+    "permissions": [
+      "project.read",
+      "project.milestone.write",
+      "documents.upload"
+    ],
+    "prerequisites": [
+      "You can reach the project.",
+      "Editing needs milestone write access; publishing portal documents also needs document upload access."
+    ],
+    "keywords": [
+      "milestone",
+      "deliverable",
+      "billing schedule",
+      "customer portal",
+      "portal visible",
+      "shared document",
+      "portal comment",
+      "sign-off",
+      "billable"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Milestones and billing schedule\n\nThe Milestones tab lists milestones sorted by sequence in a panel titled \"Milestones and billing schedule\". Each milestone article shows title, status badge, due date or No due date, visibility badge, sign-off requirement, description, billing badges (Non-billing or Schedule line #N plus Billable when marked), deliverable progress out of total with a progress bar, deliverables with their own due dates and statuses, and a linked work item count that opens the board filtered by milestone.\n\n## New and edit milestone dialogs\n\nNew milestone collects Title, Description, Due date, Customer visible, optional Billing schedule line (when the project has a sales order), Requires customer sign-off (checked by default) and a deliverable repeater. Edit milestone collects Title, Description, Due date, Customer visible and Status, with Accepted hidden when sign-off is required.\n\n## Customer Portal panels\n\nThe Customer Portal shared documents panel uploads a file, assigns a kind, publishes it once clean, and lists published files with Preview and Revoke from Portal. The Customer Portal comments panel lists comments with author, author kind and timestamp, offers Delete comment for your own comments and a Comment box with Post to portal.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Milestones tab (/projects/[id]/milestones).",
+    "who": "Project members can view. Founder, PMO and Operations Head write milestones by default and can publish or revoke portal documents when they also hold document upload access.",
+    "connectsTo": "Project Board (milestone filter), Sales Orders billing schedule, Customer Portal and UAT sign-off."
+  },
+  "stateFlow": [
+    {
+      "label": "Planned",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "New milestone default; editable."
+    },
+    {
+      "label": "In progress",
+      "tone": "info",
+      "branch": "main",
+      "note": "Delivery under way; editable."
+    },
+    {
+      "label": "Delivered",
+      "tone": "info",
+      "branch": "main",
+      "note": "Work delivered; editable unless accepted."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Locked from editing. Sign-off-required milestones can only be accepted by customer sign-off."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Milestone no longer pursued."
+    },
+    {
+      "label": "Internal only",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Default customer visibility (off)."
+    },
+    {
+      "label": "Portal visible",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Customer visible checkbox is on and the milestone appears on the Customer Portal."
+    },
+    {
+      "label": "Document published",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Shared document visible to the customer; revoking removes access."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full milestone and portal sharing access."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Writes milestones and manages portal documents when document upload is granted."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Writes milestones and manages portal documents when document upload is granted."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views milestones on all projects."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views milestones and billing schedule links on all projects."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views milestones and billing schedule links on all projects."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views milestones on projects it is on the team of."
+    }
+  ],
+  "makerCheckerNote": "Customer acceptance is kept separate from staff editing: when a milestone requires sign-off or links to a billing schedule line, staff cannot pick Accepted in the edit dialog; only customer sign-off through the Customer Portal or UAT can mark it accepted. Publishing a shared document needs upload access and a clean virus scan.",
+  "keyRules": [
+    {
+      "title": "Customer visibility starts off",
+      "body": "Customer visible is unchecked by default. The milestone article badge shows Portal visible or Internal only, and only portal-visible milestones appear on the Customer Portal."
+    },
+    {
+      "title": "Billing lines force sign-off",
+      "body": "Choosing a Billing schedule line forces Requires customer sign-off on with the note \"Linked billing lines require customer sign-off.\" Linked milestones hide Accepted from the manual Status select with the hint \"Only customer sign-off can mark this milestone accepted.\""
+    },
+    {
+      "title": "Accepted milestones are locked",
+      "body": "An accepted milestone cannot be edited; its Edit milestone button is disabled with \"Accepted milestones cannot be edited.\""
+    },
+    {
+      "title": "Portal documents need a clean scan",
+      "body": "Uploaded files get a kind such as Deliverable, UAT or UAT feedback. Publish to Customer Portal stays blocked until the virus scan passes; published files show a Published badge and can be revoked with confirmation."
+    },
+    {
+      "title": "Portal comments are customer-visible",
+      "body": "The panel warns \"Comments posted here are visible to the customer in the Customer Portal.\" Staff can post comments and delete their own with confirmation."
+    },
+    {
+      "title": "Sign-off drives billing",
+      "body": "Customer sign-off of a billing milestone marks the linked sales-order schedule line billable so Finance can draft the invoice. Deliverable statuses such as Delivered or Accepted come from other flows, not this editor."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-milestone",
+      "title": "How do I create a milestone and link it to a billing schedule line?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/edit-milestone-and-share-to-portal",
+      "title": "How do I update a milestone and publish documents/comment on the Customer Portal?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

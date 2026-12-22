@@ -1,0 +1,238 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-requests/overview",
+    "title": "Purchase Requests",
+    "shortTitle": "Purchase requests",
+    "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "operations_officer",
+      "procurement",
+      "management",
+      "finance",
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/procurement/requests",
+    "sidebarPath": "Purchasing → Purchase requests",
+    "permissions": [
+      "procurement.pr.create",
+      "procurement.pr.read",
+      "approvals.requests.act",
+      "procurement.sourcing"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "purchase request",
+      "PR",
+      "requisition",
+      "emergency purchase",
+      "cost centre",
+      "budget code",
+      "approval"
+    ],
+    "order": 30
+  },
+  "atAGlance": {
+    "where": "Purchasing → Purchase requests, with decisions handled in Work → Inbox.",
+    "who": "Requesters with procurement.pr.create raise requests (own-scope readers see their own; Procurement sees all). Department heads and Management or other approvers with approvals.requests.act decide them in Inbox.",
+    "connectsTo": "RFQs, Purchase Orders, Inbox approvals and the Vendor Portal through shared files."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable; can be cancelled; not numbered yet."
+    },
+    {
+      "label": "Awaiting approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Read-only while the department head decides in Inbox."
+    },
+    {
+      "label": "Department approved",
+      "tone": "info",
+      "branch": "main",
+      "note": "Emergency requests continue to a Management step."
+    },
+    {
+      "label": "Sourcing",
+      "tone": "info",
+      "branch": "main",
+      "note": "Procurement opened an RFQ for the request."
+    },
+    {
+      "label": "Commitment pending",
+      "tone": "warning",
+      "branch": "main",
+      "note": "A recommended quotation is waiting for commitment approval."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Commitment approved; the platform creates the draft PO automatically."
+    },
+    {
+      "label": "PO issued",
+      "tone": "success",
+      "branch": "main",
+      "note": "The purchase order was issued to the vendor."
+    },
+    {
+      "label": "Closed",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Purchasing is complete."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Editable and resubmittable after approver feedback."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Ends approval; cannot be reopened."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Draft cancelled before submission."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Default requester role; can read own requests."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads all requests and later sources them with procurement.sourcing."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Holds approvals.requests.act and the emergency Management step."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves requests through Inbox by default."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves requests through Inbox by default."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full approval access."
+    }
+  ],
+  "makerCheckerNote": "A requester cannot approve their own request; decisions are made by approvers with approvals.requests.act in Work → Inbox, and the department-head step routes to a named approver. Emergency requests add a Management step after the department head.",
+  "keyRules": [
+    {
+      "title": "Only draft or returned is editable",
+      "body": "Submitted requests onward are read-only. Only a draft can be cancelled with Cancel request; a rejected request cannot be reopened."
+    },
+    {
+      "title": "Emergency purchases add a Management step",
+      "body": "Tick \"This is an emergency purchase\" and fill the required \"Why is it an emergency?\" reason. The submit dialog explains that it goes to the department head, then to Management. Files can be marked Emergency evidence and the Inbox shows an Emergency review chip."
+    },
+    {
+      "title": "Currencies follow enabled settings",
+      "body": "Requests use the currencies enabled in Settings. The API refuses a switched-off currency, but an existing request keeps its own currency while editing even if it was later disabled."
+    },
+    {
+      "title": "Files use scan states and sharing flags",
+      "body": "Requesters attach files while the request is draft or returned. A file opens only after its virus scan is clean and infected files are refused at upload. Tick Share with vendors to expose it in RFQs, or Emergency evidence on emergency requests (the two flags cannot both apply to one file)."
+    },
+    {
+      "title": "Cost centres and projects are validated",
+      "body": "At least one active cost centre must exist or submit is disabled (\"No active cost centres. Ask an administrator to configure one.\"). Projects are optional and only open projects the user can see are offered."
+    },
+    {
+      "title": "Approvers must exist",
+      "body": "If no approver is eligible the platform returns NO_ELIGIBLE_APPROVER and appends \"Nothing was submitted. Ask an administrator to fix the approvers, then try again.\" Missing emergency workflow returns 409 approval_workflow_missing."
+    }
+  ],
+  "bodyMarkdown": "## What a purchase request is\n\nA purchase request (PR) is the formal start of a purchase: what to buy (goods, a service or both), why, for which department and cost centre, under which budget code, in which currency, with estimated line prices. Every purchase starts here and must be approved before sourcing begins.\n\n## Screen map\n\n- `/procurement/requests` — list titled Purchase requests (all scope) or My purchase requests (own scope), with stat cards All requests / Matching requests, Awaiting approval, With procurement and Approved or ordered, plus a status filter and Emergency badges.\n- `/procurement/requests/new` — New purchase request form with Request details, Emergency flag, Line items up to 200 lines and Save draft.\n- `/procurement/requests/[id]` — detail with Request details, Approval timeline, Files, Purchase orders (when linked) and Line items with estimated total and NPR estimate at the exchange rate for non-NPR requests.\n- `/procurement/requests/[id]/edit` — edit a draft or returned request.\n- `/inbox/[id]` — approver decisions: Approve, Return for changes, Reject.\n\n## Request numbering\n\nDrafts show \"Not numbered yet\"; a numbered PR is assigned when it is submitted.",
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/create-and-submit",
+      "title": "How do I create and submit a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Fill request details and line items, save the draft, attach supporting files and submit it for approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/edit-and-resubmit",
+      "title": "How do I edit and resubmit a returned purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit a purchase request returned for changes, save the edits and resubmit it for a fresh approval cycle."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/approve-or-return",
+      "title": "How do I approve, return or reject a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide a purchase request in Work Inbox by approving, returning it for changes or rejecting it with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/cancel-draft",
+      "title": "How do I cancel a draft purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Cancel a draft purchase request before submission; a cancelled draft cannot be reopened."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/attach-files",
+      "title": "How do I attach files to a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Attach supporting files to a draft or returned request and mark which files vendors or emergency reviewers can see."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    }
+  ]
+}

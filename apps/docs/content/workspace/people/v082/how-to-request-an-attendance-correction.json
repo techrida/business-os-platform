@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-request-an-attendance-correction",
+    "title": "How to request an attendance correction",
+    "shortTitle": "Request a correction",
+    "description": "Fill in the day, correction kind, Kathmandu check-in and check-out times, reason, and optional evidence, then submit it for manager and HR approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/attendance/corrections/new",
+    "sidebarPath": "Work → Attendance → Corrections → Request correction",
+    "permissions": [
+      "attendance.correct"
+    ],
+    "prerequisites": [
+      "You hold attendance.correct (own scope for yourself, or scope all to choose another employee).",
+      "Your employee record exists, or you have attendance.correct at scope all to pick an employee.",
+      "An approver is eligible for the first step of the route."
+    ],
+    "keywords": [
+      "attendance correction",
+      "missed punch",
+      "wrong time",
+      "remote work",
+      "on duty",
+      "evidence",
+      "draft",
+      "submit"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-request-form",
+      "title": "Open Request correction",
+      "summary": "From Attendance or Corrections, click Request correction. On a day detail page the day and employee are prefilled from that day; otherwise the form defaults to today in Kathmandu time.",
+      "uiTargets": [
+        "Request correction",
+        "Day"
+      ]
+    },
+    {
+      "id": "choose-employee-day-kind",
+      "title": "Choose the employee, day, and kind",
+      "summary": "If you hold attendance.correct at scope all, pick an Employee (the picker locks after the first save). Choose the Day (no later than today) and a Kind: Missed punch, Wrong time, Worked remotely, or On duty elsewhere.",
+      "uiTargets": [
+        "Employee",
+        "Day",
+        "Kind"
+      ]
+    },
+    {
+      "id": "enter-times-reason",
+      "title": "Enter check-in and check-out times and the reason",
+      "summary": "Set Check-in time and Check-out time in Kathmandu time. Remote work and on-duty-elsewhere hint that you should give both the start and end time. Write the Reason; it is required.",
+      "uiTargets": [
+        "Check-in time",
+        "Check-out time",
+        "Reason"
+      ]
+    },
+    {
+      "id": "attach-evidence",
+      "title": "Optionally attach evidence",
+      "summary": "Under Evidence, choose a file (JPEG, PNG, WebP, or PDF). Picking a file saves the draft first and uploads it; the page reports File attached and the total files attached.",
+      "uiTargets": [
+        "Evidence",
+        "File",
+        "File attached"
+      ]
+    },
+    {
+      "id": "save-or-submit",
+      "title": "Save a draft or submit for approval",
+      "summary": "Save draft keeps the request editable and moves a new request to its own correction page. Submit saves and sends the request; the request then shows Waiting for manager.",
+      "uiTargets": [
+        "Save draft",
+        "Submit"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Resubmitting a returned request",
+        "body": "A returned request opens in the same form with its current values. Change what is needed and click Submit again."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New → Draft (Save draft) or Draft/Returned → Waiting for manager (Submit)",
+    "toastCopy": "Draft saved.",
+    "redirectPath": "/attendance/corrections/[id]",
+    "downstreamEffects": [
+      "Submitting creates an approval request and notifies the first eligible approver.",
+      "The request appears under My corrections with status Waiting for manager.",
+      "Approved corrections recalculate the day; locked-period requests also wait for Management approval and pass to payroll as an adjustment.",
+      "The requester can cancel while the request is draft, returned, submitted, or waiting for HR."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say No employee record yet?",
+      "answer": "You hold attendance.correct only for yourself and HR has not created your employee record. Ask HR to create it; if you only need to fix someone else's day, you need attendance.correct at scope all."
+    },
+    {
+      "question": "Why does Submit say Nobody can approve this correction yet?",
+      "answer": "The route has no eligible approver for the first step. Ask an administrator to check the approval route or give someone the required role."
+    },
+    {
+      "question": "Why does the form say Fill in the day, the kind, a time and the reason?",
+      "answer": "A required field is missing or the times are not valid. Complete the day, kind, check-in/check-out, and reason, then submit again."
+    },
+    {
+      "question": "Why does it say This correction can no longer be changed?",
+      "answer": "Only draft and returned requests are editable. Once submitted and decided or cancelled, the correction is read-only; create a new correction if needed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/attendance-corrections-overview",
+      "title": "Attendance corrections",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-review-an-attendance-correction",
+      "title": "How to review and decide an attendance correction",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-an-attendance-day",
+      "title": "How to open an attendance day and read its punches",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

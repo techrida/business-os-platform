@@ -1,0 +1,150 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/saved-terms-overview",
+    "title": "Saved terms and payment terms",
+    "shortTitle": "Saved terms",
+    "description": "Manage ready-made wording term sets for quotation fields and the payment terms offered on quotations, invoices and bills.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant",
+      "sales"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/terms",
+    "sidebarPath": "Settings → Company → Saved terms",
+    "permissions": [
+      "settings.finance.write",
+      "admin.settings.write"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "saved terms",
+      "term sets",
+      "payment terms",
+      "due on receipt",
+      "due in N days",
+      "quotation wording",
+      "default term"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Company → Saved terms (/settings/terms)",
+    "who": "Founder, Finance and Accountant staff with the settings write permission; Sales picks term sets when writing quotations.",
+    "connectsTo": "Quotation text fields, customer and supplier account payment terms, invoices and vendor bills."
+  },
+  "stateFlow": [
+    {
+      "label": "App default set",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Built-in wording marked App default until you change or replace it."
+    },
+    {
+      "label": "Custom or edited set",
+      "tone": "info",
+      "branch": "main",
+      "note": "Your own text for a quotation field; pick Make default or Clear default."
+    },
+    {
+      "label": "Default set",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered first for that quotation field."
+    },
+    {
+      "label": "Removed",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Leaves the term sets list; quotations already written keep their text."
+    },
+    {
+      "label": "Payment term active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered on quotations and on customer and supplier accounts."
+    },
+    {
+      "label": "Payment term retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "No longer offered; records that already use it keep it and it can be restored."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access to term sets and payment terms."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains quotation wording sets and payment terms."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains payment terms and wording where granted."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Picks a term set on quotations, then edits the quotation's own text freely."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Quotations keep their own text",
+      "body": "\"A quotation keeps its own text, so changing a set never changes a quotation already written.\" Payment term names are the exception: renaming affects sent quotations that reference the term."
+    },
+    {
+      "title": "Term kind tabs",
+      "body": "Term sets are grouped into tabs per kind such as scope and payment terms. Each row shows the set name, App default or Default badges, a preview, and Make default, Clear default, Edit and Remove actions."
+    },
+    {
+      "title": "Payment terms due rules",
+      "body": "Each payment term shows due text such as Due on receipt or Due in N days plus its code. Days to pay accepts 0–365; 0 means due on receipt. Days are fixed once the term is created."
+    },
+    {
+      "title": "Retire rather than delete payment terms",
+      "body": "Retiring a payment term stops offering it on new records while records already using it keep it. Restore makes it available again."
+    },
+    {
+      "title": "Resetting term sets",
+      "body": "Reset all term sets asks \"Reset all term sets to default?\" and explains your own sets are removed, edits to app sets are undone and the default sets return; written quotations keep their text."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe header explains: \"Ready-made wording for quotation fields, and the payment terms documents use. Staff pick a term set to fill a field, then edit it freely. A quotation keeps its own text, so changing a set never changes a quotation already written.\" The **Payment terms** panel sits below the term set tabs.",
+  "related": [
+    {
+      "slug": "workspace/settings/company/how-to-add-or-edit-a-saved-term-set",
+      "title": "How to add or edit a saved term set",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create or change wording sets and choose the default."
+    },
+    {
+      "slug": "workspace/settings/company/how-to-add-rename-or-retire-a-payment-term",
+      "title": "How to add, rename or retire a payment term",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Manage due-on-receipt and due-in-N-days payment terms."
+    }
+  ]
+}

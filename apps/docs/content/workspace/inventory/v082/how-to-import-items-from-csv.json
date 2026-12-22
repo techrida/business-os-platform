@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-import-items-from-csv",
+    "title": "How do I import items from a CSV file?",
+    "shortTitle": "Import items from CSV",
+    "description": "Download the item import template, upload a CSV of catalogue items, review the preview and create every valid new item at once.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant", "finance", "procurement"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/items/import?kind=items",
+    "sidebarPath": "Inventory → Items → Import items",
+    "permissions": ["catalogue.write"],
+    "prerequisites": [
+      "You hold catalogue.write (Founder, Finance, Accountant or Procurement by default).",
+      "Your file is UTF-8 CSV (Comma-Separated Values), up to 2 MB and 2,000 rows.",
+      "The header row contains at least code, name, item_type and unit."
+    ],
+    "keywords": [
+      "import items",
+      "CSV",
+      "bulk items",
+      "catalogue import",
+      "template",
+      "duplicate item",
+      "preview"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 370,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Columns\n\nThe item template lists `code, name, item_type, tracking, unit, category_code, hs_code, brand, model, warranty_months, sale_price, sale_currency, standard_cost`.\n\n- Required headers: `code, name, item_type, unit`.\n- `item_type` values: `stock`, `non_stock`, `service`.\n- `tracking` values: `none`, `serial`, `batch`.\n- Example row from the template: `CAB-01,Network cable 2 m,stock,none,pcs,HW,,,,,450.00,NPR,`.\n- Prices use decimal text such as `450.00`; amounts are in NPR (Nepalese Rupee) unless `sale_currency` says otherwise.\n\nAn item whose code already exists is left as it is and marked Already exists, so the import is safe to rerun after fixing row errors.",
+  "steps": [
+    {
+      "id": "open-items-import",
+      "title": "Open Inventory → Items and click Import items",
+      "summary": "In Inventory → Items select Import items in the header and stay on the Items tab. Without catalogue.write or inventory.adjustment.request the page shows \"Your roles do not include importing items or stock.\"",
+      "uiTargets": ["Inventory → Items", "Import items", "Items"]
+    },
+    {
+      "id": "download-template",
+      "title": "Click Download the template and fill your file",
+      "summary": "Select Download the template to get items-template.csv with the exact header row. Fill one row per item, keeping the header names unchanged and using UTF-8 CSV up to 2 MB and 2,000 rows.",
+      "uiTargets": ["Download the template"]
+    },
+    {
+      "id": "upload-csv",
+      "title": "Drop or choose your CSV file",
+      "summary": "Drop the file on the drop zone or click its file label; the upload starts as soon as you select a file. You can also click Check file. The page then opens the preview with a summary such as \"12 rows: 10 ready, 1 already exist, 1 need fixing\".",
+      "uiTargets": ["CSV file", "Check file"],
+      "callout": {
+        "tone": "info",
+        "title": "Upload is only a check",
+        "body": "Uploading runs the preview only. No item exists until you click Import N rows."
+      }
+    },
+    {
+      "id": "review-preview",
+      "title": "Review the row results",
+      "summary": "Check the Rows table: each row is Ready to import, Already exists or Needs fixing, with a Message naming the column and problem. Fix the CSV and upload again if too many rows need fixing, or import the valid rows now.",
+      "uiTargets": ["Rows", "Result", "Message"]
+    },
+    {
+      "id": "commit-import",
+      "title": "Click Import N rows",
+      "summary": "Select Import N rows (only shown when at least one row is valid) and wait through Importing…. The batch status becomes Imported and the summary changes to \"N created\". Click Discard instead to throw the preview away.",
+      "uiTargets": ["Import N rows", "Importing…", "Discard"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Checked → Imported (or Checked → Discarded)",
+    "redirectPath": "/inventory/items/import?kind=items&batch=[id]",
+    "downstreamEffects": [
+      "Every Ready to import row becomes a new active item in Inventory → Items; Already exists rows are skipped untouched.",
+      "The rows now show Created with their record references, and the batch is listed under Recent imports.",
+      "The items are immediately available for stock receipts, opening stock, quotations and purchases."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"The file is larger than 2 MB. Split it and upload the parts one by one.\"?",
+      "answer": "The CSV exceeds the 2 MB upload limit (or the 2,000-row limit). Split the file into smaller CSVs and import each part separately."
+    },
+    {
+      "question": "Why do rows show Needs fixing?",
+      "answer": "The Message column names the column and the problem, for example a missing required header, an unknown item_type or tracking value, or a bad price. Fix those cells, save the CSV and upload it again. Only valid rows import."
+    },
+    {
+      "question": "Why were some of my items skipped as Already exists?",
+      "answer": "An item with the same code already exists in the catalogue and is left as it is. Use Edit item on the existing record if you need to change it."
+    },
+    {
+      "question": "Why is the Items tab missing?",
+      "answer": "The tab appears only when you hold catalogue.write. Without it you see only the Opening stock tab if you hold inventory.adjustment.request; otherwise the page is closed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/item-import-overview",
+      "title": "Import Items and Opening Stock",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-import-opening-stock-from-csv",
+      "title": "How do I import opening stock from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/workflows/create-item",
+      "title": "How do I add a stock item, non-stock item or service?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

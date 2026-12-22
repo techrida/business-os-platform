@@ -1,0 +1,77 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/how-to-start-a-kyb-verification-case",
+    "title": "How do I start a KYB verification case for a customer?",
+    "shortTitle": "Start a KYB case",
+    "description": "Open a Draft KYB (Know Your Business) verification case for a customer from the Verification card or banner.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write", "verification.read"],
+    "prerequisites": [
+      "You can edit the customer and read verification records, and the customer is not merged.",
+      "No live verification case already exists for the customer."
+    ],
+    "keywords": ["KYB", "start verification", "verification case", "customer verification", "draft"],
+    "lastVerified": "2026-12-21",
+    "order": 71,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-customer-verification",
+      "title": "Open the customer's Verification card or banner",
+      "summary": "Go to CRM → Customers, open the customer, and use the warning banner **This customer isn't verified yet** or the **Verification** card on the page. The card sits first on the customer page when the customer is not yet verified.",
+      "uiTargets": ["CRM → Customers", "This customer isn't verified yet", "Verification", "Start verification"]
+    },
+    {
+      "id": "start-verification",
+      "title": "Click Start verification",
+      "summary": "Click **Start verification** in the banner or card and wait for the button label **Starting**. Business OS creates the case and opens /verification/{caseId} with a Draft badge and the Documents panel.",
+      "uiTargets": ["Start verification", "Starting", "Draft", "Documents"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No case → Draft verification case",
+    "toastCopy": "Starting",
+    "redirectPath": "/verification/[caseId]",
+    "downstreamEffects": [
+      "The case is listed under /customers/verification and /verification once submitted to the default queue.",
+      "The case page opens for uploading checklist documents.",
+      "Only the account owner or a reviewer can open the case if you lack verification read access."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Start verification button missing?",
+      "answer": "Starting a case needs customer edit access plus verification read access, and the customer must not be merged. Without it the card says 'Not submitted for verification yet. A case appears here once the customer's documents are sent for review.'"
+    },
+    {
+      "question": "Why do I see 'This customer has a verification case. The account owner or a reviewer can open it.'?",
+      "answer": "A case exists but you lack verification read access. Ask the customer's account owner or a reviewer to open it, or request verification read access."
+    },
+    {
+      "question": "Why did opening fail?",
+      "answer": "The customer may have been merged or removed after you loaded the page. Business OS shows an Alert with Reload or a message such as 'We could not find that customer.'"
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-upload-kyb-documents-and-submit-for-review",
+      "title": "How do I upload KYB documents and submit the case for review?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/verification/overview",
+      "title": "KYB Verification Hub overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

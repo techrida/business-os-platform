@@ -1,0 +1,95 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-confirm-draft-order",
+    "title": "How to confirm a draft sales order from its page",
+    "shortTitle": "Confirm a draft order",
+    "description": "Promote an existing draft sales order to Confirmed so it receives its order number, fiscal year and billing milestones.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/sales-orders/[id]",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["sales_order.confirm"],
+    "prerequisites": [
+      "A draft sales order exists, for example created from another quotation revision.",
+      "Any blocker sentence on the draft banner is clear, and the customer is within their credit limit or an overrider is available."
+    ],
+    "keywords": ["draft sales order", "confirm order", "unumbered", "fiscal year", "billing milestones"],
+    "lastVerified": "2026-12-21",
+    "order": 12,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-draft-order",
+      "title": "Open the draft order and read the banner",
+      "summary": "From Sales → Sales orders, click Draft order or the order link. The info banner says This order is a draft. and lists any blocker sentence. If evidence is missing, the banner offers Open the quotation.",
+      "uiTargets": ["Sales → Sales orders", "Draft order", "Open the quotation"]
+    },
+    {
+      "id": "click-confirm-order",
+      "title": "Click Confirm order in the header",
+      "summary": "Select Confirm order. The Confirm this sales order? dialog explains that confirming gives the order its number and starts its billing schedule, with an advance line becoming billable at once.",
+      "uiTargets": ["Confirm order"]
+    },
+    {
+      "id": "add-evidence",
+      "title": "Optionally add an evidence document",
+      "summary": "The draft already carries the quotation's evidence. Use Evidence document to add a file you hold, such as the customer purchase order.",
+      "uiTargets": ["Evidence document"]
+    },
+    {
+      "id": "confirm-in-dialog",
+      "title": "Click Confirm order in the dialog",
+      "summary": "Click Confirm order in the dialog footer. On success the dialog closes and the page refreshes in place.",
+      "uiTargets": ["Confirm order"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Confirmed",
+    "toastCopy": "Order confirmed",
+    "downstreamEffects": [
+      "The page refreshes in place with the new order number, fiscal year and Billing milestones timeline.",
+      "The advance billing line becomes Ready to bill; other schedule lines stay Planned until marked billable.",
+      "Focus moves to the page heading so you can continue working on the confirmed order."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the draft banner say it cannot be confirmed yet?",
+      "answer": "When the customer's portal acceptance evidence has not been confirmed, or the quotation's evidence policy is not met, the banner explains what is missing and offers Open the quotation. Confirm the evidence there or ask the sales team, then return and confirm."
+    },
+    {
+      "question": "Why does Confirm order report a credit hold?",
+      "answer": "The customer is over their credit limit once open receivables, confirmed orders not yet invoiced and this order are counted. Ask someone with credit override access to override the credit hold, or use the Override credit hold button if your role holds that permission, then confirm again."
+    },
+    {
+      "question": "Why does the dialog mention evidence not filed?",
+      "answer": "If another user confirmed the order first, the file was not filed with it. Close the dialog via the reload link and open the order from the sales orders list; add evidence when marking a billing step billable."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-override-credit-hold",
+      "title": "How to override a credit hold and confirm the order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-mark-step-billable",
+      "title": "How to mark a billing milestone as billable",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-confirm-from-quotation",
+      "title": "How to confirm an accepted quotation into a sales order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

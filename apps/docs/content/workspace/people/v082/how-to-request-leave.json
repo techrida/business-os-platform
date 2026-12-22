@@ -1,0 +1,150 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-request-leave",
+    "title": "How to request leave",
+    "shortTitle": "Request leave",
+    "description": "Choose a leave type and dates, check the live working-day count and blockers, attach paper when required, and submit the request for approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/leave/new",
+    "permissions": [
+      "leave.request"
+    ],
+    "prerequisites": [
+      "You hold leave.request (own scope for yourself, or scope all to choose another employee).",
+      "Your employee record exists, and at least one leave type is Active in Settings → People → Leave types.",
+      "An approver is eligible for the first approval step."
+    ],
+    "keywords": [
+      "request leave",
+      "leave type",
+      "half day",
+      "working days",
+      "balance",
+      "evidence",
+      "draft",
+      "submit",
+      "BS month"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 140,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-request-leave",
+      "title": "Open Request leave",
+      "summary": "From /leave click Request leave, or open /leave/new directly. Without leave.request the page redirects back to /leave.",
+      "uiTargets": [
+        "Request leave"
+      ]
+    },
+    {
+      "id": "choose-type-dates",
+      "title": "Choose the employee, leave type, and dates",
+      "summary": "If you hold leave.request at scope all, pick the Employee. Choose an active Leave type, the From date and Part of day (Full day, First half, or Second half), then the To date and Part of last day when the end date is later than the start date.",
+      "uiTargets": [
+        "Employee",
+        "Leave type",
+        "From",
+        "Part of day",
+        "To",
+        "Part of last day"
+      ]
+    },
+    {
+      "id": "check-preview",
+      "title": "Check the live day count and blockers",
+      "summary": "The preview updates shortly after you change the type or dates. It shows the working-day count, skips for named holidays, the balance after for paid leave, and any blocker: leave type not open, not eligible, half day not allowed, too long, overlap, or not enough balance. A calendar-not-published badge warns when holidays are not confirmed.",
+      "uiTargets": [
+        "working days",
+        "Skips",
+        "Balance after",
+        "calendar not published"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Fix blockers before submitting",
+        "body": "A blocked request cannot be submitted. Change the dates or type until no red blocker alert remains."
+      }
+    },
+    {
+      "id": "reason-paper",
+      "title": "Add a reason and attach paper when asked",
+      "summary": "Write an optional Reason (up to 2,000 characters). When the preview says evidence is required, either attach the Paper file (JPEG, PNG, WebP, PDF) or, if upload is not allowed, show the paper to HR because no file is stored.",
+      "uiTargets": [
+        "Reason",
+        "Evidence",
+        "Paper",
+        "Paper attached"
+      ]
+    },
+    {
+      "id": "save-or-submit",
+      "title": "Save a draft or submit",
+      "summary": "Save draft keeps the request editable and opens its own page at /leave/[id]. Submit saves and sends it; the request moves to Waiting for manager and opens its detail page.",
+      "uiTargets": [
+        "Save draft",
+        "Submit"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New → Draft (Save draft) or Draft/Returned → Waiting for manager (Submit)",
+    "toastCopy": "Draft saved.",
+    "redirectPath": "/leave/[id]",
+    "downstreamEffects": [
+      "Submitting creates an approval request and notifies the first eligible approver.",
+      "The request appears in your leave list and in Requests for all-scope HR.",
+      "Approved paid leave deducts the days from the balance through the append-only ledger.",
+      "The team leave calendar shows the request and any overlap with project work."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say No leave types yet?",
+      "answer": "HR has not set up any active leave type. Ask HR to activate one in Settings → People → Leave types, then reload the page."
+    },
+    {
+      "question": "Why does Submit say These dates overlap another leave request for the same person?",
+      "answer": "Another leave request for the same person already covers one or more of those dates. Pick different dates or cancel the overlapping request first."
+    },
+    {
+      "question": "Why does Submit say There are not enough days left for this leave?",
+      "answer": "The paid leave balance is lower than the working days counted. Shorten the request, choose an unpaid type, or ask HR to check the balance."
+    },
+    {
+      "question": "Why does Submit say Nobody can approve this leave request yet?",
+      "answer": "No eligible approver exists for the first step of the route. Ask an administrator to check the approval route and roles."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/leave-overview",
+      "title": "Leave",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-leave-requests",
+      "title": "How to review leave requests and handle cancellations",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-the-team-leave-calendar",
+      "title": "How to view the team leave calendar",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

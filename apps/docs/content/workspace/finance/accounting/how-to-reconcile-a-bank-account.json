@@ -1,0 +1,118 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-reconcile-a-bank-account",
+    "title": "How to reconcile a bank account",
+    "shortTitle": "Reconcile a bank account",
+    "description": "Start a bank reconciliation with the statement balance, match or exclude lines until the difference is 0.00, submit it for approval and reopen if needed.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 5,
+    "appRoute": "/accounting/bank/reconciliations",
+    "sidebarPath": "Finance → Bank → Reconciliation",
+    "permissions": ["bank.reconcile", "bank.read", "bank.entry.confirm"],
+    "prerequisites": [
+      "The bank account has an active company bank account record and a linked ledger account.",
+      "The bank statement for the period has been imported under Finance → Bank → Statement import.",
+      "You have bank reconcile permission; approving needs a second Finance person."
+    ],
+    "keywords": ["reconciliation", "bank reconciliation", "statement balance", "book balance", "match", "unmatch", "exclude", "approve", "reopen", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 122,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-reconciliation",
+      "title": "Open Reconciliation and click Start reconciliation",
+      "summary": "Go to Finance → Bank → Reconciliation. The table lists existing reconciliations with Account, As of, Statement balance, Book balance, Difference, Status (In progress, Waiting for approval or Approved) and Prepared by.",
+      "uiTargets": ["Finance → Bank → Reconciliation", "Start reconciliation"]
+    },
+    {
+      "id": "enter-statement-details",
+      "title": "Choose the bank account, statement date and closing balance",
+      "summary": "In the Start a reconciliation dialog, choose Bank account, enter Statement date (for example 2026-07-31, which is 15 Shrawan 2083) and Statement balance (for example 125000.00), then click Start. The statement date must be after the last reconciliation of that account.",
+      "uiTargets": ["Bank account", "Statement date", "Statement balance", "Start"],
+      "callout": {
+        "tone": "warning",
+        "title": "One at a time",
+        "body": "An account with a reconciliation in progress cannot start another. Finish or submit the open one first."
+      }
+    },
+    {
+      "id": "match-lines",
+      "title": "Match statement lines to book lines",
+      "summary": "On the match board, tick one or more Statement lines and one or more Book lines whose amounts offset. The Selected line shows statement and book totals; Match is enabled only when the two totals are equal. Click Match.",
+      "uiTargets": ["Statement lines", "Book lines", "Selected", "Match"]
+    },
+    {
+      "id": "accept-suggestions-or-exclude",
+      "title": "Accept suggestions, unmatch, or exclude a line with a reason",
+      "summary": "A Suggested match shows the book line number or date; click Accept to match it. Matched lines show Matched and an Unmatch button. For a statement line that does not belong in the reconciliation, click Exclude, enter a required Reason and click Exclude.",
+      "uiTargets": ["Suggested", "Accept", "Matched", "Unmatch", "Exclude", "Reason"]
+    },
+    {
+      "id": "balance-and-submit",
+      "title": "Bring Difference to 0.00 and click Submit",
+      "summary": "Reconciliation details shows Statement balance, Book balance and Difference. If a bank charge or missing entry explains the gap, use Add bank entry and record it through normal confirmation. When Difference is 0.00, click Submit; the toast says \"Reconciliation submitted for approval\".",
+      "uiTargets": ["Statement balance", "Book balance", "Difference", "Add bank entry", "Submit"]
+    },
+    {
+      "id": "approve-or-reopen",
+      "title": "Approve as a second person, or reopen the latest approved reconciliation",
+      "summary": "Another Finance person decides the Approval panel. On an Approved reconciliation, someone with bank entry confirm permission can click Reopen, enter a required Reason of up to 500 characters and click Reopen to return it to In progress.",
+      "uiTargets": ["Approval", "Reopen", "Reason"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "In progress → Waiting for approval → Approved (Reopen returns Approved → In progress)",
+    "toastCopy": "Reconciliation submitted for approval / Reconciliation started / Reconciliation reopened",
+    "redirectPath": "/accounting/bank/[accountId]/reconcile/[id]",
+    "downstreamEffects": [
+      "The reconciliation list shows the updated status, balances, difference and prepared-by name.",
+      "An approved reconciliation updates the account's Last reconciled date and is checked by the close checklist's bank reconciliation item.",
+      "Reopening records the reopen reason on the reconciliation details."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit disabled with \"The difference must be 0.00 to submit.\"?",
+      "answer": "Unmatched or excluded values still leave a difference between the statement balance and book balance. Match the remaining lines, or record the missing bank entry, until Difference shows 0.00."
+    },
+    {
+      "question": "Why does Match stay disabled after selecting lines?",
+      "answer": "The selected statement total must equal the selected book total. Adjust the selection so both sides add up to the same amount; the error \"The two sides do not add up to the same amount.\" appears if the server sees a mismatch."
+    },
+    {
+      "question": "Why can I not start a reconciliation on my chosen date?",
+      "answer": "The page replies \"Choose a date after the last reconciliation of this account.\" if the date is not later, and \"This account already has a reconciliation in progress.\" if one is still open."
+    },
+    {
+      "question": "Why can I not reopen this reconciliation?",
+      "answer": "Only the latest approved reconciliation of an account can be reopened, and the reopen action needs bank entry confirm permission. Otherwise the page says \"Only the latest reconciliation of this account can be reopened.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/bank-statements-and-reconciliation-overview",
+      "title": "Bank statements and reconciliation",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-import-a-bank-statement",
+      "title": "How to import a bank statement",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-record-bank-entries-and-manage-cheques",
+      "title": "How to record bank entries and manage cheques",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

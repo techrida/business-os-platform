@@ -1,0 +1,85 @@
+{
+  "frontmatter": {
+    "slug": "getting-started/navigation-and-search",
+    "title": "Navigation and search",
+    "shortTitle": "Navigation & search",
+    "description": "Find your way around the Workspace: sidebar groups, header search with Ctrl/Cmd+K or /, record lookup, the notifications bell, list filters and keyboard basics.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "getting-started",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 4,
+    "appRoute": "/",
+    "sidebarPath": "Header search",
+    "permissions": [],
+    "prerequisites": [],
+    "keywords": ["navigation", "sidebar", "search", "Ctrl+K", "Cmd+K", "notifications", "bell", "filters", "shortcuts"],
+    "lastVerified": "2026-12-21",
+    "order": 2,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Left sidebar for modules, top header for Search, the Notifications bell and Sign out, and the sidebar account card for Your profile.",
+    "who": "Every staff member. Menu entries and search hits appear only when your live grants and record scope allow them.",
+    "connectsTo": "Every Workspace module and list page. Header search finds records across types you may read and also filters the sidebar menu."
+  },
+  "stateFlow": [
+    { "label": "Type 1 character", "tone": "neutral", "branch": "main", "note": "Menu filters; record search waits for a second character." },
+    { "label": "Type 2+ characters", "tone": "info", "branch": "main", "note": "After a short pause (about 150 ms), records you may read are grouped by type." },
+    { "label": "Pick a result", "tone": "success", "branch": "main", "note": "Click a hit, press Enter for the first hit, or use ArrowDown then Enter." },
+    { "label": "No results", "tone": "warning", "branch": "exception", "note": "No results for \"…\" — check spelling, filters or your access scope." },
+    { "label": "Search unavailable", "tone": "error", "branch": "exception", "note": "Search is not available right now. Try again." }
+  ],
+  "roleMatrix": [
+    { "role": "all-staff", "view": true, "create": false, "approve": false, "note": "Sees the shipped modules and search hits allowed by live grants." },
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission, so every shipped module can appear." }
+  ],
+  "keyRules": [
+    {
+      "title": "Search only returns what you may read",
+      "body": "If a record does not appear, it may be outside your scope, belong to another company, or need a different grant. Ask an administrator to check Settings → Organisation → Access → Check a person."
+    },
+    {
+      "title": "One search box, two jobs",
+      "body": "The header Search box filters the sidebar menu as you type and also opens record results after 2 characters. Clearing the box clears both. Inside the mobile drawer, the Search menu box shares the same filter."
+    },
+    {
+      "title": "Esc keeps your text",
+      "body": "Escape closes the results panel and leaves what you typed in the box. Press Escape again or clear the text to leave the filter. Clicking a sidebar link also clears the filter."
+    },
+    {
+      "title": "Opening the bell marks nothing read",
+      "body": "The Notifications panel is a disclosure, not a menu. You mark an item read by opening it, or use Mark all read. Unread counts refresh about every 15 seconds, on focus and on page change, never in a hidden tab."
+    }
+  ],
+  "bodyMarkdown": "## Sidebar layout\n\nThe left sidebar groups pages the way the business works:\n\n- **Overview** — Overview\n- **Work** — Inbox, Memos, Timesheets, Expenses, My record\n- **CRM** — Customers, Leads, Opportunities, Quotations, Contracts, Activities\n- **Sales** — Sales orders, Invoices, Receivables\n- **Purchasing** — Purchase requests, RFQs, Purchase orders, Bills, Vendors\n- **Inventory** — Stock, Items, Receiving\n- **Projects** — Handovers, Projects\n- **Finance** — Payments, Tax, Ledger\n- **Insights** — Reports\n- **System** — Settings\n\nOnly groups with at least one visible item appear. An item shows only when it is shipped and your live grants allow it; a hub entry shows only when at least one of its tabs is ready and visible. **Settings** appears only when at least one settings section opens for you. Hubs such as **Customers** or **Finance** show their tabs only when those tabs are enabled for your access.\n\nClick a group heading to collapse or expand it. On smaller screens the sidebar becomes a rail or an off-canvas drawer; open it with the menu button in the header. The **Inbox** row carries a live count badge.\n\n## Header search: records and menu\n\n### Open the search box\n\n- Press `/` when you are not typing in a field.\n- Or press **Ctrl+K** (Windows/Linux) or **Cmd+K** (macOS).\n- Or click the **Search** box in the top header.\n\n### What happens as you type\n\n1. **One character** filters the sidebar menu immediately. Record search shows \"Type at least 2 characters.\"\n2. **Two or more characters**: about 150 ms after your last keystroke, Business OS asks the search service for records you may read. The panel shows \"Searching…\" while it waits.\n3. **Results** are grouped by record type, for example Quotations, Customers, Leads, Purchase orders or Invoices. Each hit shows its title plus a subtitle and status when available. Every group ends with **See all in {type}**, which opens that module's list page.\n4. **Open a hit** by clicking it, pressing **Enter** to open the first hit, or pressing **ArrowDown** to move focus into the first result link.\n5. **Escape** closes the results panel and keeps your text; press it again (or clear the box) to clear the sidebar filter.\n\nIf nothing matches, the panel reads `No results for \"…\".` If the search service fails, it shows \"Search is not available right now. Try again.\" Clicking outside the search area closes the results panel.\n\n## Notifications bell\n\n- The bell in the header shows unread state (a dot and accessible label) from the shell's counts poll: about every 15 seconds, on window focus and on page change, and not while the tab is hidden.\n- Click the bell to open the **Notifications** panel. Opening it never marks anything read. Use **Mark all read**, or open an unread item to mark it read and follow its link.\n- When the unread count rises, the dot pops in, the bell rings and a screen reader announces the new count. Page load and quiet polls stay still.\n- **Escape** closes the panel and returns focus to the bell. Clicking outside or tabbing out closes it too.\n- Empty state: **You are all caught up.** If loading fails: **Notifications did not load.** with **Try again**.\n\n## List pages, filters and search fields\n\n- List pages keep filters in the URL. There is no Apply button: changing a filter or search updates the address, so reloading or sharing the link keeps the view.\n- List search waits for a short pause (about 250 ms) and starts at 2 characters. Page size is typically 25 rows, adjustable up to 100.\n- Clear a filter with its chip or the **Clear filters** action in the empty state.\n- Common empty states say what is missing (for example, \"No matching requests\") rather than showing an error.\n\n## Forms and primary actions\n\n- Header primary actions stay focusable when required fields are empty. Clicking one opens a **Still needed** popover listing the missing fields; it never submits the form. Fill the listed fields and click again.\n- Optional fields carry an **Optional** label. Required fields are checked on the server as well.\n- If a page is open in two tabs and someone saves first, the second save returns a stale message such as \"This page is out of date. Reload it and try again.\" Reload before retrying.\n- Business OS uses custom dialogs and popovers, not native browser alerts or confirm boxes. Most pages are light mode only.\n\n## Keyboard and focus basics\n\n- **Tab** moves through links, filters and buttons; **Enter** activates the focused control.\n- In the search box, **ArrowDown** moves to the first result and **Escape** returns focus to the box.\n- On the bell, **Escape** returns focus to the bell button.\n- Group headings expose their expanded state to assistive technology.\n\n## Useful links\n\n- [Welcome to Business OS](/docs/getting-started/welcome-to-business-os) — the three front doors and sign-in basics.\n- [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained) — what waits in your Inbox.\n- [Sales role quickstart](/docs/roles/sales) — a first-day checklist using navigation.\n- [Founder and admin quickstart](/docs/roles/founder-and-admin) — where Access and Settings live.",
+  "related": [
+    {
+      "slug": "getting-started/welcome-to-business-os",
+      "title": "Welcome to Business OS",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "What Business OS is, the three apps and sign-in basics."
+    },
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "How approvals route and why a person cannot approve their own work."
+    },
+    {
+      "slug": "roles/sales",
+      "title": "Sales role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "roles/founder-and-admin",
+      "title": "Founder and admin role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6
+    }
+  ]
+}

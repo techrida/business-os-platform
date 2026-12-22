@@ -165,7 +165,7 @@ describe('customers list page', () => {
   it('draws the four cards from the relationship counts, the total being their sum', async () => {
     const html = await render();
     expect(html).toContain('aria-label="Organizations by relationship"');
-    for (const label of ['Organizations', 'Active', 'Prospects', 'Inactive']) {
+    for (const label of ['Customers', 'Active', 'Prospects', 'Inactive']) {
       expect(html).toContain(`>${label}</dt>`);
     }
     expect(html).toContain('>39<');
@@ -225,5 +225,12 @@ it('draws the Customers hub tabs', async () => {
   const html = await render();
   expect(html).toContain('href="/customers/verification"');
   expect(html).toMatch(/<a(?=[^>]*aria-current="page")[^>]*>Customers<\/a>/);
-  expect(html).toMatch(/<h1[^>]*>Organizations<\/h1>/);
+  expect(html).toMatch(/<h1[^>]*>Customers<\/h1>/);
+});
+
+it('names the page and its add button for customers (DOC-08c)', async () => {
+  const html = await render();
+  expect(html).toContain('Add customer');
+  expect(html).not.toContain('Add Organization');
+  expect(html).toContain('Manage customer accounts and legal-entity relationships.');
 });

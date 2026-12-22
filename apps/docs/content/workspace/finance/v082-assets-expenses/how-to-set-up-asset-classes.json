@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-set-up-asset-classes",
+    "title": "How to set up asset classes",
+    "shortTitle": "Set up asset classes",
+    "description": "Add, edit or retire asset classes with a depreciation method, useful life or rate, residual value and linked accounts.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/assets/classes",
+    "sidebarPath": "Finance → Assets → Asset classes",
+    "permissions": ["asset.read", "asset.write"],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with the live asset read grant.",
+      "You hold the asset write grant to add, edit or retire classes."
+    ],
+    "keywords": ["asset class", "straight line", "diminishing balance", "useful life", "residual value", "depreciation", "chart of accounts"],
+    "lastVerified": "2026-12-22",
+    "order": 611,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-asset-classes",
+      "title": "Open Asset classes from the Assets page",
+      "summary": "Go to Finance → Assets and click Asset classes in the header, or open /assets/classes directly.",
+      "uiTargets": ["Finance → Assets", "Asset classes"]
+    },
+    {
+      "id": "add-an-asset-class",
+      "title": "Fill in Add asset class and click Add class",
+      "summary": "Enter a Name and choose a Method: Straight line, Diminishing balance or No depreciation. Straight line reads Useful life (months); Diminishing balance reads Yearly rate (%). Residual value (%) defaults to 0.",
+      "uiTargets": ["Add asset class", "Name", "Method", "Useful life (months)", "Yearly rate (%)", "Residual value (%)", "Add class"],
+      "callout": {
+        "tone": "info",
+        "title": "Which field counts",
+        "body": "Only the field for the chosen method is saved: useful life for straight line, yearly rate for diminishing balance. For No depreciation the Rate or life column shows a dash."
+      }
+    },
+    {
+      "id": "check-account-links",
+      "title": "Check the Accounts column says Linked",
+      "summary": "Each class needs cost, accumulated depreciation and depreciation expense accounts before assets can use it. The page links to Ledger → Chart of accounts → Roles and links; the Classes table shows Linked or Not linked.",
+      "uiTargets": ["Accounts", "Linked", "Not linked", "Roles and links"]
+    },
+    {
+      "id": "edit-or-retire-a-class",
+      "title": "Open Actions to save changes or retire a class",
+      "summary": "In the Status column, open Actions on an Active row. Edit the fields and click Save, or click Retire. A retired class stays in the table as Retired and cannot be chosen for new assets.",
+      "uiTargets": ["Actions", "Save", "Retire", "Retired"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Asset class created, updated or changed from Active to Retired",
+    "redirectPath": "/assets/classes",
+    "downstreamEffects": [
+      "Only Active classes appear in the Asset class selector on Add asset.",
+      "The table updates with the new or changed row, its rate or life, residual percentage and asset count.",
+      "If accounts are not linked, saving an asset with this class is refused with the missing-links message."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Add asset disabled with \"Add an asset class first.\"?",
+      "answer": "Add asset requires at least one Active asset class. Add a class on this page, then return to Add asset."
+    },
+    {
+      "question": "Why does saving an asset say \"The asset class has no accounts yet. Link them on Ledger > Chart of accounts > Roles and links.\"?",
+      "answer": "The class exists but its cost, accumulated depreciation or depreciation expense accounts are not linked. Open Chart of accounts → Roles and links and link them, then try again."
+    },
+    {
+      "question": "Why does the page say \"Another asset class already has this name.\"?",
+      "answer": "Asset class names must be unique. Use a different name or edit the existing class."
+    },
+    {
+      "question": "Why can I not add, edit or retire a class?",
+      "answer": "You need the live asset write grant. Without it the Add asset class form is hidden and the message says \"Your roles do not let you change asset classes.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/fixed-assets-overview",
+      "title": "Fixed assets",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Track fixed assets and their current values."
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-add-a-fixed-asset",
+      "title": "How to add a fixed asset",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

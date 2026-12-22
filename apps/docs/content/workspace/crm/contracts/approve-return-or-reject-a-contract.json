@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/approve-return-or-reject-a-contract",
+    "title": "How to approve, return, or reject a contract approval request",
+    "shortTitle": "Decide a contract request",
+    "description": "Decide a contract approval request from the contract page or Work → Inbox with approve, return for changes, or reject.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["management", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["approvals.requests.act"],
+    "prerequisites": [
+      "You have approvals.requests.act and are an eligible approver for the current step.",
+      "It is your turn and you are not barred by separation of duties."
+    ],
+    "keywords": ["contract", "approval", "Inbox", "Approve", "Return for changes", "Reject", "separation of duties"],
+    "lastVerified": "2026-12-21",
+    "order": 55,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Where to decide\n\nThe same approval request can be decided from the contract's **Approval** panel (when the signed-in person is eligible and it is their turn) or from **Work → Inbox** at `/inbox/{id}`. Both use the same decision form. **Approve** records your step and makes the version **Approved** once every step passes. **Return for changes** sets it to **Returned** so the drafter can edit and resubmit. **Reject** ends the request and leaves the version **Rejected**; the drafter must revise into a new version to continue.",
+  "steps": [
+    {
+      "id": "open-approval-panel",
+      "title": "Open the contract Approval panel or Inbox request",
+      "summary": "Open the contract at /contracts/{id} and go to the Approval panel when the decision buttons are shown, or open the same request in Work → Inbox at /inbox/{id}. Review the steps and who acted.",
+      "uiTargets": ["Approval", "Work → Inbox", "Approve", "Return for changes", "Reject"]
+    },
+    {
+      "id": "approve",
+      "title": "Approve the request",
+      "summary": "Click Approve, review the Approve request dialog (Your approval is recorded. If another step is required, the request goes to the next approver.), add an optional Comment, and click Approve. Full approval makes the contract version Approved.",
+      "uiTargets": ["Approve", "Approve request", "Comment"]
+    },
+    {
+      "id": "return",
+      "title": "Return for changes",
+      "summary": "Click Return for changes, read The requester can update and resubmit this request. Tell them what needs to change., enter a required Reason for return, and click Return for changes. The version becomes Returned.",
+      "uiTargets": ["Return for changes", "Reason for return"]
+    },
+    {
+      "id": "reject",
+      "title": "Reject the request",
+      "summary": "Click Reject, read Rejection ends this approval. The reason is recorded in the audit trail., enter a required Reason for rejection, and click Reject. The version becomes Rejected and the request ends.",
+      "uiTargets": ["Reject", "Reason for rejection"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approval step recorded; final → Approved; Return → Returned; Reject → Rejected",
+    "toastCopy": "Decision recorded",
+    "downstreamEffects": [
+      "After a return, the drafter edits clauses or details and submits again.",
+      "After a rejection, the drafter revises the contract into a new version to continue.",
+      "The panel refreshes and the decision is recorded in the timeline and audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Return or Reject refused until I add text?",
+      "answer": "Both decisions require a reason. The dialog keeps focus on the missing field and shows a field error until you enter the required reason."
+    },
+    {
+      "question": "Why does the panel show Reload this request?",
+      "answer": "The request changed after you opened it (stale version) or someone else already decided. Reload the request before acting. A failed decision toasts Decision not recorded with a description."
+    },
+    {
+      "question": "Why am I blocked with You cannot do this because you worked on this contract?",
+      "answer": "Separation of duties prevents people who drafted or edited the contract from approving it. Another eligible approver must make the decision."
+    },
+    {
+      "question": "Why do I get a role error?",
+      "answer": "Your roles do not include this action on contracts. means your grants do not allow approvals.requests.act for this step. Ask an administrator if you need approval access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/edit-contract-clauses",
+      "title": "How to edit and save a contract's clauses",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit clauses after a return."
+    },
+    {
+      "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+      "title": "How to submit a contract for approval",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "See how drafts enter the approval route."
+    },
+    {
+      "slug": "workspace/crm/contracts/revise-a-contract",
+      "title": "How to revise a contract into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Continue after rejection with a new draft version."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See approval routing and separation of duties."
+    }
+  ]
+}

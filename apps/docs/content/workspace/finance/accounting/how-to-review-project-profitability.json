@@ -1,0 +1,102 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-review-project-profitability",
+    "title": "How to review project profitability",
+    "shortTitle": "Review project profitability",
+    "description": "Compare revenue, direct cost, margin and margin percentage by project for a period, read timesheet cost as a memo and export CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/reports/projects",
+    "sidebarPath": "Finance → Ledger → Statements",
+    "permissions": ["gl.report.read"],
+    "prerequisites": [
+      "Your roles include report read permission.",
+      "Projects, invoices and costs have been posted with project dimensions for the period."
+    ],
+    "keywords": ["project profitability", "revenue", "direct cost", "margin", "margin percent", "timesheet cost", "period", "project filter", "export CSV", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 185,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-project-profitability",
+      "title": "Open Project profitability from Statements",
+      "summary": "Go to Finance → Ledger → Statements and click Project profitability, or open /accounting/reports/projects. Without report read permission the page says \"Your roles do not include the statements.\"",
+      "uiTargets": ["Finance → Ledger → Statements", "Project profitability"]
+    },
+    {
+      "id": "choose-period-and-project",
+      "title": "Choose Period and Project, then click Show",
+      "summary": "Pick a fiscal period or Custom range as Period, and optionally choose one Project (All projects by default) from the selector showing project code and name. Click Show.",
+      "uiTargets": ["Period", "Custom range", "Project", "All projects", "Show"]
+    },
+    {
+      "id": "check-books-banner",
+      "title": "Read the books banner above the table",
+      "summary": "Trial books warn that figures can still change, unposted documents link to Posting exceptions, and unreviewed configuration shows \"Not reviewed by an accountant\".",
+      "uiTargets": ["Posting exceptions", "Not reviewed by an accountant"]
+    },
+    {
+      "id": "read-profitability",
+      "title": "Read Revenue, Direct cost, Margin and Margin % by project",
+      "summary": "Each row shows the project name, Revenue, Direct cost and Margin in NPR (for example NPR 3,50,000.00) and Margin % (for example 28.00). The Total row totals Revenue, Direct cost and Margin. If no project has income or cost in the period, the table says \"No project has income or cost in this period.\"",
+      "uiTargets": ["Project", "Revenue", "Direct cost", "Margin", "Margin %", "Total"]
+    },
+    {
+      "id": "check-timesheet-memo-and-export",
+      "title": "Read the Timesheet cost (memo) column and export CSV",
+      "summary": "When timesheet cost visibility is on, an extra Timesheet cost (memo) column lists amounts by currency and a note explains \"Timesheet cost is shown for comparison and is not part of the margin.\" Click Export CSV in the header to download the filtered report.",
+      "uiTargets": ["Timesheet cost (memo)", "Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Project profitability calculated for the selected period and project filter",
+    "toastCopy": "No toast; the report reloads and CSV downloads directly",
+    "redirectPath": "/accounting/reports/projects",
+    "downstreamEffects": [
+      "Margin is revenue minus direct cost; timesheet cost stays a memo and does not change margin.",
+      "Filtering a single project lets you review one engagement such as a Himalayan Traders Pvt. Ltd. implementation before billing.",
+      "Export CSV reflects the same period, project filter and columns as the screen."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is a project missing from the table?",
+      "answer": "Only projects with income or cost in the selected period appear. Widen the period or post the missing project transactions with the project dimension."
+    },
+    {
+      "question": "Why is Timesheet cost (memo) missing or showing dashes?",
+      "answer": "The column appears only when timesheet cost is visible to your role. A dash means no timesheet cost was recorded in that currency for the project or period."
+    },
+    {
+      "question": "Why can I not find a project in the Project dropdown?",
+      "answer": "The selector lists the first 100 projects available to you. If the project is not listed, use All projects or search by another route."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-profit-and-loss",
+      "title": "How to read the profit and loss",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-view-the-trial-balance",
+      "title": "How to view the trial balance",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

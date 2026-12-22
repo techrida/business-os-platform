@@ -1,0 +1,162 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-manage-attendance-devices-users-and-check-in-settings",
+    "title": "How to manage attendance devices, users and check-in settings",
+    "shortTitle": "Manage attendance setup",
+    "description": "Add and retire attendance devices, map device user IDs to employees, edit the web check-in consent text, and choose photo and location requirements.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/people/attendance",
+    "sidebarPath": "Settings → People → Attendance",
+    "permissions": ["attendance.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage attendance configuration.",
+      "You have the device serial number and the device user IDs printed or shown by the device.",
+      "Retention is configured if check-ins should collect a photo or location."
+    ],
+    "keywords": [
+      "add device",
+      "map device user",
+      "consent text",
+      "check-in rules",
+      "photo required",
+      "location required",
+      "retire device"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 480,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-attendance-settings",
+      "title": "Open Settings → People → Attendance",
+      "summary": "In the sidebar go to Settings → People → Attendance. The page shows Devices, Device users, Consent text, and Check-in rules panels.",
+      "uiTargets": [
+        "Settings → People → Attendance",
+        "Devices",
+        "Device users",
+        "Consent text",
+        "Check-in rules"
+      ]
+    },
+    {
+      "id": "add-or-edit-a-device",
+      "title": "Add, edit, retire or reactivate a device",
+      "summary": "In Devices click Add device, enter Name, Serial number, and optional Model and Location, then click Save. Use Edit to change an existing device. Click Retire and confirm Retire this device? to stop imports while keeping punches, or Make active to use it again.",
+      "uiTargets": [
+        "Add device",
+        "Name",
+        "Serial number",
+        "Model",
+        "Location",
+        "Save",
+        "Edit",
+        "Retire",
+        "Make active"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Duplicate serial numbers",
+        "body": "If the serial number is already registered the form says A device with this serial number is already registered. Check the list for the existing device."
+      }
+    },
+    {
+      "id": "map-device-users",
+      "title": "Map device users to employees",
+      "summary": "In Device users click Map user, or Map on an unmapped row. Choose Device (All devices or one active device), enter Device user id, choose Employee, From, and optional To, then click Save. Use Edit on a mapping to change Employee, From or To.",
+      "uiTargets": [
+        "Map user",
+        "Device",
+        "Device user id",
+        "Employee",
+        "From",
+        "To",
+        "Save"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Overlapping dates",
+        "body": "A device user ID cannot be mapped to overlapping dates. End the old mapping first or change its To date: This device user id is already mapped for some of these dates."
+      }
+    },
+    {
+      "id": "set-consent-text",
+      "title": "Set the web check-in consent text",
+      "summary": "In Consent text enter the text shown before a person's first web check-in and click Save. Leave it empty to keep web check-in off; the panel then shows Web check-in is off. Changing the text asks everyone to agree again.",
+      "uiTargets": [
+        "Consent text",
+        "Save",
+        "Web check-in is off"
+      ]
+    },
+    {
+      "id": "save-check-in-rules",
+      "title": "Choose photo and location rules",
+      "summary": "In Check-in rules tick Ask for a photo and/or Ask for the location, then click Save. Until you save, the panel shows Default, please confirm. Photos and locations are only collected once retention is set for them under Settings → People → Retention.",
+      "uiTargets": [
+        "Ask for a photo",
+        "Ask for the location",
+        "Save",
+        "Default, please confirm"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Devices, device users, consent text and check-in rules saved",
+    "toastCopy": "Device saved; Device user mapped; Consent text saved; Check-in rules saved",
+    "redirectPath": "/settings/people/attendance",
+    "downstreamEffects": [
+      "Active devices can receive attendance file imports and appear in the device table.",
+      "Mapped device user IDs are attributed to the chosen employee for the mapping dates; unmapped rows disappear from Unmapped device users once mapped.",
+      "Saved consent text is shown to people before their first web check-in; an empty text turns web check-in off.",
+      "Saved check-in rules decide whether web check-ins ask for a photo or location."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Map user disabled?",
+      "answer": "No device exists yet. The button shows Add a device first. Add at least one active device, then map device users."
+    },
+    {
+      "question": "Why does a mapping say this device user id is already mapped for some of these dates?",
+      "answer": "Assignments for the same device user cannot overlap. Set a To date on the old mapping or choose dates that do not overlap."
+    },
+    {
+      "question": "Why is web check-in off?",
+      "answer": "The Consent text is empty. Enter the consent text people should accept and click Save; saving empty text shows Web check-in is off."
+    },
+    {
+      "question": "Why are no photos or locations being collected even though Ask for a photo or Ask for the location is ticked?",
+      "answer": "A photo or location is only collected once its retention period is set in Settings → People → Retention. Set retention for that data class first."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/attendance-settings-overview",
+      "title": "Attendance settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand devices, mappings and check-in rules."
+    },
+    {
+      "slug": "workspace/settings/people/retention-overview",
+      "title": "Retention",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Set retention periods for check-in photos and locations."
+    },
+    {
+      "slug": "workspace/settings/v082/people-go-live-checklist-overview",
+      "title": "People go-live checklist",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Check what is still empty or unconfirmed before real use."
+    }
+  ]
+}

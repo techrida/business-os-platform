@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/rfqs",
+    "title": "RFQ List",
+    "shortTitle": "RFQs",
+    "description": "Browse requests for quotation the company has invited you to price, check closing deadlines in Nepal time, and filter open or past-deadline requests.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendor/rfqs",
+    "sidebarPath": "RFQs",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved."
+    ],
+    "keywords": [
+      "RFQ",
+      "request for quotation",
+      "vendor portal",
+      "deadline",
+      "quotation"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Requests for quotation\n\nThe page title is **Requests for quotation**. The table has columns **Request**, **Quotations close (Nepal time)**, and **Status**. Select the request number to open the RFQ detail.\n\n### Filters and empty state\n\nUse **Search requests** to search by request number and the **Status** filter to show **Open for quotations** or **Deadline passed**. If none have been shared yet, the page says **No requests for quotation yet**.",
+  "atAGlance": {
+    "where": "Vendor Portal -> RFQs",
+    "who": "Vendor accounts with full approval. Other account statuses see an access notice.",
+    "connectsTo": "RFQ detail, quotation submission, and Home to-do items for closing requests."
+  },
+  "stateFlow": [
+    {
+      "label": "Open for quotations",
+      "tone": "info",
+      "branch": "main",
+      "note": "Before the closing deadline."
+    },
+    {
+      "label": "Deadline passed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "After the closing deadline; new quotations cannot be sent."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Deadlines use Nepal time",
+      "body": "The closing column is labelled Quotations close (Nepal time). A request becomes Deadline passed after that moment."
+    },
+    {
+      "title": "Invitation only",
+      "body": "Your list shows requests the company has invited your vendor account to price."
+    },
+    {
+      "title": "Full access needed",
+      "body": "RFQs are available to fully approved vendor accounts."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why can I not open RFQs?",
+      "answer": "RFQs are available only to fully approved vendor accounts. If your account is still onboarding or read-only, complete or check your account status first."
+    },
+    {
+      "question": "Why does a request show Deadline passed?",
+      "answer": "The closing date and time in Nepal time have passed. The company can no longer take a quotation for that request unless it extends the deadline."
+    },
+    {
+      "question": "Why is a request the company mentioned not in my list?",
+      "answer": "Only requests your company has been invited to price appear here. Ask your company contact to confirm your invitation."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See every RFQ your company has been invited to price.",
+      "Check the quotation closing date and time in Nepal time and whether the deadline has passed.",
+      "Search by request number and filter by status.",
+      "Open an open request to review items, download buyer files, and submit a quotation."
+    ],
+    "staysInternal": [
+      "Other vendors, their prices, and the company evaluation of submissions.",
+      "Internal review and award decisions."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/rfqs-quote",
+      "title": "RFQ Detail and Quotation Submission",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Review items and send your quotation."
+    },
+    {
+      "slug": "portal/vendor/submit-an-rfq-quotation",
+      "title": "Submit a quotation for an RFQ",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step quotation submission."
+    },
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Respond to RFQs and submit bids",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview guide for RFQ responses."
+    }
+  ]
+}

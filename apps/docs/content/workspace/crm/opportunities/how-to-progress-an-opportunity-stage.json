@@ -1,0 +1,99 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/opportunities/how-to-progress-an-opportunity-stage",
+    "title": "How do I move an opportunity through its pipeline stages?",
+    "shortTitle": "Move an opportunity stage",
+    "description": "Advance an opportunity from Qualified through Requirement Received and Proposal Sent to Negotiation, on the deal page or Board.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/opportunities/[id]",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["crm.opportunity.write"],
+    "prerequisites": [
+      "You can edit this opportunity and it is at a stage with an available manual move."
+    ],
+    "keywords": ["opportunity", "stage", "pipeline", "requirement received", "proposal sent", "negotiation", "board"],
+    "lastVerified": "2026-12-21",
+    "order": 51,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "move-to-requirement-received",
+      "title": "From Qualified, click Requirement received",
+      "summary": "Open the deal from CRM → Opportunities. On a Qualified deal click **Requirement received**, confirm **Mark requirement received?**, and click **Move to Requirement Received**.",
+      "uiTargets": ["CRM → Opportunities", "Requirement received", "Mark requirement received?", "Move to Requirement Received"]
+    },
+    {
+      "id": "move-to-proposal-sent",
+      "title": "From Requirement Received, click Proposal sent",
+      "summary": "Click **Proposal sent**, confirm **Mark proposal sent?**, and click **Move to Proposal Sent**.",
+      "uiTargets": ["Proposal sent", "Mark proposal sent?", "Move to Proposal Sent"]
+    },
+    {
+      "id": "move-to-negotiation",
+      "title": "From Quotation Sent, click Move to negotiation",
+      "summary": "After a quotation is sent, the deal moves to Quotation Sent automatically. Click **Move to negotiation**, confirm **Move this opportunity to negotiation?**, and click **Move to Negotiation**.",
+      "uiTargets": ["Move to negotiation", "Move this opportunity to negotiation?", "Move to Negotiation"],
+      "callout": {
+        "tone": "info",
+        "title": "Automatic stages",
+        "body": "Quotation Sent and Won are set by sending and accepting quotations, never by hand. Sending and accepting quotations update the stage automatically."
+      }
+    },
+    {
+      "id": "move-from-board",
+      "title": "Or move a card on the Board",
+      "summary": "On /opportunities?view=board, open the card's **Move** form, choose the stage in **Move to** (stages needing a reason show '(needs a reason)'), and click **Move**.",
+      "uiTargets": ["Board", "Move", "Move to", "Move"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Opportunity stage advanced (for example, Qualified → Requirement Received)",
+    "toastCopy": "Moved to Requirement Received.",
+    "redirectPath": "/opportunities/[id]",
+    "downstreamEffects": [
+      "The stage timeline marks the new step as current and the next primary move appears.",
+      "Deal history adds a stage-change row with the actor and time.",
+      "Opportunity summary cards on the list update."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are only Put on hold and Mark lost shown?",
+      "answer": "The deal's current stage has no manual forward move, or read-only access shows 'You have read-only access to this opportunity.' Quotation Sent and Won come from quotation actions."
+    },
+    {
+      "question": "Why is the stage locked?",
+      "answer": "Won and Lost are final from the header. A won deal says 'This opportunity is won. Its stage is final.' A lost deal needs reopen access and Manager/Head level or Founder to reopen."
+    },
+    {
+      "question": "Why did the stage move fail with a Reload action?",
+      "answer": "Someone else changed the opportunity after you opened it (stale version). Business OS shows 'The opportunity stage could not be updated.' with Reload; reload and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/opportunities/how-to-put-an-opportunity-on-hold-and-resume",
+      "title": "How do I put an opportunity on hold and resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-mark-an-opportunity-lost-and-reopen",
+      "title": "How do I mark an opportunity lost and reopen it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/overview",
+      "title": "Opportunities overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

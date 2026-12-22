@@ -1,0 +1,186 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/project-budget",
+    "title": "Project Budget & Approvals",
+    "shortTitle": "Project budget",
+    "description": "Build an immutable baseline budget and numbered revisions, submit them for approval, and compare versions with variance against the prior approved budget.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/projects/[id]/budget",
+    "sidebarPath": "Projects → Project → Budget",
+    "permissions": [
+      "project.budget.read",
+      "project.budget.write",
+      "project.budget.submit"
+    ],
+    "prerequisites": [
+      "Project budget read access is granted (default Founder, Management, Finance, Accountant, PMO, Operations Head).",
+      "Write and submit default to Founder, PMO and Operations Head; the project must not be Completed or Cancelled."
+    ],
+    "keywords": [
+      "project budget",
+      "baseline budget",
+      "budget revision",
+      "approval band",
+      "variance",
+      "NPR equivalent",
+      "budget approval",
+      "revision history"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Budget panels\n\nThe Budget tab shows a Baseline budget panel (v1.0) or Revision #N panel with status badge, Edit when editable, Currency, Total, NPR total, Approval band, Approved at and the line items table (Category, Description, Amount, NPR equivalent). The draft form uses line fieldsets with Category, Description, Amount, NPR equivalent, Remove and Add line, plus live Total, NPR total and Approval band.\n\n## Submitting for approval\n\nWhen a draft exists and you can submit, a Submit baseline or revision panel states the required approvers and the NPR amount. Submit for approval confirms \"The saved budget requires approval from {band}. It cannot be edited while approval is pending.\" and sends an idempotency key.\n\n## Revision history and variance\n\nThe Revision history panel lists every version with Version, Status, Currency, Total, NPR total, Variance vs prior approved, Approval, Reason and Lines. View lines toggles the selected version's line table. Without budget read access the page shows a 403 alert.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Budget tab (/projects/[id]/budget).",
+    "who": "Default readers are Founder, Management, Finance, Accountant, PMO and Operations Head. Founder, PMO and Operations Head save and submit; Management approves in the approvals workflow, with Founder added above NPR 10,00,000.00.",
+    "connectsTo": "Projects Overview (activation), Change Requests (budget impact and revision links), Billing Rates and approvals workflow."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable by budget writers; save draft before submitting."
+    },
+    {
+      "label": "Pending approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Read-only while the project_budget approval workflow runs."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Amounts are locked. Baseline approval unlocks project activation."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Becomes editable again so it can be revised and resubmitted."
+    },
+    {
+      "label": "Superseded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "An approved version replaced when a later revision is approved; stays in history."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates and submits budgets; approves in the workflow as part of the top band."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads all budgets and approves in the approvals workflow; does not write or submit by default."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, edits and submits baseline and revision drafts."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, edits and submits baseline and revision drafts."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads budgets and variance on all projects."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads budgets and variance on all projects."
+    }
+  ],
+  "makerCheckerNote": "Budgets follow separation of duties: budget drafts are prepared and submitted by project manager grant holders, then approved in the approvals workflow rather than on this page. Management always approves; above an NPR total of NPR 10,00,000.00 the band becomes Management + Founder, and a second Management approver replaces a Founder raiser.",
+  "keyRules": [
+    {
+      "title": "Approved amounts are immutable",
+      "body": "Once a version is approved its amounts cannot be edited. Any change is a new numbered revision, and the prior approved version remains in history and becomes Superseded."
+    },
+    {
+      "title": "Approval band",
+      "body": "The band is Management for budgets up to NPR 10,00,000.00 total, and Management + Founder above that threshold. The band is shown while editing and in the submit confirmation."
+    },
+    {
+      "title": "Revision rules",
+      "body": "New budget revision appears only when write access exists, a baseline is approved or superseded, no editable draft exists and no approval is pending. A reason for the revision is required."
+    },
+    {
+      "title": "Line validation",
+      "body": "Each line has Category (Labour, Materials, Subcontract, Travel, Contingency, Other), Description (required, maximum 500), non-negative Amount and NPR equivalent. When currency is NPR the NPR equivalent equals the amount; otherwise both are required."
+    },
+    {
+      "title": "Submit needs a clean save",
+      "body": "Submit is disabled with \"Save draft changes before submitting for approval.\" while edits are unsaved. If the budget changes while you review it, a warning asks you to check the amounts and submit again."
+    },
+    {
+      "title": "Approval unlocks activation",
+      "body": "Baseline approval records baselineBudgetApprovedAt on the project, which is required before the assigned Project Manager can Activate Project."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-baseline-budget",
+      "title": "How do I create and submit the baseline project budget?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/revise-project-budget",
+      "title": "How do I create and submit a budget revision?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/activate-project",
+      "title": "How do I activate a planned project?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/change-requests",
+      "title": "Change Requests",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

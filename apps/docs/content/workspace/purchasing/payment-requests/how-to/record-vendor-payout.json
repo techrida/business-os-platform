@@ -1,0 +1,156 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+    "title": "How do I record a vendor payment (payout) after paying the bank?",
+    "shortTitle": "Record a vendor payout",
+    "description": "Record a payout on an approved payment request after paying the bank, with amounts per bill and clean proof files.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "finance",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/payment-requests/[id]",
+    "sidebarPath": "Finance → Payments → Payment requests → Record payment",
+    "permissions": [
+      "payables.payout.record"
+    ],
+    "prerequisites": [
+      "You hold payables.payout.record.",
+      "The payment request is Approved or Partly paid with settlement type.",
+      "The company bank account is active in the request currency and the bank proof (slip or receipt) is ready; money has already been paid at the bank."
+    ],
+    "keywords": [
+      "record payment",
+      "vendor payout",
+      "bank proof",
+      "bank transfer",
+      "reference",
+      "left to pay",
+      "date in Kathmandu",
+      "5 files"
+    ],
+    "order": 83
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-record-dialog",
+      "title": "Click Record payment on the approved request",
+      "summary": "From Finance → Payments → Payment requests open the approved request and click Record payment. The \"Record payment\" dialog says \"Record money you already paid at the bank. A second person confirms it before the bill is marked paid.\"",
+      "uiTargets": [
+        "Record payment",
+        "Record payment dialog"
+      ]
+    },
+    {
+      "id": "fill-payment-details",
+      "title": "Fill Paid on, From account, Method and Reference",
+      "summary": "Paid on defaults to today. Pick From account (active accounts in request currency, default is the request's account), Method (Bank transfer, QR payment, Wire transfer, Cheque or Cash) and optional Reference (up to 80 characters).",
+      "uiTargets": [
+        "Paid on",
+        "From account",
+        "Method",
+        "Reference"
+      ]
+    },
+    {
+      "id": "enter-amounts",
+      "title": "Enter the Amount per open bill line",
+      "summary": "Under Amount enter an amount for each bill line, prefilled up to \"Left to pay: {left}\". A full line can be left as is; partial amounts are supported up to what is left.",
+      "uiTargets": [
+        "Amount",
+        "Left to pay"
+      ]
+    },
+    {
+      "id": "upload-proof",
+      "title": "Add Proof files",
+      "summary": "Under Proof choose files (\"A bank slip or receipt, as a PDF or a picture, up to 5 files.\" / \"Choose files\"). Uploading starts immediately (\"Uploading n files…\"); remove any with X. At least one proof that scans clean is needed before confirmation.",
+      "uiTargets": [
+        "Proof",
+        "Choose files",
+        "Uploading"
+      ]
+    },
+    {
+      "id": "record-payment",
+      "title": "Click Record payment",
+      "summary": "Click Record payment. Done: \"The payment was recorded. A second person must confirm it before the bill is marked paid.\"",
+      "uiTargets": [
+        "Record payment"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New payout Recorded on an Approved or Partly paid request; bills not yet marked paid",
+    "toastCopy": "The payment was recorded. A second person must confirm it before the bill is marked paid.",
+    "redirectPath": "/payables/payment-requests/[id]",
+    "downstreamEffects": [
+      "The request Payments panel lists the new payout; bills are marked paid only after confirmation.",
+      "A payout link appears in the Payments panel (by reference) leading to /payables/payouts/{id}, where a second person confirms, rejects or withdraws it.",
+      "The request stays Approved or Partly paid until confirmation settles the bills."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the amount exceed what is left?",
+      "answer": "Per-line payouts are capped by left = line amount minus recorded and confirmed payouts: \"The amount is more than is left to pay on this request.\" / \"The bill has less left to pay than this payment.\" Adjust the amounts to the open balance."
+    },
+    {
+      "question": "Why are my proof files refused?",
+      "answer": "Proof accepts PDF, PNG, JPEG or WebP up to 25 MB each, maximum 5 files: \"{file} is not a PDF or a picture (PNG, JPEG or WebP).\", \"is larger than 25 MB\", \"You can add up to 5 files.\", \"A proof file was not accepted. Upload it again.\""
+    },
+    {
+      "question": "Why is the bank account or reference refused?",
+      "answer": "The paying account must be active in the request currency (\"This bank account holds a different currency.\") and a bank reference cannot repeat on the same account (DUPLICATE_BANK_REFERENCE: \"Another payment from this account already has this reference.\")."
+    },
+    {
+      "question": "Why does recording refuse the date or exchange rate?",
+      "answer": "Closed accounting periods are refused (PERIOD_CLOSED: \"The accounting period of this date is closed.\") and stale exchange rates too (fx_rate_stale: \"There is no current exchange rate for this currency. Ask Finance to enter today's rate.\"). Use a valid date in an open period or update the rate."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/submit-or-cancel-payment-request",
+      "title": "How do I submit or cancel a draft payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Submit a draft payment request to its approvers or cancel it with a reason kept in the audit trail."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/confirm-reject-withdraw-payout",
+      "title": "How do I confirm, reject or withdraw a recorded payment?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Confirm a recorded payout as a second person, reject it with a reason or withdraw it as the recorder."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/close-short-payment-request",
+      "title": "How do I close short a partly paid payment request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Close the unpaid remainder of a partly paid payment request with a reason so no more will be paid on it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker."
+    }
+  ]
+}

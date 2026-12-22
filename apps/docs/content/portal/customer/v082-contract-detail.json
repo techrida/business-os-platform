@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/v082-contract-detail",
+    "title": "Contract Detail",
+    "shortTitle": "Contract detail",
+    "description": "Read a contract's status, dates, PDF copy, file fingerprint and signer list, and see when the Sign contract button is offered to you.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "Contracts",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "The contract was sent to your company."
+    ],
+    "keywords": [
+      "contract detail",
+      "signers",
+      "SHA-256",
+      "Download PDF",
+      "View PDF",
+      "Sign contract",
+      "contract status"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 410,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Contract header\n\nThe detail page opens with a **Contract** back link to **Your contracts**. The header shows the contract **number**, the contract **title**, and a **status badge** (Waiting for signature, Signed, Declined, Expired or Ended). Below it are three facts: **Sent**, **Signed**, and **Ends** (a dash when there is no end date).\n\n## Download and signing controls\n\nUse **View PDF** to preview the contract document, or **Download PDF** to save it. When it is your turn to sign, a **Sign contract** button appears beside them; it opens the signing page.\n\n## File fingerprint\n\nWhen the contract stores a file fingerprint, the page shows **SHA-256** followed by the document hash. In plain words, SHA-256 is a fingerprint of the exact PDF file.\n\n## Signers\n\nThe **Signers** section lists each signer in signing order: their name, optional title, which side they sign for (**Your company** or the company name sending the contract), their status (**Waiting**, **Signed** or **Declined**), and the signed date when signed. If nobody has been asked to sign yet, the section says **No one has been asked to sign yet.**",
+  "atAGlance": {
+    "where": "Customer Portal → Contracts → contract number",
+    "who": "Any signed-in customer portal user.",
+    "connectsTo": "Your Contracts list, the contract signing page, and the contract PDF."
+  },
+  "stateFlow": [
+    {
+      "label": "Waiting for signature",
+      "tone": "info",
+      "branch": "main",
+      "note": "A signer still needs to act."
+    },
+    {
+      "label": "Signed",
+      "tone": "success",
+      "branch": "main",
+      "note": "All required signing is complete."
+    },
+    {
+      "label": "Declined",
+      "tone": "error",
+      "branch": "exception",
+      "note": "A signer declined it with a reason."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The signing window ended."
+    },
+    {
+      "label": "Ended",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The contract is no longer in force."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Sign button depends on your turn",
+      "body": "Sign contract appears only when the contract can be signed by you now. When it is not your turn, the signing page explains that you will be emailed when it is."
+    },
+    {
+      "title": "Signers show each side",
+      "body": "Signer rows show Your company for your side and the sending company's name for the other side, with Waiting, Signed or Declined and the signed date."
+    },
+    {
+      "title": "Fingerprint is shown when stored",
+      "body": "If the contract has a file fingerprint, the SHA-256 line shows the hash of the document. It is a reference fingerprint, not something you need to edit."
+    },
+    {
+      "title": "Missing contracts",
+      "body": "An unknown or unavailable contract shows Contract not found with We could not find that contract, advice to check the link, and a Your contracts button."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is there no Sign contract button?",
+      "answer": "You may have already signed or declined, it may not be your turn yet, the contract may have expired or ended, or your account may not have signing enabled. The signing page explains which applies if you open it from a shared link."
+    },
+    {
+      "question": "Why does the page say We could not find that contract?",
+      "answer": "The link may be wrong or the contract may not belong to your company. Open Your contracts to find contracts sent to your company."
+    },
+    {
+      "question": "What is the SHA-256 line on the contract?",
+      "answer": "It is the fingerprint of the contract PDF stored with the contract. It helps confirm the copy you are reading is the exact document that was sent."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See the contract number, title, status, sent date, signed date and end date.",
+      "Preview or download the contract PDF and see its file fingerprint when stored.",
+      "See every signer in order and whether each has signed, declined or is still waiting.",
+      "Open the signing page when it is your turn."
+    ],
+    "staysInternal": [
+      "How the company prepared or approved the contract.",
+      "Internal comments and drafts not included in the sent contract."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/v082-contracts-overview",
+      "title": "Your Contracts",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find contracts and understand their status badges."
+    },
+    {
+      "slug": "portal/customer/v082-sign-a-contract",
+      "title": "How do I sign a contract in the Customer Portal?",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Complete signing with your signature and email code."
+    },
+    {
+      "slug": "portal/customer/v082-decline-a-contract",
+      "title": "How do I decline a contract in the Customer Portal?",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Decline a contract and give a reason."
+    }
+  ]
+}

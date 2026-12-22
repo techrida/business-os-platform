@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/create-a-contract-from-an-accepted-quotation",
+    "title": "How to create a contract from an accepted quotation",
+    "shortTitle": "Contract from quotation",
+    "description": "Start a commercial contract draft from an accepted quotation, optionally seeded by a published template.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.draft"],
+    "prerequisites": [
+      "You have contract.draft.",
+      "At least one quotation version has status Accepted, and the quotation does not already have a contract.",
+      "Optional: a published contract template for the chosen type."
+    ],
+    "keywords": ["contract", "accepted quotation", "New contract", "Fixed price", "Retainer", "Subscription", "Hardware sale", "template"],
+    "lastVerified": "2026-12-21",
+    "order": 51,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-contract",
+      "title": "Open Contracts and click New contract",
+      "summary": "Go to CRM → Contracts and click New contract in the header. The New contract dialog opens. If you lack contract.draft, the page shows Your roles do not include drafting contracts.",
+      "uiTargets": ["CRM → Contracts", "New contract"]
+    },
+    {
+      "id": "choose-commercial-type",
+      "title": "Choose a commercial contract type",
+      "summary": "In Type, pick one of Fixed price, Time and materials, Retainer / AMC, Subscription, or Hardware sale. These types require an accepted quotation, so the next field is labelled Accepted quotation.",
+      "uiTargets": ["Type", "Accepted quotation"]
+    },
+    {
+      "id": "pick-quotation",
+      "title": "Pick the accepted quotation",
+      "summary": "In Accepted quotation choose the quotation from the combobox, listed as number · customer. If the list failed or is empty, the dialog is disabled with There is no accepted quotation to make a contract from. or The list could not be loaded. Reload the page to try again.",
+      "uiTargets": ["Accepted quotation"]
+    },
+    {
+      "id": "optional-template",
+      "title": "Optionally choose a template and enter a title",
+      "summary": "Pick a Template from published templates filtered to the chosen contract type; leave Default template to send no template id. Fill Title (required, up to 200 characters).",
+      "uiTargets": ["Template", "Default template", "Title"]
+    },
+    {
+      "id": "create-draft",
+      "title": "Click Create draft",
+      "summary": "Click Create draft and wait through Creating…. Business OS creates the draft contract from the quotation version and template and redirects to /contracts/{id}?created=1.",
+      "uiTargets": ["Create draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft contract with a Draft version; clauses start from the template",
+    "toastCopy": "Contract created.",
+    "redirectPath": "/contracts/{id}?created=1",
+    "downstreamEffects": [
+      "The contract page shows the Contract created. alert, contract Draft badge, and version Draft badge.",
+      "The Quotation fact links back to the accepted quotation.",
+      "Clauses start from the chosen template or the default template and can be edited next."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Accepted quotation list empty or disabled?",
+      "answer": "The list failed to load or no accepted quotation is available. Messages read The list could not be loaded. Reload the page to try again. or There is no accepted quotation to make a contract from."
+    },
+    {
+      "question": "Why does the API refuse my contract creation?",
+      "answer": "Possible messages include Only an accepted quotation can become a contract., This quotation already has a contract., The template is not published., This template is for another kind of document., and Contract approval is not set up yet. Ask an administrator."
+    },
+    {
+      "question": "Why does the form refuse to submit?",
+      "answer": "Required fields show Enter a title., Choose an accepted quotation., or Choose a contract type. Fill them and click Create draft again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/edit-contract-clauses",
+      "title": "How to edit and save a contract's clauses",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Adjust clause titles and text before submitting."
+    },
+    {
+      "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+      "title": "How to submit a contract for approval",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Submit the draft to approval or auto-approve it."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See contract types, statuses, and rules."
+    }
+  ]
+}

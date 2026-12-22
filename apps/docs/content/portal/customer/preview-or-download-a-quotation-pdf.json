@@ -1,0 +1,126 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/preview-or-download-a-quotation-pdf",
+    "title": "How do I preview or download a quotation PDF?",
+    "shortTitle": "Preview or download quote PDF",
+    "description": "Open the in-page PDF preview for a quotation or download the frozen PDF copy to save or share inside your company.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "Quotations",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "The quotation has a PDF copy available."
+    ],
+    "keywords": [
+      "quotation PDF",
+      "download quotation",
+      "preview PDF",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 230,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-quotation",
+      "title": "Open the quotation",
+      "summary": "Select Quotations in the top bar and choose the quotation number.",
+      "uiTargets": [
+        "Quotations",
+        "Quotation number"
+      ]
+    },
+    {
+      "id": "view-pdf",
+      "title": "Select View PDF",
+      "summary": "Beside the file name and SHA-256 fingerprint, select View PDF to open the in-page document preview dialog.",
+      "uiTargets": [
+        "View PDF"
+      ]
+    },
+    {
+      "id": "use-preview",
+      "title": "Read or download from the preview",
+      "summary": "Scroll through the pages inside the dialog. Select Download to save the file, or close the dialog with the close control.",
+      "uiTargets": [
+        "Download",
+        "Close preview"
+      ]
+    },
+    {
+      "id": "download-directly",
+      "title": "Or download from the page header",
+      "summary": "Select Download beside View PDF to save the PDF directly without opening the preview.",
+      "uiTargets": [
+        "Download"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No record change",
+    "redirectPath": "/quotations/[id]",
+    "downstreamEffects": [
+      "The PDF file is saved to your device for your records or internal approvals.",
+      "No quotation status changes."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say the PDF copy is being prepared?",
+      "answer": "The PDF has not finished generating yet. Check again shortly."
+    },
+    {
+      "question": "Why does it say the PDF is delayed?",
+      "answer": "The PDF could not be rendered yet and the company team has been told. Contact the person who sent the quotation if you need it urgently."
+    },
+    {
+      "question": "Why does the preview say No preview?",
+      "answer": "The browser could not display the PDF inline. Use Download to open it with your PDF viewer instead."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Preview the quotation PDF inside the portal without leaving the page.",
+      "Download the frozen PDF copy to your device.",
+      "Check the file name and SHA-256 fingerprint shown with the PDF."
+    ],
+    "staysInternal": [
+      "Internal notes and drafts behind the quotation.",
+      "How the company prepares or updates the PDF copy."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/accept-a-quotation",
+      "title": "Accept a quotation",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Review and accept the quotation after checking the PDF."
+    },
+    {
+      "slug": "portal/customer/view-an-invoice-and-download-its-pdf",
+      "title": "View an invoice and download its PDF",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Download an invoice PDF the same way."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Review and approve quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Overview of reviewing a quotation."
+    }
+  ]
+}

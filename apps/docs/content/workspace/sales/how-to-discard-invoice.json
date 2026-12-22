@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-discard-invoice",
+    "title": "How to discard an invoice",
+    "shortTitle": "Discard an invoice",
+    "description": "Permanently discard a Draft or Returned invoice with a reason and release its billing schedule line for a new draft.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.draft"],
+    "prerequisites": [
+      "The invoice is in Draft or Returned status.",
+      "You hold invoice.draft (Accountant or Finance; Founder all)."
+    ],
+    "keywords": ["discard invoice", "delete draft", "terminal", "reason", "billing schedule line", "draft invoice"],
+    "lastVerified": "2026-12-21",
+    "order": 27,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-discard",
+      "title": "Click Discard",
+      "summary": "On the invoice at /invoices/[id], select Discard in the header. The destructive dialog opens focused on Cancel so a stray key press does not discard the invoice.",
+      "uiTargets": ["Discard"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the reason for discarding",
+      "summary": "The Discard {name} dialog warns that a discarded invoice cannot be brought back and the reason stays in its history. Enter Reason (required).",
+      "uiTargets": ["Discard {name}", "Reason"]
+    },
+    {
+      "id": "confirm-discard",
+      "title": "Click Discard invoice",
+      "summary": "Select the red Discard invoice button in the footer; the pending label reads Discarding.",
+      "uiTargets": ["Discard invoice", "Discarding"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Returned → Discarded (terminal)",
+    "toastCopy": "Discarded.",
+    "downstreamEffects": [
+      "The invoice timeline shows Draft → Discarded and no PDF is produced for it.",
+      "The billing schedule line that held this draft becomes available again for a new draft invoice.",
+      "The reason stays in the invoice history permanently."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Discard refused?",
+      "answer": "The reason is required and must be under 1000 characters. An empty reason gives Say why this invoice is being discarded."
+    },
+    {
+      "question": "Why does discarding fail with a reload link?",
+      "answer": "The invoice changed since you opened it, or it is no longer in Draft or Returned. Reload the invoice to check its current status; issued and discarded documents cannot be discarded."
+    },
+    {
+      "question": "Can a discarded invoice be restored?",
+      "answer": "No. Discarded is terminal and cannot be brought back. If you still need the invoice, draft a fresh one from the sales order schedule line or from Create Invoice."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-draft-invoice-from-schedule",
+      "title": "How to draft an invoice from a billable billing step",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-create-manual-tax-invoice",
+      "title": "How to create a manual tax invoice without a sales order",
+      "type": "how-to",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/sales/invoices",
+      "title": "Invoices, credit notes & debit notes",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

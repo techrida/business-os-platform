@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/activate-project",
+    "title": "How do I activate a planned project?",
+    "shortTitle": "Activate a project",
+    "description": "Mark a Draft project as Planned and then activate it once the baseline budget is approved by Management and you are the assigned Project Manager.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects → Project → Overview",
+    "permissions": [
+      "project.write",
+      "project.activate"
+    ],
+    "prerequisites": [
+      "Draft status for Mark as Planned (project.write).",
+      "Planned status and the baseline budget approved by Management for Activate Project.",
+      "You are the assigned Project Manager and hold project.activate."
+    ],
+    "keywords": [
+      "activate project",
+      "mark as planned",
+      "planned project",
+      "baseline budget approved",
+      "project status",
+      "activate"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 180,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "mark-as-planned",
+      "title": "Mark a Draft project as Planned",
+      "summary": "On the Overview action bar, click Mark as Planned and confirm the Mark as Planned dialog (\"Update the project status?\"). The toast confirms \"Project updated\".",
+      "uiTargets": [
+        "Mark as Planned"
+      ]
+    },
+    {
+      "id": "confirm-baseline-approved",
+      "title": "Confirm the baseline budget is approved",
+      "summary": "Open the Budget tab and check the baseline shows Approved; the overview and Projects list show Budget Status Approved. Approval also sets the project baseline approval date needed for activation.",
+      "uiTargets": [
+        "Budget tab",
+        "Budget Status: Approved"
+      ]
+    },
+    {
+      "id": "click-activate-project",
+      "title": "Click Activate Project",
+      "summary": "Activate Project appears only on a Planned project for the assigned Project Manager holding project.activate. Until the baseline is approved it is disabled with \"Baseline budget must be approved by Management before activating this project.\"",
+      "uiTargets": [
+        "Activate Project"
+      ]
+    },
+    {
+      "id": "confirm-activate",
+      "title": "Confirm Activate Project",
+      "summary": "Confirm the dialog titled Activate Project (\"Update the project status?\"). The toast confirms \"Project updated\" and the project badge becomes Active.",
+      "uiTargets": [
+        "Activate Project"
+      ],
+      "callout": {
+        "tone": "success",
+        "title": "Delivery is now unlocked",
+        "body": "Active projects accept delivery work, allow moving to UAT and hold states, and unlock the rest of the delivery lifecycle."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Planned → Active",
+    "toastCopy": "Project updated",
+    "downstreamEffects": [
+      "The project becomes Active and the action bar offers On Hold, Await Customer and Move to UAT where permitted.",
+      "The plan and team become read-only; later plan changes go through Change Requests."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Activate Project missing?",
+      "answer": "Activation requires Planned status, the assigned Project Manager and project.activate access. Other users or statuses do not see the button."
+    },
+    {
+      "question": "Why is Activate Project disabled?",
+      "answer": "The baseline budget is not yet approved by Management. Submit the baseline budget in the Budget tab and wait for approval."
+    },
+    {
+      "question": "Why did the status change fail with an error?",
+      "answer": "The API rejected the transition, for example because the baseline approval was missing or the expected version was stale. The inline error and toast show the message; reload and try again."
+    },
+    {
+      "question": "Can I skip Planned and go straight from Draft to Active?",
+      "answer": "No. Draft moves to Planned with Mark as Planned; only Planned can be activated."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-baseline-budget",
+      "title": "How do I create and submit the baseline project budget?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/hold-and-resume-project",
+      "title": "How do I put a project on hold, wait for a customer, or resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

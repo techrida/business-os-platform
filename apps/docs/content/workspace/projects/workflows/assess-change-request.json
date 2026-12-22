@@ -1,0 +1,166 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/assess-change-request",
+    "title": "How do I record the impact assessment of a change request?",
+    "shortTitle": "Assess a change request",
+    "description": "Record scope, effort, timeline, budget and pricing impacts for a submitted change request and save the assessment.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/change-requests/[crId]",
+    "sidebarPath": "Projects → Project → Change Requests → Request detail",
+    "permissions": [
+      "change_request.assess",
+      "project.budget.read",
+      "project.cost.read"
+    ],
+    "prerequisites": [
+      "The change request is in Submitted or Assessing status.",
+      "You hold change request assess access. Budget and cost fields depend on additional read grants."
+    ],
+    "keywords": [
+      "impact assessment",
+      "scope impact",
+      "effort hours",
+      "timeline impact",
+      "budget impact",
+      "priced",
+      "signed amount",
+      "NPR equivalent",
+      "margin impact",
+      "revised quotation"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 320,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-change-request",
+      "title": "Open the change request detail",
+      "summary": "On the Change Requests tab click the request number. While the request is Submitted or Assessing and you can assess, the Impact assessment form is in edit mode.",
+      "uiTargets": [
+        "Change Requests tab",
+        "Number link",
+        "Impact assessment"
+      ]
+    },
+    {
+      "id": "enter-scope-effort-timeline",
+      "title": "Fill Scope impact, Effort and Timeline impact",
+      "summary": "Scope impact is required (placeholder \"Deliverables affected by the change\"). Effort (hours) takes a decimal and Timeline impact (days) takes a whole number from -3,650 to 3,650, for example -2.",
+      "uiTargets": [
+        "Scope impact",
+        "Effort (hours)",
+        "Timeline impact (days)"
+      ]
+    },
+    {
+      "id": "enter-budget-impact",
+      "title": "Enter the Budget impact",
+      "summary": "Budget impact is required (placeholder \"How the project budget changes\"). If you cannot read the budget the hint says \"You cannot see the current budget impact; enter it again to save.\"",
+      "uiTargets": [
+        "Budget impact"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Budget visibility",
+        "body": "Reading the current budget needs project budget read access. Without it you still record the impact, but must enter it yourself each time."
+      }
+    },
+    {
+      "id": "choose-pricing",
+      "title": "Choose Pricing and enter the signed amount",
+      "summary": "Select Priced or Not priced. For Priced choose Currency (NPR, INR or USD), enter a signed Amount (\"Positive adds to the order; negative reduces it.\") and check the NPR equivalent (read-only for NPR). Magnitudes above NPR 1,00,000.00 show \"Signed addendum needed: the change is above NPR 1,00,000.00\".",
+      "uiTargets": [
+        "Pricing",
+        "Currency",
+        "Amount",
+        "NPR equivalent"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Signed addendum threshold",
+        "body": "The threshold applies to the absolute amount for both additions and descopes. Have the signed addendum ready before submitting for approval."
+      }
+    },
+    {
+      "id": "add-cost-and-quotation",
+      "title": "Optionally record cost, margin and revised quotation",
+      "summary": "If you hold cost read access, enter Internal cost impact (NPR) and Margin impact (%). If quotations are available, link one in the Revised quotation combobox.",
+      "uiTargets": [
+        "Internal cost impact (NPR)",
+        "Margin impact (%)",
+        "Revised quotation"
+      ]
+    },
+    {
+      "id": "save-assessment",
+      "title": "Click Save assessment",
+      "summary": "Submit with Save assessment (busy label \"Saving…\"). The button stays disabled until valid with \"Complete all required fields to save.\" The toast says \"Impact assessment saved.\" and the request moves from Submitted to Assessing on the first save.",
+      "uiTargets": [
+        "Save assessment"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submitted → Assessing (or update while Assessing)",
+    "toastCopy": "Impact assessment saved.",
+    "downstreamEffects": [
+      "The detail page shows a read-only Impact assessment summary once the request leaves editable statuses.",
+      "Submit for approval becomes available when the request is Assessing with pricing and scope impact saved."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Save assessment disabled?",
+      "answer": "Required fields are missing or invalid. Hover for \"Complete all required fields to save.\" and check the field messages."
+    },
+    {
+      "question": "Why can I not see Internal cost impact or Margin impact?",
+      "answer": "Those fields need cost read access. Without it they are hidden and not sent when you save."
+    },
+    {
+      "question": "Why does the Budget impact hint say I must enter it again?",
+      "answer": "You lack project budget read access, so the current budget cannot be shown. Type the impact yourself; it is required."
+    },
+    {
+      "question": "Why did saving fail with a reload message?",
+      "answer": "The request changed since you opened it (409) or the action was refused. Reload the page, review the latest values and save again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/change-requests",
+      "title": "Change Requests",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/create-change-request",
+      "title": "How do I raise a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/submit-change-request",
+      "title": "How do I submit a change request for approval (including a signed addendum)?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/apply-change-request",
+      "title": "How do I apply an approved change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

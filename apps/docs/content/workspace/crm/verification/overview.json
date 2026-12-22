@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/overview",
+    "title": "KYB Verification Hub overview",
+    "shortTitle": "KYB verification",
+    "description": "Review customer and vendor KYB (Know Your Business) verification cases, approve documents, and decide cases with an audit reason.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "pmo", "finance", "management", "accountant", "procurement", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/verification",
+    "sidebarPath": "CRM → Customers → Verification",
+    "permissions": ["verification.read"],
+    "prerequisites": [],
+    "keywords": ["KYB", "verification", "documents", "customer verification", "vendor verification", "checklist", "review"],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "CRM → Customers → Verification tab (/customers/verification), standalone /verification hub, or /vendors/verification for vendors",
+    "who": "Sales and owners prepare cases; PMO and Founder review customer cases; Procurement reads vendor cases but does not decide them.",
+    "connectsTo": "Customers, Vendors, Customer Portal invites, and directly the KYB checklist on each customer or vendor record."
+  },
+  "stateFlow": [
+    { "label": "Draft", "tone": "neutral", "branch": "main", "note": "Case opened; upload and replace checklist documents." },
+    { "label": "Awaiting review", "tone": "info", "branch": "main", "note": "Submitted; documents lock and appear in the default queue." },
+    { "label": "Verified", "tone": "success", "branch": "main", "note": "Approved; customer portal invites unlock and identity fields lock." },
+    { "label": "Rejected", "tone": "error", "branch": "exception", "note": "Returned for changes; attaching or replacing a file reopens it as Draft." },
+    { "label": "Expired", "tone": "warning", "branch": "exception", "note": "Approval no longer current; reopen from the customer Verification card." },
+    { "label": "Withdrawn", "tone": "neutral", "branch": "exception", "note": "Terminal; party was discarded before KYB finished, files stay on record." },
+    { "label": "Checklist item: Missing", "tone": "neutral", "branch": "main", "note": "No clean file attached yet." },
+    { "label": "Checklist item: Pending", "tone": "info", "branch": "main", "note": "File attached and awaiting document review." },
+    { "label": "Checklist item: Accepted", "tone": "success", "branch": "main", "note": "Reviewer approved the individual document." },
+    { "label": "Checklist item: Rejected", "tone": "error", "branch": "exception", "note": "Reviewer refused the file with a reason; replace to continue." }
+  ],
+  "roleMatrix": [
+    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Opens cases, uploads and replaces documents, and submits for review on own-scope customers." },
+    { "role": "pmo", "view": true, "create": false, "approve": true, "note": "Reviews documents and decides customer verification cases." },
+    { "role": "finance", "view": true, "create": false, "approve": false, "note": "Reads all cases for credit and trading context." },
+    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads all cases." },
+    { "role": "accountant", "view": true, "create": false, "approve": false, "note": "Reads all cases." },
+    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Prepares and reads vendor cases; does not decide them." },
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to customer and vendor cases, including review decisions." }
+  ],
+  "makerCheckerNote": "Preparing a case (customer write or vendor write) and deciding it (verification.review, held by PMO and Founder by default) are separate grants. Procurement can read and prepare vendor cases but cannot approve or reject them.",
+  "keyRules": [
+    {
+      "title": "Checklist documents",
+      "body": "Customer cases use Company registration certificate, PAN (Permanent Account Number) or VAT (Value Added Tax) certificate, Authorised signatory ID, Proof of address, and Other supporting document. Vendor cases use PAN certificate, VAT certificate, Company registration, Tax clearance certificate, Bank account proof, Proprietor citizenship ID, and Foreign registration document."
+    },
+    {
+      "title": "Upload and expiry rules",
+      "body": "One file per checklist row, up to 25 MB, in PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint, or CSV. Files are virus-scanned and must be clean (Checks passed) before they can be reviewed or approved. Certificates that need expiry (vendor tax clearance) require an expiry date."
+    },
+    {
+      "title": "Submit and approval gates",
+      "body": "Submit for review needs at least one required document and no missing or rejected required items. Case approval additionally needs every required item accepted under document review and all files clean and unexpired. Both approve and reject require a reason of up to 2,000 characters kept in the audit trail."
+    },
+    {
+      "title": "Rejection reopens as draft",
+      "body": "A rejected case returns to the submitter to replace or remove rejected files, which reopens the case as Draft. Reviewers can also approve or reject individual documents under document review before deciding the case."
+    },
+    {
+      "title": "Approved cases lock identity fields",
+      "body": "Once a customer case is approved its legal name, PAN/VAT number, and country become read-only on the customer form. Approved customer cases unlock Customer Portal invites."
+    }
+  ],
+  "bodyMarkdown": "## Queues and case pages\n\n- The **Verification** page at /verification lists customer and vendor cases. With no status filter it shows only cases **Awaiting review**; choose statuses or show all to widen it.\n- The **Customers** hub has a **Verification** tab at /customers/verification limited to customer cases, and /vendors/verification shows vendor cases.\n- Each case page at `/verification/{id}` shows the party name, status badge, **Documents**, **Review history** (customer cases), and other attachments. Customer cases offer **Approve customer**; vendor cases show **Approve vendor**.\n\n### Demo fixtures\n\nUse fictional customers such as Himalayan Traders Pvt. Ltd. with PAN 601234567 and a clean, unexpired certificate when walking through verification steps.",
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-start-a-kyb-verification-case",
+      "title": "How do I start a KYB verification case for a customer?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-upload-kyb-documents-and-submit-for-review",
+      "title": "How do I upload KYB documents and submit the case for review?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+      "title": "How do I approve or reject a KYB verification case?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-invite-a-customer-portal-admin",
+      "title": "How do I invite a customer contact to the customer portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

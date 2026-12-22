@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/line-items-overview",
+    "title": "Line items",
+    "shortTitle": "Line items",
+    "description": "Curate suggested titles, HS codes, units and line-item defaults for sales documents, and control when an HS code is required on goods lines.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/line-items",
+    "sidebarPath": "Settings → Finance → Line items",
+    "permissions": [
+      "settings.finance.write",
+      "admin.settings.write"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "line items",
+      "HS code",
+      "Harmonized System",
+      "units",
+      "titles",
+      "suggestions",
+      "defaults",
+      "goods lines",
+      "sales documents"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Line items (/settings/line-items)",
+    "who": "Finance settings editors (finance settings write) and the Founder; other users see an in-page no-access message instead of a redirect.",
+    "connectsTo": "Quotation, sales order, invoice and other sales document lines, including HS code requirements at issue."
+  },
+  "stateFlow": [
+    {
+      "label": "Permission missing",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Page shows in-page empty state asking you to contact a finance settings editor."
+    },
+    {
+      "label": "List entry active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Titles, HS codes, units and defaults are offered on sales lines."
+    },
+    {
+      "label": "Suggestion pending",
+      "tone": "info",
+      "branch": "main",
+      "note": "Entries typed on documents collect in Suggestions until promoted or cleared."
+    },
+    {
+      "label": "HS code required",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Goods lines at issue for imported goods require an HS code of 4+ digits."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full edit access through the settings write permission."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains titles, HS codes, units, defaults and suggestions."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains lists and HS requirements when granted finance settings write."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "No-access fallback",
+      "body": "Unlike most settings pages, Line items does not redirect when permission is missing. It renders an in-page EmptyState: \"You don't have access to Line items — Ask a finance settings editor for help.\""
+    },
+    {
+      "title": "HS requirement",
+      "body": "The HS requirement panel has a checkbox \"Require an HS code (4+ digits) on goods lines at issue (imported goods)\". HS (Harmonized System) codes classify goods for customs and tax."
+    },
+    {
+      "title": "Four curated lists",
+      "body": "Titles keep a Title; HS codes keep HS code and Description; Units keep a Unit; Line-item defaults keep Title, HS code and Unit. Each panel has an add row, a table with pinned Actions, an Edit {name} dialog and a Delete {name}? confirm."
+    },
+    {
+      "title": "Suggestions",
+      "body": "The Suggestions panel lists Title, HS code, Unit and Actions collected from sales lines. Add promotes a suggestion into the lists; Clear removes it (\"Remove this suggestion from the list.\"). The empty state reads \"No suggestions yet\"."
+    },
+    {
+      "title": "Saved values stay",
+      "body": "Deleting a list entry explains \"This removes the entry from the list. Existing documents keep their saved values.\" Duplicate names show a conflict message on the field; a stale save closes the dialog and toasts."
+    }
+  ],
+  "bodyMarkdown": "## Why these lists matter\n\nCurated titles, HS codes and units make sales document lines faster and more consistent, and the defaults prefill new lines. Turning on HS requirement blocks issuing goods lines for imported goods unless a 4+ digit HS code is present.",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-manage-line-item-titles-hs-codes-units-and-defaults",
+      "title": "How to manage line-item titles, HS codes, units and defaults",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit the lists, promote suggestions and set HS requirement."
+    },
+    {
+      "slug": "workspace/settings/finance/tax-settings-overview",
+      "title": "Tax settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage VAT and withholding codes for sales and purchase documents."
+    }
+  ]
+}

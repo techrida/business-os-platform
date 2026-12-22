@@ -1,0 +1,142 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/track-a-vendor-bill-and-payments",
+    "title": "How do I check the status of my bill and payments?",
+    "shortTitle": "Track bill & payments",
+    "description": "Open Bills to read each bill status and payable amount, then open a bill to see TDS withheld and payments recorded against it.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendor/bills",
+    "sidebarPath": "Bills",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal with an account that can view bills."
+    ],
+    "keywords": [
+      "bill status",
+      "vendor payments",
+      "TDS withheld",
+      "payable",
+      "vendor portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 250,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-bills",
+      "title": "Select Bills in the top bar",
+      "summary": "Open Your bills from the top bar.",
+      "uiTargets": [
+        "Bills"
+      ]
+    },
+    {
+      "id": "review-list",
+      "title": "Review the bill list",
+      "summary": "Read columns Bill, Your invoice, Invoice date, Status, and Payable. Statuses are Received, Being checked, Approved for payment, and Rejected. Use Search bills or the Status filter to narrow the list.",
+      "uiTargets": [
+        "Bill",
+        "Your invoice",
+        "Status",
+        "Payable",
+        "Search bills"
+      ]
+    },
+    {
+      "id": "open-bill",
+      "title": "Select the bill number",
+      "summary": "Select a bill number to open its detail page.",
+      "uiTargets": [
+        "Bill number"
+      ]
+    },
+    {
+      "id": "read-detail",
+      "title": "Read the bill detail",
+      "summary": "Check Your invoice, Invoice date, TDS withheld, and Payable. Under Payments, read the table Paid on, Bank reference, and Amount, or the message No payments have been made against this bill yet.",
+      "uiTargets": [
+        "TDS withheld",
+        "Payable",
+        "Payments",
+        "Paid on",
+        "Bank reference",
+        "Amount"
+      ]
+    },
+    {
+      "id": "check-home",
+      "title": "Check Home for recent updates",
+      "summary": "Open Home to see recent bill status or payment to-dos, such as Bill ... paid on a date with the action Open.",
+      "uiTargets": [
+        "Home",
+        "To do"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No record change",
+    "redirectPath": "/vendor/bills",
+    "downstreamEffects": [
+      "No records change; this page is read-only.",
+      "The bill detail shows payments recorded by the company."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my bill not listed yet?",
+      "answer": "A submitted bill appears only after the company has checked and entered it. Wait for it to show in Your bills."
+    },
+    {
+      "question": "Why does a bill show no payments yet?",
+      "answer": "The company has not recorded a payment against that bill yet. Check the Payments section later."
+    },
+    {
+      "question": "Why can I not open Bills?",
+      "answer": "Your vendor account may not have access to bills. Contact the person you work with at the company."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See every bill the company has received from you and where it stands.",
+      "Filter by status and search by bill or invoice number.",
+      "Open a bill to see TDS withheld, payable amount, and payments made.",
+      "See recent bill or payment reminders on Home."
+    ],
+    "staysInternal": [
+      "How the company checks and pays bills internally.",
+      "Internal payment scheduling notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/submit-a-bill-against-a-po",
+      "title": "Submit a bill against a purchase order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Send a new bill."
+    },
+    {
+      "slug": "portal/vendor/bills",
+      "title": "Vendor Bills and Payment Tracking",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of bill statuses and detail."
+    },
+    {
+      "slug": "portal/vendor/vendor-bill-to-payables-inbox",
+      "title": "From bill submission to payment",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See how a submitted bill reaches payment."
+    }
+  ]
+}

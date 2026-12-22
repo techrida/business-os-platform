@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-edit-or-retire-an-account",
+    "title": "How to edit or retire an account",
+    "shortTitle": "Edit or retire an account",
+    "description": "Update an account's name, parent, posting options or cash-flow class, or retire it from a chosen date when it is no longer used.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": [
+      "finance",
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/accounts",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": [
+      "gl.account.write"
+    ],
+    "prerequisites": [
+      "You have chart write access.",
+      "The account exists in the Accounts tree view."
+    ],
+    "keywords": [
+      "edit account",
+      "retire account",
+      "Ends on",
+      "chart of accounts",
+      "control account",
+      "postable",
+      "stale"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 13,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-edit-account",
+      "title": "Click Edit on the account row",
+      "summary": "On Finance → Ledger → Chart of accounts, find the row in the Accounts tree and click Edit in the row actions column.",
+      "uiTargets": [
+        "Accounts",
+        "Edit"
+      ]
+    },
+    {
+      "id": "update-account-fields",
+      "title": "Change the account details and click Save",
+      "summary": "Update Name, Parent, Postable, Control account or Cash flow, then click Save. Code is read-only because it cannot change after creation.",
+      "uiTargets": [
+        "Name",
+        "Parent",
+        "Postable",
+        "Control account",
+        "Cash flow",
+        "Save"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Someone else may have saved first",
+        "body": "The dialog sends the version you opened. If the chart changed meanwhile, you see \"The chart changed since you opened it. Reload and try again.\" with a Reload button."
+      }
+    },
+    {
+      "id": "start-retire",
+      "title": "Open the Retire dialog from Edit",
+      "summary": "In the Edit dialog click Retire. The dialog title becomes Retire {code} and explains that a retired account takes no new journal lines and roles and links must point elsewhere first.",
+      "uiTargets": [
+        "Retire"
+      ]
+    },
+    {
+      "id": "confirm-retire",
+      "title": "Set Ends on and click Retire",
+      "summary": "Choose the required Ends on date and click Retire. If the account still has references or journal lines that block the change, clear those first.",
+      "uiTargets": [
+        "Ends on",
+        "Retire"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Account updated, or Active → Retired",
+    "toastCopy": "Account saved (or \"Account retired\")",
+    "redirectPath": "/accounting/accounts",
+    "downstreamEffects": [
+      "Saved changes appear immediately, or under Waiting for approval when the books are live.",
+      "A retired account takes no new journal lines while its history and name stay intact."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Code read-only?",
+      "answer": "Account codes cannot change after creation. If the code is wrong, retire the account and create a new one with the right code."
+    },
+    {
+      "question": "Why can't I change whether the account is postable or a control account?",
+      "answer": "If the account already has journal lines, Business OS blocks it with \"This account already has journal lines, so it cannot change whether it is postable or a control account.\""
+    },
+    {
+      "question": "Why can't I retire this account?",
+      "answer": "It is still used by a role, a link or a child account. Move those references first; the message is \"This account is still used by a role, a link or a child account. Change those first.\""
+    },
+    {
+      "question": "Why is a retired account still visible?",
+      "answer": "Retired accounts remain in the chart with a Retired badge so past journal lines still have a name. They are simply not offered for new postings."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Learn how the account tree, roles, links and approvals work."
+    },
+    {
+      "slug": "workspace/finance/how-to-add-an-account-to-the-chart-of-accounts",
+      "title": "How to add an account to the chart of accounts",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a new ledger account."
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Move roles and links before retiring an account."
+    }
+  ]
+}

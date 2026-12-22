@@ -1,0 +1,132 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-set-the-stock-valuation-start-date",
+    "title": "How to set the stock valuation start date",
+    "shortTitle": "Set valuation start date",
+    "description": "Confirm that receiving and billing are ready and item categories have inventory accounts, then set the one-time stock valuation start date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/stock-valuation",
+    "sidebarPath": "Settings → Finance → Stock valuation",
+    "permissions": ["gl.books.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage the accounting books.",
+      "Receiving and billing are both in use.",
+      "Every item category has an inventory account linked in the chart of accounts."
+    ],
+    "keywords": [
+      "stock valuation start date",
+      "set start date",
+      "inventory account link",
+      "stock on hand",
+      "one time date",
+      "books manage"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 477,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-stock-valuation",
+      "title": "Open Settings → Finance → Stock valuation",
+      "summary": "In the sidebar go to Settings → Finance → Stock valuation and open the Start date panel.",
+      "uiTargets": [
+        "Settings → Finance → Stock valuation",
+        "Start date"
+      ]
+    },
+    {
+      "id": "check-readiness",
+      "title": "Check readiness and category links",
+      "summary": "If the panel says Stock valuation can start once receiving and billing are both in place, wait until both are in use. If it warns about Item categories without an inventory account, open the chart of accounts, link an inventory account to each listed category, then return.",
+      "uiTargets": [
+        "Stock valuation can start once receiving and billing are both in place.",
+        "Item categories without an inventory account"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Fix links first",
+        "body": "The Set start date button is hidden until every listed category has an inventory account linked in the chart of accounts."
+      }
+    },
+    {
+      "id": "open-start-date-dialog",
+      "title": "Click Set start date",
+      "summary": "Click Set start date to open the dialog titled Set the stock valuation start date, which explains that the date can be set once and never changed.",
+      "uiTargets": [
+        "Set start date",
+        "Set the stock valuation start date"
+      ]
+    },
+    {
+      "id": "choose-date-and-confirm",
+      "title": "Choose the Start date and confirm",
+      "summary": "Pick the Start date (today by default), tick I understand this date cannot be changed, and click Set start date. If the button is refused, check the Start date and the confirmation box.",
+      "uiTargets": [
+        "Start date",
+        "I understand this date cannot be changed",
+        "Set start date"
+      ]
+    },
+    {
+      "id": "verify-started",
+      "title": "Confirm the fixed start date",
+      "summary": "The dialog reports Stock valuation started and the panel shows Stock movements reach the books from {date}. This date is fixed.",
+      "uiTargets": [
+        "Stock valuation started",
+        "Stock movements reach the books from"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Ready to start → Started (fixed date)",
+    "toastCopy": "Stock valuation started",
+    "redirectPath": "/settings/stock-valuation",
+    "downstreamEffects": [
+      "From the start date, receipts, sales and adjustments post to the accounting books.",
+      "Stock on hand is brought into the books once at the start date.",
+      "Before the start date, stock movements remain in the stock ledger only.",
+      "The start date cannot be changed afterwards."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Set start date button missing?",
+      "answer": "Either receiving and billing are not both in place, item categories are missing inventory account links, or your roles do not include managing the accounting books."
+    },
+    {
+      "question": "Why does the dialog say the date cannot be changed?",
+      "answer": "The stock valuation start date is a one-time choice. It is saved once and fixed, which is why you must tick I understand this date cannot be changed."
+    },
+    {
+      "question": "Why did the dialog ask me to confirm the date?",
+      "answer": "Tick the confirmation box. If Start date is empty the dialog says Choose the start date.; if the box is clear it says Confirm that the date cannot be changed."
+    },
+    {
+      "question": "What does categories need an inventory account first mean?",
+      "answer": "Each item category must point to an inventory account in the chart of accounts before stock can be valued in the books. Link the listed categories and reload the page."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/stock-valuation-overview",
+      "title": "Stock valuation",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand readiness states and the fixed start date."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Link item categories to inventory accounts."
+    }
+  ]
+}

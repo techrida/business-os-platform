@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-requests/how-to/edit-and-resubmit",
+    "title": "How do I edit and resubmit a returned purchase request?",
+    "shortTitle": "Edit and resubmit a request",
+    "description": "Edit a purchase request returned for changes, save the edits and resubmit it for a fresh approval cycle.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "operations_officer",
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/requests/[id]/edit",
+    "sidebarPath": "Purchasing → Purchase requests → Edit request",
+    "permissions": [
+      "procurement.pr.create"
+    ],
+    "prerequisites": [
+      "You hold procurement.pr.create.",
+      "The request is in Returned status (or still a Draft before its first submit)."
+    ],
+    "keywords": [
+      "returned request",
+      "edit purchase request",
+      "resubmit",
+      "approval cycle",
+      "read-only"
+    ],
+    "order": 32
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-returned-request",
+      "title": "Open the returned request and click Edit request",
+      "summary": "Open the request; the status note reads \"The approver sent this back. Edit it, then submit it again.\" Click Edit request to open the edit form.",
+      "uiTargets": [
+        "Returned",
+        "Edit request"
+      ]
+    },
+    {
+      "id": "save-changes",
+      "title": "Change what is needed and click Save changes",
+      "summary": "Update fields or line items and click Save changes. Redirect to ?saved=1 with the notice \"Your changes were saved.\"",
+      "uiTargets": [
+        "Save changes"
+      ]
+    },
+    {
+      "id": "resubmit",
+      "title": "Click Resubmit and confirm",
+      "summary": "Click Resubmit, confirm in the \"Resubmit for approval?\" dialog and click Resubmit. Toast: \"Submitted. The request was sent to the department head for a decision.\"",
+      "uiTargets": [
+        "Resubmit",
+        "Resubmit for approval?"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Returned → Awaiting approval",
+    "toastCopy": "Your changes were saved. / Submitted. The request was sent to the department head for a decision.",
+    "redirectPath": "/procurement/requests/[id]",
+    "downstreamEffects": [
+      "A new approval cycle starts and the previous return is kept on the Approval timeline.",
+      "The request becomes read-only again while awaiting approval."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the request say \"This request is read-only\"?",
+      "answer": "Only a draft or a returned request can be edited (\"It is {status}. Only a draft or a returned request can be edited.\"). If an approver is still deciding, wait for the decision before editing."
+    },
+    {
+      "question": "Why did saving fail with a stale conflict?",
+      "answer": "The request was submitted or changed since you opened it. Reload the request, reapply your edits and save again (\"This request was submitted or changed since you opened it…\")."
+    },
+    {
+      "question": "Why can I not edit even though I have access?",
+      "answer": "Your live grants may not include editing purchase requests (\"Your roles do not include editing purchase requests\"). Ask an administrator to check Settings → Access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/create-and-submit",
+      "title": "How do I create and submit a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Fill request details and line items, save the draft, attach supporting files and submit it for approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/approve-or-return",
+      "title": "How do I approve, return or reject a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide a purchase request in Work Inbox by approving, returning it for changes or rejecting it with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    }
+  ]
+}

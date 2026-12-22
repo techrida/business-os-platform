@@ -1,0 +1,248 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/projects-overview",
+    "title": "Projects Overview",
+    "shortTitle": "Projects overview",
+    "description": "Track the project register and each project's overview: lifecycle transitions, scope and team plan, key financials and project tabs.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/projects",
+    "sidebarPath": "Projects → Projects",
+    "permissions": [
+      "project.read",
+      "project.create",
+      "project.write",
+      "project.activate",
+      "project.hold",
+      "project.reassign_pm",
+      "project.close",
+      "project.cost.read",
+      "customer.write"
+    ],
+    "prerequisites": [
+      "Project read access reaches projects you manage or are on the team of; PMO, Operations Head, Management, Finance and Accountant read all projects by default."
+    ],
+    "keywords": [
+      "projects",
+      "project lifecycle",
+      "create project",
+      "project manager",
+      "scope",
+      "team roster",
+      "activate project",
+      "put on hold",
+      "cancel project"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Project list and creation\n\nThe Projects list searches code or name and filters Status, Project manager and Customer. Columns show Code, Name with Internal badge when no customer, Status, Type (Service, Hardware, Software, Mixed), Project Manager, Planned Dates, Contract Value and Budget Status (Approved or Pending). Create Project asks for Name, Type, optional Customer, Project Manager, optional Sales Order ID and a required Description that becomes scope and audit reason.\n\n## Project overview tab\n\nThe layout header shows the breadcrumb, project name, status and Internal badge plus \"{code} — Plan v{planVersion}\". The lifecycle action bar shows only transitions allowed from the current status. Key Facts & Financials lists Contract Value, Origin (Handover link or Manual), Planned Start, Planned End, Plan Version, Project Manager and optional cost facts. Scope & Plan and Team Roster edit the name, scope, dates and team members together with Save Plan & Team. RecordComments holds internal project comments. Bill time appears only for a confirmed time and material sales order when you can draft invoices.\n\n## Lifecycle reference\n\nDraft → Planned uses Mark as Planned. Planned → Active requires the baseline approval. Active can move to On Hold, Awaiting Customer or UAT; On Hold and Awaiting Customer return to Active; UAT can revert to Active with a reason or continue to Closure. Completed and Cancelled are terminal with no transitions.",
+  "atAGlance": {
+    "where": "Projects → Projects (/projects). Each project opens at /projects/[id] with tabs for Overview, Board, Milestones, Cycles, Budget, Change Requests, UAT and Closure.",
+    "who": "Every staff member reaches projects they manage or belong to; PMO, Operations Head, Management, Finance and Accountant read all projects by default. Founder, Management and PMO can create projects by hand.",
+    "connectsTo": "Sales Handovers, Project Board, Milestones, Cycles, Budget, Billing Rates, Change Requests, UAT and Closure."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Plan and team editable with project.write. Mark as Planned moves forward."
+    },
+    {
+      "label": "Planned",
+      "tone": "info",
+      "branch": "main",
+      "note": "Awaiting baseline budget approval and the assigned Project Manager to activate."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Delivery runs here; can move to On Hold, Awaiting Customer or UAT."
+    },
+    {
+      "label": "On Hold",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Resume Project returns to Active."
+    },
+    {
+      "label": "Awaiting Customer",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Resume from Customer returns to Active."
+    },
+    {
+      "label": "UAT",
+      "tone": "info",
+      "branch": "main",
+      "note": "User Acceptance Testing; can revert to Active with a reason or move to Closure."
+    },
+    {
+      "label": "Completed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Terminal. Set through the closure checklist."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Terminal. Reached only after a project_cancellation approval."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full lifecycle, plan, reassignment, cost and closure access."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Reads all projects, creates projects, reassigns PMs, sees cost and approves budgets or cancellations through workflows."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads all projects and holds project manager grants: plan, activate, hold, reassign, budget and closure."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all projects and holds project manager grants on projects it manages."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all projects and costs; does not edit the plan or budget by default."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all projects; no project plan writing by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Sees projects it is on the team of (own scope)."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Sees projects it is on the team of (own scope)."
+    }
+  ],
+  "makerCheckerNote": "Manual project creation is role-gated and audited. Cancellation never changes status directly: Request Cancellation raises a project_cancellation approval, and the project stays in its current status until that approval is granted. Activation needs the assigned Project Manager and a Management-approved baseline budget.",
+  "keyRules": [
+    {
+      "title": "Create Project is role-gated",
+      "body": "The button needs project.create AND a role of Founder, Management or PMO. Quick-add customer inside the dialog also needs customer.write (by default Founder and Sales)."
+    },
+    {
+      "title": "Activation is baseline- and PM-gated",
+      "body": "Activate Project appears only on Planned projects for the assigned Project Manager holding project.activate, and stays blocked until Management approves the baseline budget."
+    },
+    {
+      "title": "Plan freezes after Planned",
+      "body": "Scope & Plan and Team Roster are editable only in Draft or Planned with project.write. Other statuses show \"Plan changes go through Change Requests.\""
+    },
+    {
+      "title": "Hold, await and cancellation",
+      "body": "Put on Hold, Await Customer, Resume Project, Resume from Customer and Request Cancellation need project.hold. Move to UAT, Revert to Active and Mark as Planned need project.write."
+    },
+    {
+      "title": "Financial facts are cost-gated",
+      "body": "Budget Cost, Actual Cost and Margin appear only with project.cost.read. Contract Value always shows. The Billing rates tab appears only with billing rate manage access."
+    },
+    {
+      "title": "Reasons are required for exceptions",
+      "body": "Hold, Await Customer, Revert to Active, Reassign PM and Request Cancellation require a reason of up to 2,000 characters. Simple transitions confirm \"Update the project status?\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/create-project",
+      "title": "How do I create a project manually (or quick-add a customer)?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/plan-project-and-team",
+      "title": "How do I edit a project's scope, dates and team roster?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/activate-project",
+      "title": "How do I activate a planned project?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/hold-and-resume-project",
+      "title": "How do I put a project on hold, wait for a customer, or resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/request-project-cancellation",
+      "title": "How do I request cancellation of a project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/reassign-project-manager",
+      "title": "How do I reassign a project's Project Manager?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+    "title": "How to submit a contract for approval",
+    "shortTitle": "Submit a contract",
+    "description": "Submit a saved contract draft to its approval route, or let it auto-approve when no approval steps apply.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.submit"],
+    "prerequisites": [
+      "You have contract.submit and the API capability contract.can.submit.",
+      "The current version is a draft and all clause edits are saved.",
+      "A Contract approval route is configured when approval steps apply."
+    ],
+    "keywords": ["contract", "submit", "approval", "auto-approve", "Inbox", "PDF"],
+    "lastVerified": "2026-12-21",
+    "order": 54,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Auto-approval versus routing\n\nIf the server finds no approval steps apply, submitting returns **Approved.** immediately and the contract version is approved. Otherwise the response shows **Sent for approval.**, the version becomes **Waiting for approval**, and the request appears in eligible approvers' **Work → Inbox** under the Contracts chip (`documentType: contract_version`). PDF preparation begins on submission either way.",
+  "steps": [
+    {
+      "id": "save-clauses",
+      "title": "Save any clause edits first",
+      "summary": "In CRM → Contracts open the contract and confirm the Clauses panel is clean. While edits are unsaved, Submit is disabled with Save the clauses before submitting.",
+      "uiTargets": ["Clauses", "Saved."]
+    },
+    {
+      "id": "click-submit",
+      "title": "Click Submit in the header",
+      "summary": "Click Submit and wait through Submitting…. If the API finds no approval steps apply, the response shows Approved. and the version is approved immediately; otherwise it shows Sent for approval. and the version becomes Waiting for approval.",
+      "uiTargets": ["Submit", "Submitting…"]
+    },
+    {
+      "id": "follow-up",
+      "title": "Check the approval panel and Inbox",
+      "summary": "After routing, the approval request appears in approvers' Work → Inbox under the Contracts chip, the contract page refreshes with the Approval panel, and a Draft or Returned PDF begins preparing for the submitted version.",
+      "uiTargets": ["Approval panel", "Work → Inbox", "Contracts"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Approved (auto-approved) or Waiting for approval",
+    "toastCopy": "Approved. or Sent for approval.",
+    "redirectPath": "/contracts/{id}",
+    "downstreamEffects": [
+      "The approval request appears in approvers' Work → Inbox with the Contracts chip.",
+      "The page refreshes with RecordApprovalPanel showing the route and waiting-on text.",
+      "The PDF sweeper starts preparing the submitted version's PDF."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit disabled?",
+      "answer": "The clause editor has unsaved changes or a save is in flight. Save the clauses first; the button reason reads Save the clauses before submitting."
+    },
+    {
+      "question": "Why does submission say Nobody can approve this contract right now?",
+      "answer": "The approval route has no eligible approver, or no Contract approval route is configured. Messages read Nobody can approve this contract right now. Nothing was submitted. Ask an administrator to check the Contract approval route. or Contract approval is not set up yet. Ask an administrator."
+    },
+    {
+      "question": "Why is submission refused with separation of duties or a live version?",
+      "answer": "You cannot do this because you worked on this contract. means you are barred from this action on your own work. A version of this contract is already in progress. means another version is live; resolve or discard it first. Retry after a transient error with The contract could not be submitted right now. Try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/approve-return-or-reject-a-contract",
+      "title": "How to approve, return, or reject a contract approval request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide the request as an eligible approver."
+    },
+    {
+      "slug": "workspace/crm/contracts/edit-contract-clauses",
+      "title": "How to edit and save a contract's clauses",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Fix clause text before submitting or after a return."
+    },
+    {
+      "slug": "workspace/crm/contracts/view-or-download-a-contract-pdf",
+      "title": "How to view or download a contract PDF",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open the rendered PDF after submission."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See approval routing, statuses, and PDF rules."
+    }
+  ]
+}

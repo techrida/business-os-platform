@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/retire-or-restore-item",
+    "title": "How do I retire or restore an item?",
+    "shortTitle": "Retire or restore item",
+    "description": "Retire an active item so it stops appearing on new documents while existing documents keep it, or restore it to active.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant",
+      "procurement"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/items/[id]",
+    "sidebarPath": "Inventory → Items → Item detail",
+    "permissions": [
+      "catalogue.write"
+    ],
+    "prerequisites": [
+      "An active item to retire, or a retired item to restore.",
+      "You hold catalogue write access."
+    ],
+    "keywords": [
+      "retire item",
+      "restore item",
+      "deactivate item",
+      "item status",
+      "active",
+      "retired"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 170,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-retire",
+      "title": "Click Retire on an active item",
+      "summary": "Open the item detail page and click Retire in the header actions.",
+      "uiTargets": [
+        "Retire"
+      ]
+    },
+    {
+      "id": "confirm-retire",
+      "title": "Confirm Retire item",
+      "summary": "The dialog asks \"Retire {code} {name}?\" and explains \"It is no longer offered on new documents. Documents that already name it keep it.\" Click Retire item to confirm or Cancel to keep it active.",
+      "uiTargets": [
+        "Retire item",
+        "Cancel"
+      ]
+    },
+    {
+      "id": "restore-item",
+      "title": "Click Restore on a retired item",
+      "summary": "To bring the item back, find it in the Items list with the Status filter including Retired, open it and click Restore. No confirmation dialog appears.",
+      "uiTargets": [
+        "Status: Retired",
+        "Restore"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Active → Retired, or Retired → Active",
+    "toastCopy": "Retired {code}. / Restored {code}.",
+    "downstreamEffects": [
+      "A retired item shows a Retired badge and is removed from new document pickers.",
+      "Documents that already name the item keep it; items are never deleted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Retire or Restore missing?",
+      "answer": "The item response controls can.retire and can.restore. Without catalogue write access the action also returns \"Your roles do not include changing items.\""
+    },
+    {
+      "question": "Does retiring an item remove it from old quotations, bills or movements?",
+      "answer": "No. Retiring only stops it being offered on new documents; every existing document that names it keeps it."
+    },
+    {
+      "question": "Why did I get an error toast?",
+      "answer": "The action returned an API error message. Reload the item to confirm its current status, then try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/workflows/create-item",
+      "title": "How do I add a stock item, non-stock item or service?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/workflows/add-item-price",
+      "title": "How do I add a dated sale price to an item?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/v082-decline-a-contract",
+    "title": "How do I decline a contract in the Customer Portal?",
+    "shortTitle": "Decline a contract",
+    "description": "Open a contract waiting for your signature, choose Decline, write a clear reason for the contract owner, and confirm the refusal.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts/[id]/sign",
+    "sidebarPath": "Contracts",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "The contract is waiting for signature and you are allowed to decline it."
+    ],
+    "keywords": [
+      "decline contract",
+      "reject contract",
+      "reason",
+      "customer portal",
+      "contract signing"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 430,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-contract-signing",
+      "title": "Open the contract and select Sign contract",
+      "summary": "In Contracts open the contract waiting for your signature and select Sign contract to open the signing page.",
+      "uiTargets": [
+        "Contracts",
+        "Sign contract"
+      ]
+    },
+    {
+      "id": "open-decline-dialog",
+      "title": "Select Decline",
+      "summary": "On the signing page select the Decline button. The dialog Decline this contract? opens and explains that your reason will be shared with the contract owner.",
+      "uiTargets": [
+        "Decline",
+        "Decline this contract?"
+      ]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter a reason",
+      "summary": "In the Reason box write why you are declining, up to 1000 characters. A reason is required.",
+      "uiTargets": [
+        "Reason"
+      ]
+    },
+    {
+      "id": "confirm-decline",
+      "title": "Confirm Decline",
+      "summary": "Select Decline in the dialog footer. The button shows Declining… while the refusal is saved.",
+      "uiTargets": [
+        "Decline",
+        "Declining…"
+      ]
+    },
+    {
+      "id": "check-result",
+      "title": "Confirm the contract was declined",
+      "summary": "The page reloads and shows You declined this contract. The contract status becomes Declined and the reason is shared with the contract owner.",
+      "uiTargets": [
+        "You declined this contract.",
+        "Declined"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Waiting for signature → Declined",
+    "toastCopy": "You declined this contract.",
+    "redirectPath": "/contracts/[id]/sign",
+    "downstreamEffects": [
+      "The contract status changes to Declined.",
+      "Your signer status shows Declined and the contract can no longer be signed here.",
+      "The reason you entered is shared with the contract owner."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Decline say enter a reason before declining?",
+      "answer": "A reason is required. Write a short explanation in the Reason box and select Decline again."
+    },
+    {
+      "question": "Why can't I decline the contract?",
+      "answer": "Decline appears only when the contract is waiting and you are allowed to decline. If you already signed, the page says You signed this contract.; if you already declined, it says You declined this contract."
+    },
+    {
+      "question": "Can I sign after declining?",
+      "answer": "No. Declining closes your signing action on this contract. Contact the company if a new contract is needed."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Decline a contract that is waiting for your signature.",
+      "Write a reason that the contract owner will see.",
+      "See the declined status and download the contract PDF afterwards."
+    ],
+    "staysInternal": [
+      "How the company records or acts on your reason after you decline.",
+      "Internal notes about the contract."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/v082-contracts-overview",
+      "title": "Your Contracts",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand contract status badges."
+    },
+    {
+      "slug": "portal/customer/v082-sign-a-contract",
+      "title": "How do I sign a contract in the Customer Portal?",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Sign the contract instead with your name or drawn signature."
+    },
+    {
+      "slug": "portal/customer/v082-contract-detail",
+      "title": "Contract detail",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Read the contract details and signers."
+    }
+  ]
+}

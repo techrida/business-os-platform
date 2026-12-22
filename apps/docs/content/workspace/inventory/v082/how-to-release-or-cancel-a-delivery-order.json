@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-release-or-cancel-a-delivery-order",
+    "title": "How do I release or cancel a delivery order?",
+    "shortTitle": "Release or cancel delivery",
+    "description": "Return reserved stock to the shelf by releasing a Reserved delivery order back to Draft, or cancel an unshipped order with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse", "pmo", "operations_officer"],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/deliveries/[id]",
+    "sidebarPath": "Inventory → Delivery orders",
+    "permissions": ["inventory.delivery.prepare"],
+    "prerequisites": [
+      "You hold inventory.delivery.prepare.",
+      "Release needs a Reserved order; Cancel needs a Draft or Reserved order."
+    ],
+    "keywords": [
+      "release delivery order",
+      "cancel delivery order",
+      "unreserve stock",
+      "draft",
+      "reserved"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 330,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Release versus cancel\n\n**Release** is available only on a Reserved order. It puts reserved stock and serial numbers back on the shelf and returns the order to Draft so the delivery can be re-reserved later; the DO number stays. **Cancel** is available on Draft and Reserved orders, requires a reason, and ends the order permanently. Cancelling a Reserved order also releases its stock first. Orders already Dispatched or Delivered cannot be cancelled; use the **Return** action to start a customer return instead.",
+  "steps": [
+    {
+      "id": "open-order",
+      "title": "Open the Reserved or Draft delivery order",
+      "summary": "In Inventory → Delivery orders open the order. Release appears on Reserved orders and Cancel on Draft or Reserved orders when you hold the release or prepare permission respectively.",
+      "uiTargets": ["Inventory → Delivery orders", "Release", "Cancel"]
+    },
+    {
+      "id": "release-reservation",
+      "title": "To free the stock, click Release and confirm",
+      "summary": "Select Release. The dialog asks \"Release the reserved stock?\" with \"The stock and serial numbers go back to the shelf and the delivery order returns to draft. Its number stays.\" Choose Release. On success the toast reads \"Released. The stock is back on the shelf.\"",
+      "uiTargets": ["Release", "Release the reserved stock?"],
+      "callout": {
+        "tone": "info",
+        "title": "Number is kept",
+        "body": "After release the order is Draft again but keeps its DO number, so re-reserving does not create a new number."
+      }
+    },
+    {
+      "id": "cancel-order",
+      "title": "To end the order, click Cancel, give a reason and confirm",
+      "summary": "Select Cancel. In \"Cancel this delivery order?\" enter a required Reason (up to 500 characters) and choose Cancel delivery order, or Keep it to close the dialog. On success the toast reads \"Delivery order cancelled.\"",
+      "uiTargets": ["Cancel", "Reason", "Cancel delivery order"],
+      "callout": {
+        "tone": "warning",
+        "title": "Cancel is final",
+        "body": "Cancelled orders cannot be reopened. The reason appears in the order's History timeline."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Reserved → Draft (Release) or Draft/Reserved → Cancelled (Cancel)",
+    "toastCopy": "Released. The stock is back on the shelf. / Delivery order cancelled.",
+    "redirectPath": "/inventory/deliveries/[id]",
+    "downstreamEffects": [
+      "Release restores reserved stock and serials to available stock; the order returns to Draft and keeps its DO number.",
+      "Cancel releases any reservation, stores the cancel reason, and ends the order with status Cancelled.",
+      "History records the release or cancellation with its timestamp."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Cancel say \"Say why the delivery order is cancelled.\"?",
+      "answer": "The Reason field is required and cannot be blank. Enter why the order is cancelled, up to 500 characters."
+    },
+    {
+      "question": "Why is my order no longer cancellable?",
+      "answer": "Only Draft and Reserved orders can be cancelled. A Dispatched or Delivered order refuses cancellation with \"This delivery order can no longer be cancelled. Reload to see where it stands.\" Use Return instead if goods come back."
+    },
+    {
+      "question": "Why do Release or Cancel buttons not appear?",
+      "answer": "Both actions require inventory.delivery.prepare, and Release needs the order to be Reserved. Check your role grants and the order's current status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/delivery-orders",
+      "title": "Delivery Orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-reserve-stock-for-a-delivery-order",
+      "title": "How do I reserve stock for a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-dispatch-a-delivery-order",
+      "title": "How do I dispatch a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

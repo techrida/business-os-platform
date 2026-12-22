@@ -1,0 +1,111 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/how-to-upload-kyb-documents-and-submit-for-review",
+    "title": "How do I upload KYB documents and submit the case for review?",
+    "shortTitle": "Upload documents and submit",
+    "description": "Attach checklist documents to a Draft or Rejected KYB (Know Your Business) case, wait for clean scan results, set expiry dates, and submit for review.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/verification/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write", "verification.read"],
+    "prerequisites": [
+      "The case is in Draft or Rejected state and you have edit and attach access.",
+      "Each file is one of PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint, or CSV, no larger than 25 MB.",
+      "Certificates that need expiry (for example vendor tax clearance) have an expiry date ready."
+    ],
+    "keywords": ["upload KYB", "submit for review", "checklist", "documents", "expiry date", "virus scan", "replace file"],
+    "lastVerified": "2026-12-21",
+    "order": 72,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "upload-document",
+      "title": "Upload a file on a checklist row",
+      "summary": "On /verification/{id}, find the row in the **Documents** panel (for example **Company registration certificate**, **PAN or VAT certificate**, **Authorised signatory ID**, or **Proof of address**). Click **Upload** in the **File** column or drag one file onto the cell. The panel shows progress as X of Y required accepted.",
+      "uiTargets": ["Documents", "File", "Upload"],
+      "callout": {
+        "tone": "info",
+        "title": "One file at a time",
+        "body": "Each row takes one file. Dropping more than one file shows 'Drop one file at a time.' Files are virus-scanned before they can be reviewed."
+      }
+    },
+    {
+      "id": "wait-for-scan-and-replace",
+      "title": "Wait for Checks passed or replace the file",
+      "summary": "When the file uploads, a preview dialog opens. Use **Replace file** to choose another file, and wait for the scan badge **Checks passed**. A pending scan shows its scan label; a stalled scan offers **Check again**.",
+      "uiTargets": ["Replace file", "Checks passed", "Check again"]
+    },
+    {
+      "id": "set-expiry-and-save",
+      "title": "Set the expiry date if the row needs one and click Save",
+      "summary": "For rows such as **Tax clearance certificate**, set **Expiry date** (required; the date the certificate stops being valid). Click **Save** in the dialog; **Clear date** removes an expiry. Repeat for every required document.",
+      "uiTargets": ["Expiry date", "Clear date", "Save"]
+    },
+    {
+      "id": "remove-a-file-if-needed",
+      "title": "Remove a file when it should be replaced",
+      "summary": "Click the trash icon (Remove `<filename>`) and confirm **Remove `<filename>`?** by clicking **Remove file**. This clears the file and expiry date from that checklist row; on a rejected case it returns the case to draft.",
+      "uiTargets": ["Remove file", "Remove `<filename>`?"]
+    },
+    {
+      "id": "submit-for-review",
+      "title": "Click Submit for review and confirm",
+      "summary": "Click **Submit for review** in the page header. If anything is required and missing, a popover **Required before submitting** lists it and the button does not submit. When ready, confirm **Submit for review?** and click **Submit for review** again. The documents lock while the case is under review.",
+      "uiTargets": ["Submit for review", "Required before submitting", "Submit for review?"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Rejected → Awaiting review (documents locked)",
+    "toastCopy": "Submitted for review",
+    "redirectPath": "/verification/[id]",
+    "downstreamEffects": [
+      "The case appears in the default Verification queue for reviewers (Awaiting review).",
+      "The page shows Can review: `<names>` for the people allowed to decide it.",
+      "Attaching to a rejected case earlier in the process reopens it as Draft so you can complete the checklist."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Upload refuse my file?",
+      "answer": "Check the type (PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint, or CSV), that the file is not empty, and that it is 25 MB or smaller. Drop only one file per row. Network errors show 'The upload did not finish. Try again.'"
+    },
+    {
+      "question": "Why can't I submit even though I uploaded files?",
+      "answer": "Submit requires at least one required document and no missing or rejected required items. Open Required before submitting to see the exact missing labels and replace rejected files first."
+    },
+    {
+      "question": "Why does Save ask for an expiry date?",
+      "answer": "This checklist document needs an expiry date, such as a tax clearance certificate. Enter the date on the certificate and save again."
+    },
+    {
+      "question": "Why do I see 'This case can no longer be changed because it was submitted or decided.'?",
+      "answer": "The case moved on the server after you opened it, or someone else changed it (stale version). Reload the case to see its latest state before trying again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-review-individual-kyb-documents",
+      "title": "How do I approve or reject an individual KYB document?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+      "title": "How do I approve or reject a KYB verification case?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-reopen-an-expired-verification",
+      "title": "How do I reopen an expired customer verification?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

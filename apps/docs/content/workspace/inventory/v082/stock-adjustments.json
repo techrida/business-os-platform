@@ -1,0 +1,252 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/stock-adjustments",
+    "title": "Stock Adjustments",
+    "shortTitle": "Stock adjustments",
+    "description": "Write off, find, correct or bring in opening stock through evidence-backed adjustments that Finance approves before stock moves.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "operations_head",
+      "warehouse",
+      "procurement",
+      "pmo",
+      "sales",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/adjustments",
+    "sidebarPath": "Inventory → Stock tasks → Adjustments",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.adjustment.request",
+      "inventory.cost.read"
+    ],
+    "prerequisites": [
+      "At least one active warehouse with storage or quarantine locations exists.",
+      "Stock items exist in the Items catalogue.",
+      "The Stock adjustment approval workflow is published for the company."
+    ],
+    "keywords": [
+      "stock adjustment",
+      "write-off",
+      "damage",
+      "loss",
+      "found",
+      "scrap",
+      "correction",
+      "landed cost",
+      "opening balance",
+      "count variance",
+      "evidence",
+      "approval"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/adjustments`** — the Adjustments list under Stock tasks, with filters for status and reason, a search box for adjustment number, and a **New adjustment** button for staff with `inventory.adjustment.request`. Rows show Number, Reason, Warehouse, Status, Requested by, Date, and a Value column for cost readers.\n- **`/inventory/adjustments/new`** — the draft form. Add up to 500 lines, each with an item, location, optional batch, quantity change and unit value where stock is added. **Save draft** creates the adjustment and opens its detail page.\n- **`/inventory/adjustments/new?edit=<id>`** — the same form in Edit adjustment mode. Only a draft can be changed; otherwise the page shows \"Only a draft adjustment can be changed.\"\n- **`/inventory/adjustments/{id}`** — the adjustment detail with Details, Lines, **Evidence** files and the **Approval** panel.\n\n## Reason codes and directions\n\n| Reason | Stock effect | Notes |\n|---|---|---|\n| Damage, Loss, Scrap | Decrease | Quantity is always subtracted; no unit value is entered. |\n| Found | Increase | Quantity above zero; enter the unit value in NPR (Nepalese Rupee). |\n| Count variance, Correction | Increase or Decrease | Choose **Change** on the line; the direction sets the sign. |\n| Landed cost | Value only | No location, quantity, batch or serials; enter value only. |\n| Opening balance | Increase or value only | Requires an **Opening case** on every line. |\n\n### Opening balance cases\n\n- **Billed and already expensed** — adds stock with a unit value and asks for the active **Expense account** the bill was booked to.\n- **Billed before the books started** — adds stock with a unit value; no expense account.\n- **Not billed yet, in stock** — adds stock with a unit value; no expense account.\n- **Not billed yet, already used** — value-only line with an **Expense account**; no stock quantity moves.\n\n## Validation and visibility\n\nStock lines must name a stock item and a storage or quarantine location. Serial-tracked items need one serial number per unit; batch-tracked items need a batch number when stock is added, and an existing batch when stock is removed. Value and unit value columns appear only with `inventory.cost.read`; staff without stock read access see \"Your roles do not include stock.\"",
+  "atAGlance": {
+    "where": "Inventory → Stock tasks → Adjustments (/inventory/adjustments)",
+    "who": "Accountant and Founder create adjustments by default; Finance, Management and Founder approve them. All stock readers can view, and cost readers see values.",
+    "connectsTo": "Stock on Hand, Stock Movements, Stock Counts, Work → Inbox approval requests, and Settings → Inventory → Stock rules."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "The requester edits lines, attaches evidence and removes files while it is a draft."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted with at least one clean evidence file; numbered and routed to approvers. Stock has not moved."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Stock moves at approval and the value posts to the ledger; linked counts close."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "An approver rejected the request; no stock moves."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The requester discarded a draft; it cannot be submitted after that."
+    },
+    {
+      "label": "Evidence blocked",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Submit stays disabled without a file, and the API waits until every file passes its scan."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access to create, approve and see costs."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves the Management step when no limit is set or the value is above the limit; sees costs."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Base approver on every stock adjustment; sees costs."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates adjustments and sees costs; default workflow approver step is Finance."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads adjustments with cost visibility."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads adjustments; no cost column by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads adjustments for replenishment; no cost column."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads adjustments; no cost column."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads adjustments for delivery planning; no cost column."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads adjustments; no cost column."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    }
+  ],
+  "makerCheckerNote": "Separation of Duties (SoD: one person prepares, another approves) applies. The requester, submitter and any linked stock-counter are excluded from approving, and the workflow requires distinct approvers. Finance approves every stock adjustment; when no Management limit is set in Settings → Inventory → Stock rules, or the total value is above it, a second Management approval step is added.",
+  "keyRules": [
+    {
+      "title": "Evidence required before submitting",
+      "body": "Submit for approval stays disabled until the draft has at least one file, with the reason \"Add at least one file before you submit\". The API also refuses submission until every attached file has passed its scan (\"Wait until every file has been checked, then submit.\")."
+    },
+    {
+      "title": "Approval route and Management limit",
+      "body": "The default route is Finance, with an extra Management step when the adjustment total value is greater than the limit in Settings → Inventory → Stock rules, or when no limit is set. Submitting fails with \"Stock adjustments cannot be submitted yet: the stock adjustment workflow is not set up for this company. Ask an administrator to publish it.\" if the workflow is missing."
+    },
+    {
+      "title": "No future dates",
+      "body": "The Date is optional on the form but must be today or earlier. Submitting an adjustment dated in the future is refused with \"The adjustment date cannot be in the future.\""
+    },
+    {
+      "title": "Stock moves only on approval",
+      "body": "Draft and Waiting for approval adjustments change no balances. Approval posts the stock movements and ledger value; rejection and discard leave stock untouched."
+    },
+    {
+      "title": "Tracked items need full detail",
+      "body": "Serial-tracked lines need one serial number per whole unit. Batch-tracked lines need a batch number when adding stock and an existing batch when removing stock. Increases need a unit value in NPR (Nepalese Rupee); decreases take their value from stock."
+    },
+    {
+      "title": "Value-only lines",
+      "body": "Landed cost and the opening-balance case \"Not billed yet, already used\" change the books only: they carry a value above NPR 0.00, no location, no quantity and no serials. The unused case also needs an active expense account."
+    },
+    {
+      "title": "Cost visibility",
+      "body": "The Value columns in the list, detail and lines appear only for roles with inventory cost read access. Staff without stock read access see \"Your roles do not include stock.\" with a Back to the start page button."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-adjustment",
+      "title": "How do I create a stock adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft adjustment line by line and save it."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-record-an-opening-balance-adjustment",
+      "title": "How do I record an opening balance adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Bring in stock or value when starting the books, including earlier receipt serials."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-a-stock-adjustment-for-approval",
+      "title": "How do I submit a stock adjustment for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Attach clean evidence and send the draft to Finance and Management approvers."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-edit-or-discard-a-draft-stock-adjustment",
+      "title": "How do I edit or discard a draft stock adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change draft lines or throw away an unsubmitted adjustment."
+    },
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock Movements",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See approved adjustments in the movement ledger."
+    }
+  ]
+}

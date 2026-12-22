@@ -1,0 +1,150 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/look-up-serial-or-batch",
+    "title": "How do I look up a serial number's history or a batch's expiry?",
+    "shortTitle": "Look up serial or batch",
+    "description": "Search serial-numbered units, open a unit's detail and history timeline, and check batch quantities and expiry dates.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/serials",
+    "sidebarPath": "Inventory → Stock → Serials and batches",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.cost.read",
+      "catalogue.read"
+    ],
+    "prerequisites": [
+      "Serial-tracked or batch-tracked stock has been received."
+    ],
+    "keywords": [
+      "serial number",
+      "serial history",
+      "batch expiry",
+      "warranty",
+      "quarantine",
+      "delivered",
+      "trace unit"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 130,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "search-serials",
+      "title": "Search the Serials tab",
+      "summary": "Open Inventory → Stock → Serials and batches. On the Serials tab, type in Search serial numbers (serial number, item code or name).",
+      "uiTargets": [
+        "Serials tab",
+        "Search serial numbers"
+      ]
+    },
+    {
+      "id": "filter-serials",
+      "title": "Filter by status, item or warranty window",
+      "summary": "Optionally pick Status labels (In stock, Reserved, Delivered, Issued, Quarantine, Scrapped, Returned to vendor, Removed), an Item (stock items, with Clear item), or Warranty ending within (Any time, 30 days, 60 days, 90 days).",
+      "uiTargets": [
+        "Status",
+        "Item",
+        "Warranty ending within"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Warranty windows",
+        "body": "Warranty searches check customer warranty first and vendor warranty when none is set, counting from today in Asia/Kathmandu."
+      }
+    },
+    {
+      "id": "open-serial-detail",
+      "title": "Click a Serial number to open its detail page",
+      "summary": "The Serial column links to /inventory/serials/{id}, where the Details and History panels load.",
+      "uiTargets": [
+        "Serial",
+        "Details",
+        "History"
+      ]
+    },
+    {
+      "id": "review-details-history",
+      "title": "Review Details and the History timeline",
+      "summary": "Details lists Item, Status, Location (or Not in stock), Batch, Receipt, Vendor, Vendor warranty ends, Customer, Order, Project, Delivery order, Customer warranty ends and optional Cost. History shows each document step, status transition and date and person; empty shows \"Nothing recorded yet.\"",
+      "uiTargets": [
+        "Details",
+        "History",
+        "Nothing recorded yet."
+      ]
+    },
+    {
+      "id": "check-batches",
+      "title": "Switch to Batches for quantity and expiry",
+      "summary": "Open the Batches tab (or /inventory/serials?view=batches). Search batches by number, item code or name, filter Item or Expiring within, and read Batch, Item, Location (\"From {vendor}\" when known), Quantity and Expiry (\"No expiry\" when empty).",
+      "uiTargets": [
+        "Batches tab",
+        "Search batches",
+        "Expiring within",
+        "Expiry"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only lookup; no stock or serial status changes.",
+    "downstreamEffects": [
+      "Receipt, Order, Project and Delivery order links on the detail page open the related records.",
+      "An unknown serial URL shows Serial number not found with Back to serial numbers."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Cost fact or column missing?",
+      "answer": "Serial cost is visible only with inventory cost read access in addition to stock read access."
+    },
+    {
+      "question": "Why does a filtered list show \"Chosen item\" instead of an item name?",
+      "answer": "When no rows return, the item label needs catalogue read access to resolve. Without it the filter shows the generic Chosen item label."
+    },
+    {
+      "question": "Why does an error say \"Serial numbers did not load\" or \"Batches did not load\"?",
+      "answer": "The list request failed. Reload the page; if you see \"Your roles do not include stock.\", ask an administrator for stock access."
+    },
+    {
+      "question": "Why does a serial link say \"Serial number not found\"?",
+      "answer": "The serial may belong to another company or the link may be wrong. Use Back to serial numbers to search again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/serials-and-batches",
+      "title": "Serials & Batches",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/workflows/trace-item-movements",
+      "title": "How do I trace an item's movements and running balance?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/workflows/create-item",
+      "title": "How do I add a stock item, non-stock item or service?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

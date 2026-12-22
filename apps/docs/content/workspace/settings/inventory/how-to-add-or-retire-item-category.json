@@ -1,0 +1,83 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/inventory/how-to-add-or-retire-item-category",
+    "title": "How to add or retire an item category",
+    "shortTitle": "Add or retire category",
+    "description": "Create an item category with a fixed code, name, and optional parent, edit active categories, and retire or restore them for new items.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "warehouse", "procurement", "operations_head"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/inventory/categories",
+    "sidebarPath": "Settings → Inventory → Item categories",
+    "permissions": ["catalogue.write"],
+    "prerequisites": [
+      "You are signed in with permission to change the item catalogue.",
+      "You know the category code and name to use."
+    ],
+    "keywords": ["item category", "add category", "retire category", "restore category", "parent category", "catalogue"],
+    "lastVerified": "2026-12-21",
+    "order": 441,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-item-categories",
+      "title": "Open Item categories",
+      "summary": "In the sidebar, go to Settings → Inventory → Item categories. The table lists Code, Name, Items count, Status, and row actions.",
+      "uiTargets": ["Settings → Inventory → Item categories"]
+    },
+    {
+      "id": "create-category",
+      "title": "Add a new category",
+      "summary": "Click the create button above the table. In the category dialog enter a Code (fixed once added), a Name, and optionally choose a Parent category. Submit to save.",
+      "uiTargets": ["Code", "Name", "Parent category"],
+      "callout": {
+        "tone": "info",
+        "title": "Codes are fixed",
+        "body": "The Code field is fixed once added, so choose the code carefully before saving."
+      }
+    },
+    {
+      "id": "edit-or-retire-category",
+      "title": "Edit, retire, or restore a category",
+      "summary": "Use the edit action on an active row to change its details. To stop offering it on new items, click Retire and confirm Retire category. To make a retired category available again, click Restore on its row.",
+      "uiTargets": ["Retire", "Retire category", "Restore", "Status"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New category → Active; Active ↔ Retired",
+    "redirectPath": "/settings/inventory/categories",
+    "downstreamEffects": [
+      "The category is offered when adding or editing stock items.",
+      "Retired categories stay on existing items but are hidden for new items.",
+      "Restoring a category makes it available for selection again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I change a category's code after saving?",
+      "answer": "Category codes are fixed once added so existing items and reports keep stable references. Create a new category if a different code is needed."
+    },
+    {
+      "question": "Why is the edit action missing on a retired row?",
+      "answer": "Editing is offered on active categories only. Restore the category first if you need to change it."
+    },
+    {
+      "question": "Why does the page show Item categories did not load?",
+      "answer": "The list could not be fetched. Reload the page to try again; no changes were made."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/inventory/item-categories-overview",
+      "title": "Item categories overview",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Review category fields, statuses, and retire behaviour."
+    }
+  ]
+}

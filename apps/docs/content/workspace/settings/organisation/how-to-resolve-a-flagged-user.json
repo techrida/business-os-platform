@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-resolve-a-flagged-user",
+    "title": "How to resolve a flagged user",
+    "shortTitle": "Resolve flagged user",
+    "description": "Review people closed in Business OS because a sign-in account change did not finish, fix their identity provider account, then resolve the flag.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/users/flagged",
+    "sidebarPath": "Settings → Organisation → Users",
+    "permissions": [
+      "admin.users.read"
+    ],
+    "prerequisites": [
+      "You hold a user status grant (canChangeStatus); without it you are redirected to /settings/users.",
+      "You can open the identity provider (ZITADEL) to check the person's sign-in account."
+    ],
+    "keywords": [
+      "flagged users",
+      "identity review",
+      "resolve flag",
+      "sign-in account",
+      "ZITADEL",
+      "503"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 13,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-flagged-users",
+      "title": "Open Flagged users from the Users header",
+      "summary": "On Settings → Organisation → Users click Flagged users (n) in the header. The page lists people closed in Business OS because a change to their sign-in account may not have finished.",
+      "uiTargets": [
+        "Flagged users (n)"
+      ]
+    },
+    {
+      "id": "check-identity-account",
+      "title": "Check the person's sign-in account in the identity provider",
+      "summary": "Open the identity provider (ZITADEL) and inspect the person's account. Fix anything that is wrong there before returning to Business OS.",
+      "uiTargets": [
+        "User",
+        "Why flagged",
+        "Flagged",
+        "Status"
+      ]
+    },
+    {
+      "id": "resolve-flag",
+      "title": "Click Resolve and confirm",
+      "summary": "In the row Actions click Resolve {label}, confirm \"Resolve this flag?\" and click Resolve. The toast reports \"Flag resolved.\" and the person closes out of the list.",
+      "uiTargets": [
+        "Resolve {label}",
+        "Resolve"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "If the identity provider is unreachable",
+        "body": "A 503 response keeps the flag in place and shows a message explaining the identity provider could not be reached. Try again later."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Flagged → Resolved",
+    "toastCopy": "Flag resolved.",
+    "redirectPath": "/settings/users/flagged",
+    "downstreamEffects": [
+      "The person leaves the flagged list and is no longer closed in Business OS.",
+      "The resolved flag stays part of the account history."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I see the Flagged users button?",
+      "answer": "It appears only for callers with permission to change user status. Others are redirected to the Users list if they open the page directly."
+    },
+    {
+      "question": "Why did Resolve fail with an unavailable message?",
+      "answer": "Business OS could not reach ZITADEL (a 503 response). The flag stays in place; check the identity provider service and try Resolve again."
+    },
+    {
+      "question": "Why is the flagged list empty?",
+      "answer": "The empty state reads \"No flagged users — Nobody is waiting for an identity review.\" That means every sign-in change finished cleanly."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/users-overview",
+      "title": "Users",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand user statuses, actions and grants."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-change-user-roles-or-account-status",
+      "title": "How to change a user's roles or account status",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit roles, reset sign-in, lock, deactivate or cancel an invitation."
+    }
+  ]
+}

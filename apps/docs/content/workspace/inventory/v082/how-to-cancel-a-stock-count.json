@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-cancel-a-stock-count",
+    "title": "How do I cancel a stock count?",
+    "shortTitle": "Cancel a stock count",
+    "description": "Cancel a draft or counting stock count so nothing changes in stock while keeping any counted quantities as history.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant", "operations_head"],
+    "estimatedMinutes": 1,
+    "appRoute": "/inventory/counts/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Counts",
+    "permissions": ["inventory.count.manage"],
+    "prerequisites": [
+      "You hold inventory.count.manage.",
+      "The count is in Draft or Counting status; submitted, closed and cancelled counts cannot be cancelled."
+    ],
+    "keywords": [
+      "cancel count",
+      "stop count",
+      "stock count",
+      "draft count"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 280,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-cancellable-count",
+      "title": "Open a Draft or Counting count",
+      "summary": "In Inventory → Stock tasks → Counts click the count. The Cancel count button appears in the header only while the count is Draft or Counting and your roles include inventory.count.manage.",
+      "uiTargets": ["Inventory → Stock tasks → Counts", "Cancel count"]
+    },
+    {
+      "id": "confirm-cancel",
+      "title": "Click Cancel count and confirm",
+      "summary": "Select Cancel count. The dialog asks \"Cancel this count?\" with the note \"Counted quantities are kept but nothing changes in stock.\" Choose Cancel count to confirm or dismiss the dialog to keep counting.",
+      "uiTargets": ["Cancel count", "Cancel this count?"],
+      "callout": {
+        "tone": "warning",
+        "title": "Cancel is final",
+        "body": "Cancelled counts cannot be restarted, reviewed or returned to Counting. Start a fresh count if you still need to count the warehouse."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Counting → Cancelled",
+    "redirectPath": "/inventory/counts/[id]",
+    "downstreamEffects": [
+      "The count shows the Cancelled status badge and keeps any counted quantities for reference.",
+      "No stock adjustment is created and no stock quantity or value changes.",
+      "The count no longer offers Start, Submit, Review or Cancel controls."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Cancel count missing?",
+      "answer": "Cancel count requires inventory.count.manage and a count still in Draft or Counting. Submitted, Adjustment waiting, Closed and Cancelled counts cannot be cancelled."
+    },
+    {
+      "question": "Why did cancelling fail with a transition message?",
+      "answer": "The count moved to another status after the page loaded, for example someone submitted it. Reload the page to see its current status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-counts",
+      "title": "Stock Counts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-count",
+      "title": "How do I create a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-and-review-a-stock-count",
+      "title": "How do I submit and review a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

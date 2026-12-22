@@ -1,0 +1,155 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/trace-item-movements",
+    "title": "How do I trace an item's movements and running balance?",
+    "shortTitle": "Trace item movements",
+    "description": "Open the stock ledger for one item, apply filters and read its running balance, then drill into the source document for any row.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/movements",
+    "sidebarPath": "Inventory → Stock → Movements",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.cost.read"
+    ],
+    "prerequisites": [
+      "At least one stock movement has been posted.",
+      "You hold stock read access."
+    ],
+    "keywords": [
+      "running balance",
+      "stock ledger",
+      "movements",
+      "trace item",
+      "receipt",
+      "delivery",
+      "adjustment",
+      "document link"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 120,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-movements",
+      "title": "Open Movements, or arrive from an item",
+      "summary": "Go to Inventory → Stock → Movements, or arrive from an item detail All movements link or item code link with itemId prefilled. The picker then shows \"Item: {code} {name}\" and Clear item.",
+      "uiTargets": [
+        "Inventory → Stock → Movements",
+        "Item: {code} {name}",
+        "Clear item"
+      ]
+    },
+    {
+      "id": "choose-item",
+      "title": "Choose an item to reveal the Balance column",
+      "summary": "Pick a stock item in the Item picker. The Balance column appears immediately; only one item can be selected at a time.",
+      "uiTargets": [
+        "Item",
+        "Balance"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Why one item",
+        "body": "Rows for different items do not share a balance, so the running balance is shown only when a single item is selected."
+      }
+    },
+    {
+      "id": "apply-filters",
+      "title": "Optionally filter warehouse, type or dates",
+      "summary": "Use Warehouse, Type (multi-select, for example Receipt, Delivery, Transfer out, Adjustment in) and From or To dates in YYYY-MM-DD format. To cannot be before From.",
+      "uiTargets": [
+        "Warehouse",
+        "Type",
+        "From",
+        "To"
+      ]
+    },
+    {
+      "id": "read-table",
+      "title": "Read the Stock movements table",
+      "summary": "Rows are newest first and show Date, Type, Document, Item, In, Out, Location (with batch note when present), By, optional Value and Balance. Zero-quantity rows leave In and Out blank.",
+      "uiTargets": [
+        "Stock movements",
+        "In",
+        "Out",
+        "Balance"
+      ]
+    },
+    {
+      "id": "open-document",
+      "title": "Click a Document number for its source page",
+      "summary": "The document number opens the receipt, delivery order, issue, transfer, return, adjustment or bill behind the row. A fallback label appears when no number is present.",
+      "uiTargets": [
+        "Document"
+      ]
+    },
+    {
+      "id": "clear-filters",
+      "title": "Clear the item or filters when finished",
+      "summary": "Click Clear item to return to all items and hide the Balance column. In an empty result, Clear filters resets the active filters.",
+      "uiTargets": [
+        "Clear item",
+        "Clear filters"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only ledger; the selected item and filters live in the URL.",
+    "downstreamEffects": [
+      "The running balance stays visible until you clear the item.",
+      "Document links open the source document for audit or correction."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Balance column missing?",
+      "answer": "Balance appears only when one item is selected. Choose an item in the Item picker; Clear item hides it again."
+    },
+    {
+      "question": "Why does the table say \"No movements in this period\"?",
+      "answer": "Your filters matched no postings. Click Clear filters, or widen the From and To dates, warehouse or type selection."
+    },
+    {
+      "question": "Why did the page show \"Movements did not load\"?",
+      "answer": "The ledger request failed. Reload the page; if you see \"Your roles do not include stock.\" instead, ask for stock read access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock Movements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/workflows/check-stock-on-hand",
+      "title": "How do I check stock on hand by warehouse or location?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/workflows/look-up-serial-or-batch",
+      "title": "How do I look up a serial number's history or a batch's expiry?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/receiving/how-to/reverse-or-discard-receipt",
+    "title": "How do I reverse a confirmed receipt or discard a draft?",
+    "shortTitle": "Reverse or discard a receipt",
+    "description": "Discard a draft receipt to release reserved quantities or reverse a confirmed receipt with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "warehouse",
+      "operations_officer",
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/receipts/[id]",
+    "sidebarPath": "Inventory → Receiving → receipt → Reverse / Discard",
+    "permissions": [
+      "procurement.receipt.confirm"
+    ],
+    "prerequisites": [
+      "Same handling rights as confirmation (Warehouse for goods; requester or Warehouse for service).",
+      "Discard needs a Draft receipt. Reverse needs a Confirmed receipt that is not itself a reversal and a PO still Issued, Partly received or Fully received."
+    ],
+    "keywords": [
+      "discard draft",
+      "reverse receipt",
+      "reversal receipt",
+      "negative quantities",
+      "release quantities",
+      "audit trail"
+    ],
+    "order": 64
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "discard-draft",
+      "title": "Discard a draft receipt",
+      "summary": "Open the receipt and click Discard draft. The dialog \"Discard {number}\" explains it releases reserved quantities and stays in the audit trail. Click Discard draft. Done: \"The draft receipt was discarded. Its reserved quantities are open again.\"",
+      "uiTargets": [
+        "Discard draft",
+        "Discard {number}"
+      ]
+    },
+    {
+      "id": "reverse-confirmed",
+      "title": "Reverse a confirmed receipt with a reason",
+      "summary": "On a Confirmed receipt click Reverse receipt. In \"Reverse {number}\" enter the required Reason and click Reverse receipt. Done: \"The receipt was reversed. {number} records the reversal, and the quantities it took are open again.\"",
+      "uiTargets": [
+        "Reverse receipt",
+        "Reason"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Reversal is final",
+        "body": "The original receipt stays marked Reversed and a new reversal receipt records negative quantities. Reversal receipts cannot be reversed; if the goods arrive again, make a new receipt."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Discarded; Confirmed → Reversed plus a new negative reversal receipt",
+    "toastCopy": "The draft receipt was discarded. Its reserved quantities are open again. / The receipt was reversed. {number} records the reversal, and the quantities it took are open again.",
+    "redirectPath": "/procurement/receipts/[id]",
+    "downstreamEffects": [
+      "Discarding frees the draft's reserved quantities for other receipts.",
+      "Reversing lowers the PO received quantities, which can move the PO back to Partly received or Issued, and shows the banner \"This receipt was reversed\" linking the reversal receipt.",
+      "Bills matching against this receipt will see the reduced received quantities next time they match."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can my receipt not be discarded?",
+      "answer": "Only a draft can be discarded (\"This receipt can no longer be discarded. Only a draft can be…\"). Confirmed receipts must be reversed instead."
+    },
+    {
+      "question": "Why can my receipt not be reversed?",
+      "answer": "Only a confirmed receipt can be reversed, a reversal cannot be reversed again, and the PO must still be open in Issued, Partly received or Fully received (\"This receipt cannot be reversed. Only a confirmed receipt can be, a reversal cannot be reversed again, and the purchase order must still be open…\")."
+    },
+    {
+      "question": "Why does the reversal dialog refuse without a reason or fail on excess?",
+      "answer": "A reason is required (\"Say why, so the audit trail keeps it.\"). If reversing would make received quantities negative against the ordered lines, adjust or amend the PO or coordinate before trying again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+      "title": "How do I record a goods receipt (full or partial)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/confirm-receipt",
+      "title": "How do I confirm a draft receipt?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Confirm a draft receipt so its quantities count as received on the purchase order and become final."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/amend-po",
+      "title": "How do I amend a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Amend quantities, prices, payment terms or terms and conditions on an open PO, either directly or via approval."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/overview",
+      "title": "Receiving (Goods & Service Receipts)",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Record goods and service receipts against issued purchase orders, confirm them to count and reverse mistakes instead of editing."
+    }
+  ]
+}

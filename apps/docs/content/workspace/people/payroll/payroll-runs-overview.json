@@ -1,0 +1,195 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/payroll-runs-overview",
+    "title": "Payroll Runs & Approvals Overview",
+    "shortTitle": "Payroll runs",
+    "description": "Create regular, off-cycle, or trial payroll runs, calculate payslips from locked inputs and salaries, clear blockers, pass approval, lock the run, publish payslips, and pay salaries.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "finance",
+      "hr",
+      "accountant"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/payroll/runs",
+    "sidebarPath": "People → Payroll → Runs",
+    "permissions": [
+      "payroll.run.read",
+      "payroll.run.prepare",
+      "payroll.payslip.publish",
+      "payroll.report.read",
+      "payroll.payout.read",
+      "payables.payout.record"
+    ],
+    "prerequisites": [
+      "The month's payroll-input register is locked.",
+      "Payroll components, band tables, salary structures, and employee salaries are configured for the period."
+    ],
+    "keywords": [
+      "payroll run",
+      "calculate",
+      "approval",
+      "lock",
+      "trial run",
+      "off-cycle",
+      "blocker",
+      "payslip",
+      "payout batch",
+      "supersede",
+      "NPR",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 170,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Runs list and creation\n\n**People → Payroll → Runs** (/payroll/runs) lists runs with Month, Version, Kind, Status, Employees, Net pay, and Trial. **New run** opens **New payroll run**: choose an open fiscal **Month**, choose **Regular** or **Off-cycle**, and optionally tick **Trial run (cannot be paid or published)**. Business OS creates version 1 of that kind using the month's locked payroll-input register. Only one non-cancelled, non-superseded run of each kind can exist for a month, and the register must not already be consumed by a locked run. If the general ledger books are not live, the run is automatically a trial run.\n\n## Calculation and exceptions\n\n**Calculate** works out every payslip in the background from the locked register lines, the salaries in force on the period end date, and the active payroll components and band tables in force on that date. Each payslip stores one line per active component with the values used. **Problems** lists exceptions: `NO_SALARY`, `NEGATIVE_NET`, `MISSING_INPUT`, `FORMULA_ERROR`, and `EXAMPLE_CONFIG` are blockers or warnings as shown, and `NO_BANK_ACCOUNT` is a warning. Recalculate after fixing inputs, salary, or settings; each calculation replaces the run's payslips, lines, and exceptions. Payroll amounts are in **NPR** and totals show Gross pay, Deductions, Employer contributions (tracked outside net pay), and Net pay.\n\n## Submit, approve, and lock\n\n**Submit** is available on a Calculated run with zero blockers. It is refused if settings changed after calculation, if a calculation is still running, or if any example setting is in force on a non-trial run. Submit creates an approval request whose snapshot locks the run; the preparer cannot approve their own run. On approval the run becomes **Locked**, its payslips become **Final**, the input register is marked consumed, and a non-trial run posts a `finance.payroll_run.locked` ledger event on the period end date. Returning the request sends the run back to Calculated. A locked run with no paid payslips can be **Replace**d: after approval the old posting is reversed, the old run becomes **Superseded**, and a new draft version starts. Draft or Calculated runs can be **Cancel run** with a reason.\n\n## Payslips, payments, and outputs\n\nOn a locked run the **PublishPanel** publishes payslips to employees (they then appear under My record → Payslips) or unpublishes them with a reason. Publish is allowed only for live locks without example settings and requires `payroll.payslip.publish`; the preparer cannot publish their own run. **Outputs** (/payroll/runs/[id]/outputs) shows salary-payment counts and creates payout batches from active NPR bank accounts marked as payroll accounts, then attaches bank confirmation proofs. **Reports** links to the six statutory reports for the run.",
+  "atAGlance": {
+    "where": "People → Payroll → Runs (/payroll/runs), run detail (/payroll/runs/[id]), Outputs (/payroll/runs/[id]/outputs), and Payslips (/payroll/payslips).",
+    "who": "Preparers need payroll.run.read and payroll.run.prepare; approvers decide in Inbox; publishers need payroll.payslip.publish; salary payments need payroll.payout.read and payables.payout.record.",
+    "connectsTo": "Payroll-input registers, payroll setup and salaries, the Inbox approval flow, payslips and My record, accounts payable payout batches, statutory reports, and the general ledger."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created against a locked register; can be calculated or cancelled."
+    },
+    {
+      "label": "Calculated",
+      "tone": "info",
+      "branch": "main",
+      "note": "Payslips and exceptions exist; can be recalculated, submitted, or cancelled."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Approval request pending; someone other than the preparer decides."
+    },
+    {
+      "label": "Locked",
+      "tone": "success",
+      "branch": "main",
+      "note": "Payslips final, register consumed, posting written for live runs; outputs, payslips, and reports open."
+    },
+    {
+      "label": "Superseded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Replaced through approval; old posting reversed and a new version starts."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Kept in history; frees the month for another run."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds all payroll keys by default."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Prepares runs and salary payouts when granted; approval routing applies separately."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Proposed grants hold payslip publication and run read; publishes only after a preparer locks the run."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Demo grant gives run and report read only."
+    },
+    {
+      "role": "all-staff",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Sees only own published payslips under My record → Payslips."
+    }
+  ],
+  "makerCheckerNote": "The preparer cannot approve a run they submitted. Payslip publication is also refused with separation_of_duties when the publisher prepared the run. Replacement of a locked run goes through a second approval.",
+  "keyRules": [
+    {
+      "title": "Locked register is required",
+      "body": "Creating a run fails with The payroll inputs of {month} are not locked yet until the register is locked."
+    },
+    {
+      "title": "Blockers block submission",
+      "body": "Submit is disabled and refused while any unresolved blocker exists; recalculation after fixing is required to refresh the snapshot hash."
+    },
+    {
+      "title": "Stale calculation must be rerun",
+      "body": "If settings, salaries, or inputs change after calculation, Submit refuses with Settings or inputs changed since the calculation; calculate again."
+    },
+    {
+      "title": "Trial runs are isolated",
+      "body": "Trial runs skip ledger posting and cannot publish payslips or create salary payout batches."
+    },
+    {
+      "title": "Replace only before payment",
+      "body": "Replace is offered on a locked run only while no payslip is paid. After approval, the locked posting is reversed and the next run version starts as Draft."
+    },
+    {
+      "title": "No amount in payslip notices",
+      "body": "Publishing writes a notice titled Your payslip is ready with the period name and link /me/payslips, and optionally emails the same notice; no amount is sent."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-create-and-calculate-a-payroll-run",
+      "title": "How to create and calculate a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a run, calculate payslips, and read exceptions."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-submit-approve-and-replace-a-payroll-run",
+      "title": "How to submit, approve, cancel, or replace a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Move a run through approval to Locked and handle corrections."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-publish-and-unpublish-payslips",
+      "title": "How to publish and unpublish payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Release payslips to employees or withdraw them with a reason."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-create-salary-payout-batches-and-upload-proof",
+      "title": "How to create salary payout batches and upload bank proof",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Pay net salaries from a payroll bank account and attach confirmation."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-inputs-overview",
+      "title": "Payroll Inputs & Registers Overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Prepare and lock the month's inputs before creating a run."
+    }
+  ]
+}

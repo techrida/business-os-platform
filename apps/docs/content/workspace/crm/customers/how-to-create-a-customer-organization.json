@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-create-a-customer-organization",
+    "title": "How do I create a customer organization?",
+    "shortTitle": "Create a customer",
+    "description": "Add a customer with its primary contact, business address, and PAN (Permanent Account Number) or VAT (Value Added Tax) details.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/customers/new",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write"],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with permission to create customers.",
+      "You have the customer's legal name, business address and country, and the primary contact's full name, email, and country."
+    ],
+    "keywords": ["customer", "create customer", "Add customer", "PAN", "VAT", "duplicate", "primary contact"],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-new-customer",
+      "title": "Open Customers and click Add customer",
+      "summary": "From the sidebar go to CRM → Customers, then click **Add customer** in the top-right header to open the Create Organization form at /customers/new.",
+      "uiTargets": ["CRM → Customers", "Add customer"],
+      "callout": {
+        "tone": "info",
+        "title": "Check for duplicates first",
+        "body": "Search the Customers list before adding a record. Business OS warns you about matching names, PAN numbers, or VAT numbers when you save."
+      }
+    },
+    {
+      "id": "fill-basic-company-information",
+      "title": "Fill Basic Company Information",
+      "summary": "Enter **Organization legal name** (required, up to 200 characters, for example Himalayan Traders Pvt. Ltd.), optional **Industry**, and choose **Relationship** (Prospect, Active, or Inactive).",
+      "uiTargets": ["Organization legal name", "Industry", "Relationship"]
+    },
+    {
+      "id": "fill-primary-contact",
+      "title": "Fill the Primary Contact panel",
+      "summary": "Enter the **Full name**, **Email** (quotations are sent here), optional **Job title**, **Contact country**, and optional **Phone** numbers. Contact country follows the company country until you change it.",
+      "uiTargets": ["Full name", "Email", "Job title", "Contact country", "Phone"]
+    },
+    {
+      "id": "fill-business-address",
+      "title": "Enter the Business Address",
+      "summary": "Fill **Address line**, **City**, and **Country**; all three are required.",
+      "uiTargets": ["Address line", "City", "Country"]
+    },
+    {
+      "id": "fill-commercial-and-compliance",
+      "title": "Pick default currency and PAN or VAT number",
+      "summary": "In **Commercial & Compliance**, choose a **Default currency** from enabled currencies (leave blank for Not set). For a Nepal customer enter the 9-digit PAN (Permanent Account Number) with placeholder 123456789; for other countries enter the VAT (Value Added Tax) number, up to 20 characters.",
+      "uiTargets": ["Default currency", "PAN or VAT number"]
+    },
+    {
+      "id": "create-and-confirm-anyway",
+      "title": "Click Create Organization and handle a duplicate alert",
+      "summary": "Click **Create Organization**. If a duplicate alert lists matching customers, open a match instead or click **Create anyway**, type a **Reason** of up to 500 characters, and click **Create anyway** again. The reason is kept in the audit log.",
+      "uiTargets": ["Create Organization", "Create anyway?", "Reason", "Create anyway"],
+      "callout": {
+        "tone": "warning",
+        "title": "Duplicate alert is advisory",
+        "body": "The warning never blocks you once you give a reason, and nothing is merged automatically. There is no customer merge action in the Workspace."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Prospect, Active, or Inactive (as selected)",
+    "toastCopy": "Organization created",
+    "redirectPath": "/customers/[id]?created=1",
+    "downstreamEffects": [
+      "The new customer appears in CRM → Customers and its profile opens with the Start verification prompt.",
+      "The primary contact is stored and offered when preparing quotations.",
+      "The creation event is recorded in the audit log."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include adding organizations'?",
+      "answer": "Your live grants do not include customer write access. Ask a Workspace administrator to update your role or permissions in Settings → Access."
+    },
+    {
+      "question": "What happens if the customer already exists?",
+      "answer": "The duplicate alert lists matching customers by name or PAN/VAT number. Open a match to use it, or click Create anyway and give a reason (up to 500 characters) to create a separate record."
+    },
+    {
+      "question": "Why is submit stuck on Saving or showing missing fields?",
+      "answer": "Required fields show an error underneath when blank, and the submit label shows Saving while the request runs. If the API refuses the save, the form shows a Nothing was saved alert and keeps your typed values."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-manage-customer-contacts",
+      "title": "How do I add, edit, or remove a customer's contacts?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-handle-possible-duplicate-customers",
+      "title": "How do I spot and handle possible duplicate customers?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-start-a-kyb-verification-case",
+      "title": "How do I start a KYB verification case for a customer?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/withdraw-change-request",
+    "title": "How do I withdraw a change request?",
+    "shortTitle": "Withdraw a change request",
+    "description": "End a change request before it is approved or rejected, give a required reason and cancel any pending internal approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]/change-requests/[crId]",
+    "sidebarPath": "Projects → Project → Change Requests → Request detail",
+    "permissions": [
+      "change_request.submit"
+    ],
+    "prerequisites": [
+      "The change request is Submitted, Assessing, Internal approval or Customer approval.",
+      "You hold change request submit access."
+    ],
+    "keywords": [
+      "withdraw change request",
+      "cancel change request",
+      "withdraw reason",
+      "end request",
+      "pending approval"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 340,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-withdraw",
+      "title": "Click Withdraw in the request header",
+      "summary": "Open the change request detail and click Withdraw. It appears for submit-capable users while the request is Submitted, Assessing, Internal approval or Customer approval.",
+      "uiTargets": [
+        "Withdraw"
+      ]
+    },
+    {
+      "id": "enter-withdrawal-reason",
+      "title": "Enter the withdrawal reason",
+      "summary": "The dialog is titled Withdraw change request and explains \"This ends the request and cancels any pending internal approval.\" Enter a required Reason; leaving it blank shows \"Enter a reason for withdrawing.\"",
+      "uiTargets": [
+        "Reason"
+      ]
+    },
+    {
+      "id": "confirm-withdrawal",
+      "title": "Click Confirm withdrawal",
+      "summary": "Confirm with the destructive Confirm withdrawal button (disabled with \"Complete the required fields first.\" until a reason is entered). The toast says \"Change request withdrawn.\"",
+      "uiTargets": [
+        "Confirm withdrawal",
+        "Cancel"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Withdrawn is final",
+        "body": "The request becomes Withdrawn, a terminal status. Any pending internal approval is cancelled and the assessment turns read-only."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Submitted / Assessing / Internal approval / Customer approval → Withdrawn",
+    "toastCopy": "Change request withdrawn.",
+    "downstreamEffects": [
+      "Any pending internal approval is cancelled.",
+      "The request becomes read-only with a Withdrawn badge; create a new request if the change is needed later."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"Enter a reason for withdrawing.\"?",
+      "answer": "A reason is required to withdraw. Fill Reason and confirm again."
+    },
+    {
+      "question": "Why is Confirm withdrawal disabled?",
+      "answer": "The Reason field is empty. Enter a reason; the tooltip reads \"Complete the required fields first.\""
+    },
+    {
+      "question": "Why is Withdraw missing?",
+      "answer": "Withdraw appears only with submit access and a non-terminal request status: Submitted, Assessing, Internal approval or Customer approval. Approved, Applied, Rejected and Withdrawn requests cannot be withdrawn."
+    },
+    {
+      "question": "Why did withdrawal fail with an API error?",
+      "answer": "The request may have changed status or version. Read the toast message, reload the detail page and retry if the status still allows it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/change-requests",
+      "title": "Change Requests",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/create-change-request",
+      "title": "How do I raise a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/submit-change-request",
+      "title": "How do I submit a change request for approval (including a signed addendum)?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

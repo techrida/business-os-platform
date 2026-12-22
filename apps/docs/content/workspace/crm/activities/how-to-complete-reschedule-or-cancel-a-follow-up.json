@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/activities/how-to-complete-reschedule-or-cancel-a-follow-up",
+    "title": "How do I complete, reschedule, or cancel a planned follow-up?",
+    "shortTitle": "Complete or cancel a follow-up",
+    "description": "Mark a planned follow-up done, move its due time or assignee, or cancel it using the row actions on the Follow-ups card or Activities page.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/activities",
+    "sidebarPath": "CRM → Activities",
+    "permissions": ["crm.lead.write", "crm.opportunity.write"],
+    "prerequisites": [
+      "The follow-up row's API can flags allow completing, rescheduling, or cancelling; rows without flags show no buttons."
+    ],
+    "keywords": ["follow-up", "complete", "reschedule", "cancel", "overdue", "activity", "assignee"],
+    "lastVerified": "2026-12-21",
+    "order": 63,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-planned-follow-up",
+      "title": "Open the planned follow-up row",
+      "summary": "Use any of: the lead **Follow-ups** card, the opportunity **Activities → Planned** list, or **CRM → Activities** → **Planned** table. The Actions column on /activities offers the same buttons.",
+      "uiTargets": ["Follow-ups", "Activities", "Planned", "Actions"]
+    },
+    {
+      "id": "complete-follow-up",
+      "title": "Click Complete to mark it done",
+      "summary": "Click **Complete** on the row. The follow-up turns into a logged activity, leaves Planned, and appears in History with a **Done** badge.",
+      "uiTargets": ["Complete", "Done"]
+    },
+    {
+      "id": "reschedule-follow-up",
+      "title": "Click Reschedule to change due time or assignee",
+      "summary": "Click **Reschedule**, set **New due time** (required, Kathmandu time) and optionally **Assigned to**, then click **Reschedule**. The row re-sorts earliest first.",
+      "uiTargets": ["Reschedule", "Reschedule follow-up", "New due time", "Assigned to"]
+    },
+    {
+      "id": "cancel-follow-up",
+      "title": "Click Cancel to remove it from the plan",
+      "summary": "Click **Cancel** and confirm in **Cancel this follow-up?** by clicking **Cancel follow-up**. It is removed from Planned and never shown in History; **Keep follow-up** backs out.",
+      "uiTargets": ["Cancel", "Cancel this follow-up?", "Cancel follow-up", "Keep follow-up"],
+      "callout": {
+        "tone": "warning",
+        "title": "Cancel is permanent",
+        "body": "A cancelled follow-up is removed from both Planned and History. If the work happened, use Complete instead; if you just need to move it, use Reschedule."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Planned → Done (logged) or Cancelled, or due time and assignee updated",
+    "toastCopy": "Follow-up marked done. / Follow-up rescheduled. / Follow-up cancelled.",
+    "redirectPath": "/activities",
+    "downstreamEffects": [
+      "Completed follow-ups appear in History with a Done badge and under Logged on /activities.",
+      "Rescheduled items keep their place in Planned with the new due time and assignee.",
+      "Cancelled items disappear from Planned and History."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are Complete, Reschedule, and Cancel missing on a row?",
+      "answer": "Each row's buttons come from the API's can flags. If you have read-only access or the follow-up is no longer actionable, the buttons are not rendered."
+    },
+    {
+      "question": "Why did my action fail with a Reload action?",
+      "answer": "Someone else changed the follow-up first (stale version). Reload the page to get the latest row and try again; failure messages name the action that did not complete."
+    },
+    {
+      "question": "Why can't I see the current assignee in the list?",
+      "answer": "If the current assignee is outside the people you may assign, the dialog explains that they cannot be assigned by you; leave the field to keep them or pick another person."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-log-an-activity-on-a-lead-or-opportunity",
+      "title": "How do I log a call, meeting, email, or note on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-browse-and-filter-activities",
+      "title": "How do I browse and filter the Activities page?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

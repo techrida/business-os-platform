@@ -1,0 +1,229 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/overview",
+    "title": "Vendors & Verification",
+    "shortTitle": "Vendors",
+    "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "finance",
+      "accountant",
+      "founder",
+      "management",
+      "pmo"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendors",
+    "sidebarPath": "Purchasing → Vendors",
+    "permissions": [
+      "vendor.read",
+      "vendor.write",
+      "vendor.activate",
+      "vendor.bank.propose",
+      "vendor.bank.verify",
+      "verification.read",
+      "verification.review"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "vendor",
+      "supplier register",
+      "KYB",
+      "PAN",
+      "Tax ID",
+      "bank account",
+      "vendor portal",
+      "onboarding"
+    ],
+    "order": 10
+  },
+  "atAGlance": {
+    "where": "Purchasing → Vendors, with tabs Vendors and Verification.",
+    "who": "Procurement adds and edits vendors, starts KYB and proposes bank accounts; whoever holds vendor.activate (Founder by default) approves, suspends, blocks or archives. Finance verifies bank accounts; reviewers decide KYB cases.",
+    "connectsTo": "Purchase Requests, RFQs, Purchase Orders, Bill Inbox, Payment Requests and the Vendor Portal."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created from the form, CSV import or duplicate override. Discard is available."
+    },
+    {
+      "label": "KYC pending",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Start KYB review opens the case and collects vendor documents."
+    },
+    {
+      "label": "Under review",
+      "tone": "info",
+      "branch": "main",
+      "note": "Send for review is only allowed once the KYB case is submitted."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Needs approved KYB, a different approver than the creator and unexpired KYC. Identity fields lock."
+    },
+    {
+      "label": "Suspended",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Needs a reason; can be reinstated back to Approved."
+    },
+    {
+      "label": "Blocked",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Read-only; can only be archived."
+    },
+    {
+      "label": "Archived",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Hidden from the default list until the Archived filter is chosen."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Default vendor.read/write and vendor.bank.propose; cannot activate vendors."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Default vendor.read and vendor.bank.verify for bank account checking."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Default vendor.read for bills and payments."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds vendor.activate and verification.review by default."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Verification view through the verification.read role block."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Default verification.review for KYB cases."
+    }
+  ],
+  "makerCheckerNote": "A vendor creator cannot approve or reinstate the vendor they created (separation_of_duties). The person who proposes a bank account cannot verify it; another person with vendor.bank.verify must attach clean call-back evidence. KYB decisions also require a different reviewer where the case flags it.",
+  "keyRules": [
+    {
+      "title": "PAN is 9 digits; foreign vendors use Tax ID",
+      "body": "Nepal kinds require a 9-digit PAN (Permanent Account Number), for example 301234567. Foreign vendors must choose a country outside Nepal and may enter an optional Tax ID of 5 to 20 letters, digits or hyphens. Kind and country must agree."
+    },
+    {
+      "title": "Same-name and same-PAN checks",
+      "body": "Creating a vendor re-checks legal name matches and blocks submit until you tick \"This is a different vendor. Add it anyway.\" The API also refuses duplicate PAN with duplicate_pan_vat."
+    },
+    {
+      "title": "Identity locks once approved",
+      "body": "Legal name, PAN or Tax ID, kind and country become read-only when the vendor is Approved or Suspended (\"Locked once the vendor is approved.\"). Changing them while KYC pending or Under review sends the vendor back to pending KYB and documents must be uploaded again. Blocked and archived vendors are read-only."
+    },
+    {
+      "title": "Approve needs approved KYB and unexpired KYC",
+      "body": "Approve vendor is refused with kyb_not_verified or kyc_expired when the KYB case is not approved or a KYC document such as the tax clearance has expired. Send for review requires a submitted KYB case (kyb_not_submitted)."
+    },
+    {
+      "title": "Bank accounts are maker-checker with evidence",
+      "body": "A proposal waits as Awaiting verification until a different verifier uploads a clean call-back evidence file (PDF, image, Office, CSV or similar up to 25 MB) and verifies it. Account numbers are stored encrypted and only the last 4 digits are shown."
+    },
+    {
+      "title": "Portal access is limited",
+      "body": "Only Approved or KYC pending vendors can invite portal contacts, and the contact must have an email address. While KYC is pending the contact can only complete onboarding. Invitations depend on the identity service being configured."
+    },
+    {
+      "title": "Shared case wording says \"customer\"",
+      "body": "The shared verification case screen labels the final action \"Approve customer\" and toast \"Customer approved\" even on a vendor KYB case. On a vendor case, \"customer\" means the vendor."
+    }
+  ],
+  "bodyMarkdown": "## What this hub covers\n\n**Vendors** is the single register of companies and people the business buys from. Use it to onboard domestic or foreign vendors, keep contacts and payment terms, run KYB (Know Your Business: document review that must pass before activation), manage bank accounts with maker-checker, control Vendor Portal access and drive the vendor lifecycle.\n\n## Screen map\n\n- `/vendors` — Vendors hub with stat cards Vendors, Approved, In onboarding and Inactive, search by legal name or PAN, Status and Kind filters, and actions **Import from CSV** and **+ Add vendor**.\n- `/vendors/new` and `/vendors/[id]/edit` — add and edit forms with PAN/Tax ID and address rules.\n- `/vendors/[id]` — profile with Profile, Contacts, Terms by legal entity, Bank accounts, Bank accounts to verify, Status, KYB review, Portal access panels and logo upload.\n- `/vendors/verification` and `/verification/[id]` — vendor KYB queue and case checklist.\n- `/imports/vendors` — CSV vendor importer.\n\n## Terms by legal entity\n\nA vendor profile stores payment terms per legal entity, so the same vendor can carry different terms for different companies in the group.",
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-domestic-vendor",
+      "title": "How do I add a vendor in Nepal?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a domestic Nepal vendor in Draft with a 9-digit PAN, optional VAT registration, address and duplicate-name check."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-foreign-vendor",
+      "title": "How do I add a foreign vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a vendor outside Nepal with a Foreign kind, country and optional Tax ID instead of a PAN."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/review-vendor-kyb",
+      "title": "How do I review and approve a vendor's KYB case?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Open a submitted vendor KYB case, decide each document and record the final approved or rejected decision."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+      "title": "How do I approve, suspend, block, archive or discard a vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/propose-verify-bank-account",
+      "title": "How do I propose and verify a vendor bank account?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Propose a vendor bank account as maker, then have a different verifier attach call-back evidence to activate or reject it."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/grant-portal-access",
+      "title": "How do I invite a vendor contact to the vendor portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose or create a vendor contact with an email address and grant Vendor Portal access as administrator."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    }
+  ]
+}

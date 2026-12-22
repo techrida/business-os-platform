@@ -1,0 +1,83 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-assign-a-customer-account-owner",
+    "title": "How do I change a customer's account owner?",
+    "shortTitle": "Change account owner",
+    "description": "Assign an active staff member as a customer's account owner from the Commercial terms card.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["management", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customers.owner.write"],
+    "prerequisites": [
+      "You are a Management or Founder user with permission to change customer account owners.",
+      "The customer is not merged and the new owner is active staff."
+    ],
+    "keywords": ["account owner", "owner", "handover", "customer owner", "portal admin"],
+    "lastVerified": "2026-12-21",
+    "order": 14,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-customer-terms",
+      "title": "Open the customer and find the Account owner row",
+      "summary": "Go to CRM → Customers, open the customer, and look at the **Commercial terms** card on the right rail. Find the **Account owner** row and click **Change**.",
+      "uiTargets": ["CRM → Customers", "Commercial terms", "Account owner", "Change"]
+    },
+    {
+      "id": "pick-new-owner",
+      "title": "Choose the new account owner",
+      "summary": "In the **Change account owner** dialog, search by name in the **Account owner** picker. The hint explains that active staff of your company are offered; the owner answers for this customer and invites its first portal admin.",
+      "uiTargets": ["Change account owner", "Account owner", "Search by name"]
+    },
+    {
+      "id": "save-owner",
+      "title": "Click Save",
+      "summary": "Click **Save** and wait for the Saving state to finish. If someone else changed the customer first, the dialog is retitled **Changed by someone else** and you can check the latest values before trying again.",
+      "uiTargets": ["Save", "Changed by someone else"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Account owner reassigned",
+    "toastCopy": "The account owner was changed.",
+    "redirectPath": "/customers/[id]",
+    "downstreamEffects": [
+      "The new owner sees the customer within their own-scope records.",
+      "The new owner can invite the customer's first portal admin.",
+      "The change is recorded in the customer's history and audit log."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include changing a customer's account owner'?",
+      "answer": "Changing the account owner needs the account-owner permission (Management or Founder by default). Ask an administrator to update your access in Settings → Access."
+    },
+    {
+      "question": "Why can't I pick a person I used to see in the list?",
+      "answer": "Only active staff can own customers. Disabled users or people no longer on staff are refused with 'This person cannot own customers: they are disabled or no longer on the staff.'"
+    },
+    {
+      "question": "Why does saving show 'Choose who owns this customer.'?",
+      "answer": "The picker is empty. Search by name and select an active staff member before clicking Save."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-invite-a-customer-portal-admin",
+      "title": "How do I invite a customer contact to the customer portal?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-set-customer-payment-terms-and-credit-limit",
+      "title": "How do I set a customer's payment terms and credit limit?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

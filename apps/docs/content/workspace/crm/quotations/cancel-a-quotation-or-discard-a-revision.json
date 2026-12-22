@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/cancel-a-quotation-or-discard-a-revision",
+    "title": "How to cancel a quotation or discard a revision",
+    "shortTitle": "Cancel or discard a revision",
+    "description": "End an unsent quotation or discard a live revision, restoring the earlier approved or sent version when one exists.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.draft"],
+    "prerequisites": [
+      "The quotation status is Draft, Returned, or Submitted and the record capability canCancel is true.",
+      "For a revision with an earlier live version, cancelling discards the revision and restores the earlier version."
+    ],
+    "keywords": ["quotation", "cancel", "discard revision", "cancelled", "restore", "approval request"],
+    "lastVerified": "2026-12-21",
+    "order": 44,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Cancel versus revise\n\nSent, Accepted, Rejected, and Expired quotations cannot be cancelled; revise those instead. Cancel is offered on Draft, Returned, and Submitted versions when `capabilities.canCancel` is true. When a Submitted quotation is cancelled, its open approval request ends and the approver no longer sees it. Cancelling a revision restores the earlier live version. Sent quotations are never recalled — only a revision can be superseded or discarded.",
+  "steps": [
+    {
+      "id": "open-cancel-dialog",
+      "title": "Click Cancel quotation or Discard revision",
+      "summary": "Open the quotation and click Cancel quotation in the header; for a revision the button reads Discard revision. The dialog title is Cancel `<number>`? or Cancel revision N of `<number>`? and the intro explains whether this ends the quotation and its approval request or restores the earlier version.",
+      "uiTargets": ["Cancel quotation", "Discard revision", "Cancel `<number>`?"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter why you are cancelling it",
+      "summary": "Fill Why are you cancelling it? (required, up to 1,000 characters). The hint says it is Kept with the quotation, so everyone can see why it ended.",
+      "uiTargets": ["Why are you cancelling it?"]
+    },
+    {
+      "id": "confirm-cancel",
+      "title": "Confirm the cancellation",
+      "summary": "Click Cancel quotation or Discard revision. When the dialog shows Cancelled. Close this to see the new status., click Done. The page refreshes and the list reflects the change.",
+      "uiTargets": ["Cancel quotation", "Discard revision", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Version → Cancelled (terminal), or revision discarded and earlier approved or sent version restored; open approval request ended",
+    "toastCopy": "Cancelled.",
+    "redirectPath": "/quotations/{id}",
+    "downstreamEffects": [
+      "The detail page shows a This revision was cancelled. alert with the reason.",
+      "Any approval request for the cancelled version ends and disappears from Inbox.",
+      "When an opportunity is marked Lost, its live quotations are cancelled automatically (cancel_on_lost)."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is there no Cancel button on this quotation?",
+      "answer": "Cancel is only offered for Draft, Returned, or Submitted versions when the API marks canCancel true. Sent, Accepted, Rejected, and Expired quotations must be revised or left as they are."
+    },
+    {
+      "question": "What happens to an approval request when I cancel?",
+      "answer": "Cancelling a submitted quotation ends its approval request, and the approver no longer sees it in Work → Inbox."
+    },
+    {
+      "question": "Why did my quotation cancel without a dialog?",
+      "answer": "Marking the parent opportunity Lost cancels every live quotation on the deal automatically (cancel_on_lost) and records the cancellation."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/revise-a-quotation",
+      "title": "How to revise a quotation into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a new version instead of cancelling a sent quotation."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Review how submitted versions enter approval."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See when cancellation is allowed and how revisions behave."
+    }
+  ]
+}

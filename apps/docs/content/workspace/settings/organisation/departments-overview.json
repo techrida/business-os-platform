@@ -1,0 +1,144 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/departments-overview",
+    "title": "Departments",
+    "shortTitle": "Departments",
+    "description": "Organise people into departments with heads, managers and members, set levels that control how much work they see, and handle unassigned staff.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/departments",
+    "sidebarPath": "Settings → Organisation → Departments",
+    "permissions": [
+      "admin.users.read",
+      "admin.roles.read",
+      "admin.roles.write"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "departments",
+      "department head",
+      "level",
+      "manager",
+      "members",
+      "unassigned",
+      "retire department"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Departments (/settings/departments), department detail pages and /settings/departments/unassigned",
+    "who": "Read needs user read or access read permission; creating, editing, retiring and moving people between departments needs the live access write permission.",
+    "connectsTo": "Users, Access rules, approval routing that uses a Department head, and visibility of department work by level."
+  },
+  "stateFlow": [
+    {
+      "label": "Active department",
+      "tone": "success",
+      "branch": "main",
+      "note": "People can be added and levels, head and name edited."
+    },
+    {
+      "label": "Retired department",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Members moved or left unassigned; past records stay under its name."
+    },
+    {
+      "label": "No department",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Active people with no department appear on the No department page."
+    },
+    {
+      "label": "Restored",
+      "tone": "info",
+      "branch": "main",
+      "note": "A retired department can be restored to Active."
+    },
+    {
+      "label": "Leaving",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "A member marked as leaving keeps history while leaving the department."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full create, rename, retire, restore and people management."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Manages departments where the access write permission is granted."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads department rosters with user or access read permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Level controls visibility",
+      "body": "A person's Level (Staff, Manager or Head) decides how much of the department's work they see. The department head sees all of this department's work."
+    },
+    {
+      "title": "Retiring asks where members go",
+      "body": "Retiring a department requires choosing a destination for its members: move them to an active department or leave them with no department."
+    },
+    {
+      "title": "Retired stays readable",
+      "body": "The detail page shows \"{name} is retired. Its past records stay under {name}.\" Read-only access remains. Without the live access write grant the page shows \"You do not have permission to change departments.\""
+    },
+    {
+      "title": "Unassigned people",
+      "body": "When unassigned people exist, a No department row links to /settings/departments/unassigned. The page lists active people not in any department with Search people and an Add to department picker."
+    },
+    {
+      "title": "Stale access revision",
+      "body": "Changes that affect access are reviewed before saving. If access changed meanwhile, the page shows \"Access was changed by someone else. Reload to see the latest.\""
+    }
+  ],
+  "bodyMarkdown": "## Department detail\n\nThe detail page has Rename, Retire and Restore buttons in the header and a **People** panel for who works there, their level and the department head. Use **Department head** to pick the head, **Add people** to move someone in from another department, and filters **Search members** and **Level** to find people. Each person's level, job title and remove control sit on their row.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-create-and-manage-a-department",
+      "title": "How to create and manage a department",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a department, manage people and levels, rename, retire or restore."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-put-unassigned-people-into-a-department",
+      "title": "How to put unassigned people into a department",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Place active people with no department."
+    },
+    {
+      "slug": "workspace/settings/organisation/access-overview",
+      "title": "Access",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how department membership and levels affect access."
+    }
+  ]
+}

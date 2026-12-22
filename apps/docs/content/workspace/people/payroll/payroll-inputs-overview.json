@@ -1,0 +1,178 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/payroll-inputs-overview",
+    "title": "Payroll Inputs & Registers Overview",
+    "shortTitle": "Payroll inputs",
+    "description": "Build a monthly payroll-input register from locked attendance, leave, approved manual inputs, and advance recoveries, then clear blockers and lock it for payroll.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "hr",
+      "finance"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/payroll-inputs",
+    "sidebarPath": "People → Payroll → Inputs",
+    "permissions": [
+      "payroll_input.read",
+      "payroll_input.prepare",
+      "payroll_input.lock",
+      "payroll_input.manual.approve",
+      "attendance.period.lock"
+    ],
+    "prerequisites": [
+      "The attendance period for the month is locked in Attendance → Periods.",
+      "Your account holds payroll_input.read; building and waiving need payroll_input.prepare; locking needs payroll_input.lock."
+    ],
+    "keywords": [
+      "payroll inputs",
+      "register",
+      "attendance period",
+      "blocker",
+      "warning",
+      "waive",
+      "manual input",
+      "advance recovery",
+      "reopen",
+      "BS month",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 160,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## The monthly register\n\n**People → Payroll → Inputs** (/payroll-inputs) lists every payroll-input register with Period, Version, Status, Built by, Locked by, and Used by payroll. Each register covers one locked attendance period, shown by its **BS (Bikram Sambat: Nepali calendar)** month label such as Shrawan 2083. Only one draft or locked register may exist for a period; a rebuilt or reopened register takes the next version number.\n\n## What the builder reads\n\nThe register builder reads every employee whose join and exit dates overlap the period and writes grouped lines under each employee: days in period, working days, days present (half-days count 0.50), paid and unpaid leave days, days absent, late and overtime minutes, non-working days worked, advance recovery, manual deductions and additions, and earlier-period adjustments. Approved attendance corrections for locked earlier dates become prior-period adjustments. Only **Approved** manual inputs are picked up.\n\n## Exceptions and waivers\n\nEach exception is a **Blocker** or **Warning**. Blockers stop locking: attendance incomplete, leave waiting for a decision, correction waiting for a decision, no join date, and an unpublished holiday list. Warnings do not stop locking: unmapped device punches, no shift, and an advance overdue. A person with `payroll_input.prepare` can waive a blocker on a draft register by giving a reason; a waiver stays on the same employee and exception code when you rebuild. Waived exceptions stay visible with their reason.\n\n## Lock, reopen, and consumption\n\n**Lock** requires every blocker to be waived or cleared and the attendance period to be locked. If the builder is the only holder of `payroll_input.lock`, they may lock it themselves; if any other holder exists, someone else must lock it. Locking records a digest of all lines, notifies payroll readers, and makes the register available to payroll runs. A locked register can be reopened only by an approval request from **Ask to reopen**: choose **Only the payroll inputs** or, with `attendance.period.lock`, **The attendance period and the payroll inputs**, and give a reason. Once a locked payroll run consumes the register, it can no longer be reopened.\n\n## Manual inputs\n\n**Manual inputs** (/payroll-inputs/manual) holds HR deductions and additions entered for an open period, for example a salary advance deduction or a travel allowance. Entries start as Draft, need someone other than the person who entered them to Approve, and can be cancelled while the period is open. A locked payroll register freezes its period, so no new or changed manual input can be added.\n\n## Export\n\n**Download** on a register downloads its lines as `payroll-inputs.csv` with permission `payroll_input.read`.",
+  "atAGlance": {
+    "where": "People → Payroll → Inputs (/payroll-inputs), register detail (/payroll-inputs/[id]), and Manual inputs (/payroll-inputs/manual).",
+    "who": "HR prepares, waives, and locks registers; Finance reads registers and approves manual inputs; Founder holds every key by default.",
+    "connectsTo": "Attendance periods and days, approved leave requests, attendance corrections, travel-advance recovery handoffs, employee records, and payroll runs."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Can be rebuilt and blockers waived; not yet usable by payroll."
+    },
+    {
+      "label": "Locked",
+      "tone": "success",
+      "branch": "main",
+      "note": "Frozen lines and digest; payroll runs can use it."
+    },
+    {
+      "label": "Replaced",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Superseded after an approved reopen; the reason stays visible."
+    },
+    {
+      "label": "Used by payroll",
+      "tone": "info",
+      "branch": "main",
+      "note": "Consumed by a locked run; reopening is refused."
+    },
+    {
+      "label": "Manual input draft",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Waiting for a second person to approve or a preparer to cancel."
+    },
+    {
+      "label": "Manual input approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Included on the next register build or rebuild."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds all payroll_input keys by default."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Proposed grants hold read, prepare, and lock; manual approval is not included."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Proposed grants hold read and manual-input approval."
+    },
+    {
+      "role": "all-staff",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No payroll_input grants; the route returns 404."
+    }
+  ],
+  "makerCheckerNote": "Locking a register requires a second person with payroll_input.lock whenever one exists, and approving a manual input requires someone other than its creator.",
+  "keyRules": [
+    {
+      "title": "Attendance period must be locked first",
+      "body": "Building a register from an unlocked period is refused with the message Lock the attendance period first, then build."
+    },
+    {
+      "title": "Blockers stop locking",
+      "body": "Every blocker must be waived with a reason or cleared before Lock is accepted; warnings never stop locking."
+    },
+    {
+      "title": "One live register per period",
+      "body": "A period with a draft or locked register cannot be built again; open the existing register instead."
+    },
+    {
+      "title": "Rebuild keeps waivers",
+      "body": "Rebuild reads lines and exceptions again and keeps waivers on exceptions that come back for the same employee and code."
+    },
+    {
+      "title": "Only approved manual inputs count",
+      "body": "Draft or cancelled manual inputs are ignored by the register builder, and a manual input cannot be approved by the person who entered it."
+    },
+    {
+      "title": "Consumed registers stay closed",
+      "body": "Once a locked payroll run uses the register, reopening is refused with Payroll has already used this register, so it cannot be reopened."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-build-and-lock-payroll-inputs",
+      "title": "How to build, waive, lock or reopen payroll inputs",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a register for a locked attendance period and take it to Locked."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-add-and-approve-manual-payroll-inputs",
+      "title": "How to add, approve, or cancel manual payroll inputs",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Record an HR deduction or addition with a second-person approval."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-create-and-calculate-a-payroll-run",
+      "title": "How to create and calculate a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the locked register in a monthly payroll run."
+    },
+    {
+      "slug": "workspace/people/payroll/overview",
+      "title": "Payroll Overview",
+      "type": "overview",
+      "estimatedMinutes": 6,
+      "description": "See how inputs fit into the payroll lifecycle."
+    }
+  ]
+}

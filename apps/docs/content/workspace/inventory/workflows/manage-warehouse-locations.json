@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/manage-warehouse-locations",
+    "title": "How do I add, edit, retire or restore a warehouse location?",
+    "shortTitle": "Manage warehouse locations",
+    "description": "Add storage locations inside an active warehouse, edit their names, and retire or restore them while fixed quarantine and transit locations stay untouched.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "operations_head"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/warehouses/[id]",
+    "sidebarPath": "Inventory → Items → Warehouses → Locations",
+    "permissions": [
+      "inventory.warehouse.manage"
+    ],
+    "prerequisites": [
+      "An active warehouse exists.",
+      "You hold inventory warehouse manage access."
+    ],
+    "keywords": [
+      "warehouse location",
+      "bin",
+      "storage location",
+      "quarantine",
+      "in transit",
+      "retire location",
+      "restore location"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 190,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-location",
+      "title": "Open an active warehouse and click Add location",
+      "summary": "Go to Inventory → Items → Warehouses, click the warehouse Code, then click Add location in the header.",
+      "uiTargets": [
+        "Warehouses",
+        "Add location"
+      ]
+    },
+    {
+      "id": "save-location",
+      "title": "Fill Code and Name and click Save location",
+      "summary": "Code is required and fixed once added (maximum 20). Name is required (maximum 120). The toast confirms \"Added location {code}.\" New locations are always Storage kind and join the Locations table.",
+      "uiTargets": [
+        "Add location",
+        "Code",
+        "Name",
+        "Save location"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Fixed locations",
+        "body": "Quarantine and In transit locations are created with every warehouse. They show a kind label only and have no Edit, Retire or Restore controls."
+      }
+    },
+    {
+      "id": "edit-location",
+      "title": "Click Edit on a storage row to change Name",
+      "summary": "Edit opens the Edit location dialog with Name only. Click Save changes for the toast \"Saved {name}.\"",
+      "uiTargets": [
+        "Edit",
+        "Edit location",
+        "Save changes"
+      ]
+    },
+    {
+      "id": "retire-location",
+      "title": "Click Retire on a storage location and confirm",
+      "summary": "Confirm \"Retire location {code}?\" with the text \"It is no longer offered when stock is received or moved.\" Click Retire location for the toast \"Retired location {code}.\"",
+      "uiTargets": [
+        "Retire",
+        "Retire location"
+      ]
+    },
+    {
+      "id": "restore-location",
+      "title": "Click Restore on a retired storage location",
+      "summary": "Restore has no confirmation dialog. The toast confirms \"Restored location {code}.\"",
+      "uiTargets": [
+        "Restore"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Storage location Active ↔ Retired; locations are never deleted",
+    "toastCopy": "Added location {code}. / Saved {name}. / Retired location {code}. / Restored location {code}.",
+    "downstreamEffects": [
+      "Retired storage locations stop being offered when stock is received or moved, but keep their history.",
+      "Quarantine and In transit rows stay fixed with no action buttons."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Code show \"That code is already used in this warehouse.\"?",
+      "answer": "Location codes are unique within one warehouse. Choose another code; codes cannot be changed after saving."
+    },
+    {
+      "question": "Why do some location rows have no Edit or Retire buttons?",
+      "answer": "Quarantine and In transit locations are fixed per warehouse and have no actions. A retired warehouse also hides every location action."
+    },
+    {
+      "question": "Why did my edit ask me to reload?",
+      "answer": "Another user changed the location first. Use the Reload link to load the latest values and save again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/warehouses",
+      "title": "Warehouses & Locations",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/workflows/manage-warehouses",
+      "title": "How do I add, edit, set default or retire a warehouse?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/workflows/check-stock-on-hand",
+      "title": "How do I check stock on hand by warehouse or location?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

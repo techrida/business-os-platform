@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-change-user-roles-or-account-status",
+    "title": "How to change a user's roles or account status",
+    "shortTitle": "Manage user access",
+    "description": "Edit a colleague's roles, send sign-in resets, lock or unlock, deactivate or reactivate an account, and cancel or resend an invitation.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/users",
+    "sidebarPath": "Settings → Organisation → Users",
+    "permissions": [
+      "admin.users.read"
+    ],
+    "prerequisites": [
+      "You can open Settings → Organisation → Users.",
+      "Your grants include the specific role or status action you need; the API checks each action separately."
+    ],
+    "keywords": [
+      "edit roles",
+      "deactivate user",
+      "reactivate",
+      "lock user",
+      "password reset",
+      "two-step reset",
+      "cancel invitation",
+      "invite again"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 12,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-user",
+      "title": "Find the person on Users and open Actions",
+      "summary": "On Settings → Organisation → Users use Search users, Department, Role or Status filters to find the person, then use the action icons in their row.",
+      "uiTargets": [
+        "Search users",
+        "Department",
+        "Role",
+        "Status",
+        "Actions"
+      ]
+    },
+    {
+      "id": "edit-roles",
+      "title": "Click Edit roles, change the ticks and save",
+      "summary": "Open the Edit roles dialog, tick or untick the roles the person should hold, and save. Success reports \"Roles saved.\" or \"All roles removed.\".",
+      "uiTargets": [
+        "Edit roles",
+        "Roles"
+      ]
+    },
+    {
+      "id": "reset-sign-in",
+      "title": "Send a sign-in reset if the person cannot sign in",
+      "summary": "Use Send password reset email and confirm Send email, or use Reset two-step sign-in and confirm Reset. These actions need their own grants.",
+      "uiTargets": [
+        "Send password reset email",
+        "Send email",
+        "Reset two-step sign-in",
+        "Reset"
+      ]
+    },
+    {
+      "id": "lock-or-deactivate",
+      "title": "Lock or Deactivate the account to suspend access",
+      "summary": "Choose Lock (with an until time) or Deactivate and confirm. Deactivating signs the person out and blocks sign-in until someone reactivates them; their records stay as they are. Later, use Reactivate.",
+      "uiTargets": [
+        "Lock",
+        "Unlock",
+        "Deactivate",
+        "Reactivate",
+        "Deactivated"
+      ]
+    },
+    {
+      "id": "handle-invitation",
+      "title": "Cancel a pending invitation or invite again",
+      "summary": "For an Invited person click Cancel invitation and confirm Cancel invitation; the link stops working. Use Invite again later to prefill the Add user form.",
+      "uiTargets": [
+        "Cancel invitation",
+        "Keep invitation",
+        "Invite again"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Roles updated, or account status changed (Active, Locked, Deactivated, Invited cancelled)",
+    "toastCopy": "Roles saved. (or \"All roles removed.\")",
+    "redirectPath": "/settings/users",
+    "downstreamEffects": [
+      "Role badges update in the list and the new permissions apply to the person's access.",
+      "A deactivated or locked person cannot sign in; reactivating or unlocking restores access.",
+      "A cancelled invitation makes the invitation link unusable until you invite the person again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are Lock or Deactivate missing on my own row?",
+      "answer": "You cannot lock or deactivate your own account. Ask another administrator to make the change."
+    },
+    {
+      "question": "Why did the API refuse deactivating or cancelling this user?",
+      "answer": "The API protects the last administrator, refuses deactivating an invited user, and needs an extra grant to cancel an invitation that already has roles. Ask a Founder if you need the extra grant."
+    },
+    {
+      "question": "Why can't I see Send password reset email or Reset two-step sign-in?",
+      "answer": "Those actions appear only when your grants include the password-reset or two-step-reset permission."
+    },
+    {
+      "question": "Why didn't I get a password reset option?",
+      "answer": "The password reset icon requires its own grant and only appears on eligible rows. Confirm with a Founder that your roles include it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/users-overview",
+      "title": "Users",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand user statuses, actions and grants."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-invite-a-new-user",
+      "title": "How to invite a new user",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add a colleague, assign roles and send the email invitation."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-resolve-a-flagged-user",
+      "title": "How to resolve a flagged user",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Check the identity account and clear the review flag."
+    }
+  ]
+}

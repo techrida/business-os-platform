@@ -1,0 +1,96 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/overview",
+    "title": "Customers overview",
+    "shortTitle": "Customers",
+    "description": "Manage customer accounts, contacts, legal-entity terms, credit limits, KYB (Know Your Business) verification, and portal access.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "finance", "management", "pmo", "operations_head", "marketing", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/customers",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.read"],
+    "prerequisites": [],
+    "keywords": ["customer", "customers", "organisation", "organization", "PAN", "VAT", "credit limit", "payment terms", "portal access", "KYB"],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "CRM → Customers (the list page is titled Customers)",
+    "who": "Sales keeps contacts and terms in shape; Finance and Management set credit limits, account owners, and reminder opt-outs.",
+    "connectsTo": "CSV imports, Leads, Opportunities, Quotations, Sales Orders, Invoices, and the Customer Portal."
+  },
+  "stateFlow": [
+    { "label": "Prospect", "tone": "neutral", "branch": "main", "note": "New customer relationship before trading starts." },
+    { "label": "Active", "tone": "success", "branch": "main", "note": "Trading customer that can be quoted and invoiced." },
+    { "label": "Inactive", "tone": "neutral", "branch": "main", "note": "Relationship no longer trading; record stays on file." },
+    { "label": "Merged (read-only)", "tone": "warning", "branch": "exception", "note": "Merged records point to the surviving customer and hide edit actions." },
+    { "label": "Unverified / Draft", "tone": "neutral", "branch": "main", "note": "KYB verification not yet submitted." },
+    { "label": "Awaiting review", "tone": "info", "branch": "main", "note": "Documents are locked while reviewers decide." },
+    { "label": "Verified", "tone": "success", "branch": "main", "note": "Approved KYB unlocks portal invites and locks legal name, PAN/VAT, and country." },
+    { "label": "Rejected / Expired", "tone": "error", "branch": "exception", "note": "Replace documents or reopen an expired verification to continue." }
+  ],
+  "roleMatrix": [
+    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Creates and edits customers, contacts, and payment terms within scope." },
+    { "role": "marketing", "view": true, "create": false, "approve": false, "note": "Read-only access to own-scope customers." },
+    { "role": "finance", "view": true, "create": false, "approve": false, "note": "Reads all customers; sets credit limits and automatic reminder opt-outs." },
+    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads all customers and changes the account owner." },
+    { "role": "pmo", "view": true, "create": false, "approve": false, "note": "Reads customers for project and delivery context." },
+    { "role": "operations_head", "view": true, "create": false, "approve": false, "note": "Reads customers across legal entities." },
+    { "role": "founder", "view": true, "create": true, "approve": false, "note": "Full access, including account owner, credit limit, and reminder settings." }
+  ],
+  "keyRules": [
+    {
+      "title": "Duplicate warnings are advisory",
+      "body": "Matching names, PAN (Permanent Account Number), or VAT (Value Added Tax) numbers flag Possible duplicate on the list and show an alert when you create a customer. Create anyway needs a reason of up to 500 characters that is kept in the audit log. There is no merge action in the Workspace yet; records merged elsewhere appear read-only and point to the surviving customer."
+    },
+    {
+      "title": "Verified identity fields lock",
+      "body": "Once a customer's KYB verification is approved, the legal name, PAN/VAT number, and country become read-only on the edit form."
+    },
+    {
+      "title": "Nepal PAN format",
+      "body": "When the country is NP, the PAN field accepts exactly 9 digits (for example, 601234567). Other countries accept a free-text VAT number of up to 20 characters (for example, VAT-1234567)."
+    },
+    {
+      "title": "Terms are per legal entity",
+      "body": "Payment terms and credit limits are stored per acting legal entity in NPR (Nepalese Rupee). A limit of 0.00 is a real limit; No limit means orders are never held for credit. When a sales order is confirmed, open receivables plus that order are compared with the limit, and an over-limit order needs a credit override first."
+    },
+    {
+      "title": "Contacts and portal access",
+      "body": "A customer has exactly one main contact and at least one contact with an email. Portal invites require approved KYB, only offer existing contacts with an email, and the first portal admin must be invited by the customer's account owner."
+    }
+  ],
+  "bodyMarkdown": "## Working with customers\n\nThe page at **CRM → Customers** is titled **Customers**. With edit access you can pick **Import from CSV** for a bulk upload or **Add customer** to create one record. Each customer profile has **Contacts** and **Terms by legal entity** tabs, plus a right rail with **Commercial terms** and **Verification** cards.\n\n### Nepal fixtures\n\nUse fictional demo data such as Himalayan Traders Pvt. Ltd., PAN 601234567, Kathmandu, Nepal. Amounts use NPR with lakh/crore grouping (for example, NPR 1,00,000.00), and dates can be recorded in BS (Bikram Sambat: Nepali calendar) alongside AD dates.",
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-create-a-customer-organization",
+      "title": "How do I create a customer organization?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a single customer with a primary contact, address, and PAN/VAT details."
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-manage-customer-contacts",
+      "title": "How do I add, edit, or remove a customer's contacts?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/overview",
+      "title": "KYB Verification Hub overview",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/customers/imports-overview",
+      "title": "Bulk CSV imports overview",
+      "type": "overview",
+      "estimatedMinutes": 2
+    }
+  ]
+}

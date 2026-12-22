@@ -1,0 +1,101 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/revise-a-contract",
+    "title": "How to revise a contract into a new version",
+    "shortTitle": "Revise a contract",
+    "description": "Create a new draft version copied from the current contract version, keeping the old version in history with your reason recorded.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.draft"],
+    "prerequisites": [
+      "You have contract.draft and contract.can.revise.",
+      "The contract is not terminated and no version is already in progress.",
+      "All clause edits are saved."
+    ],
+    "keywords": ["contract", "revise", "new version", "history", "reason", "draft"],
+    "lastVerified": "2026-12-21",
+    "order": 56,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-revise",
+      "title": "Click Revise in the contract header",
+      "summary": "Open the contract under CRM → Contracts and click Revise. The dialog Revise `<number>`? explains A new draft version is made from this one. The current version stays as it is in the history.",
+      "uiTargets": ["CRM → Contracts", "Revise", "Revise `<number>`?"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter a reason for the new version",
+      "summary": "Fill Reason for the new version (required, up to 1,000 characters) and click Revise. Wait through Making the new version.",
+      "uiTargets": ["Reason for the new version", "Revise"]
+    },
+    {
+      "id": "finish",
+      "title": "Close the done state and review the new version",
+      "summary": "The dialog reads New version created. Close this to see it. Click Done; the page refreshes with the new current version and its Reason for this version fact. Edit clauses and submit when ready.",
+      "uiTargets": ["Done", "Reason for this version"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New Draft version created; previous version remains in the Versions table",
+    "toastCopy": "New version created.",
+    "redirectPath": "/contracts/{id}",
+    "downstreamEffects": [
+      "The new version carries the Reason for this version fact.",
+      "The old version stays in the Versions table as history.",
+      "You can edit clauses and submit the new draft version."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Revise button disabled?",
+      "answer": "The clause editor has unsaved changes. Save the clauses first; the disabled reason reads Save the clauses before changing the contract."
+    },
+    {
+      "question": "Why does revising say A version of this contract is already in progress?",
+      "answer": "Only one version may be live at a time. Finish or discard the live version before creating another revision. If the contract cannot be revised now or is not active, it may already be terminated or in a state that blocks revisions."
+    },
+    {
+      "question": "Why does the dialog ask to reload?",
+      "answer": "The contract changed after you opened it. Use Reload this contract to see the current version before trying again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/edit-contract-clauses",
+      "title": "How to edit and save a contract's clauses",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit the new draft version's clause text."
+    },
+    {
+      "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+      "title": "How to submit a contract for approval",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Submit the revised version to approval."
+    },
+    {
+      "slug": "workspace/crm/contracts/terminate-a-contract",
+      "title": "How to terminate an active contract",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "End an active contract; terminated contracts cannot be revised."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See version history and lifecycle rules."
+    }
+  ]
+}

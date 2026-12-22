@@ -1,0 +1,108 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/sales-purchasing/how-to-configure-purchasing-rules",
+    "title": "How to configure purchasing rules and approval bands",
+    "shortTitle": "Configure purchasing rules",
+    "description": "Set sourcing quote counts, three-quote exemptions, bill matching tolerances, default purchase order terms, vendor reminders, and approval bands.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/purchasing",
+    "sidebarPath": "Settings → Sales and purchasing → Purchasing",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as a Founder with permission to change company settings."
+    ],
+    "keywords": ["purchasing rules", "sourcing", "quote exemption", "bill matching tolerance", "PO terms", "approval bands", "NPR"],
+    "lastVerified": "2026-12-21",
+    "order": 413,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-purchasing-settings",
+      "title": "Open Purchasing settings",
+      "summary": "In the sidebar, go to Settings → Sales and purchasing → Purchasing. Six cards are shown: Sourcing, Three-quote exemption, Bill matching tolerance, Purchase order terms, Acknowledgement reminder, and Approval bands.",
+      "uiTargets": ["Settings → Sales and purchasing → Purchasing"]
+    },
+    {
+      "id": "set-sourcing-and-exemption",
+      "title": "Set sourcing quote count and the one-quote exemption",
+      "summary": "Under Sourcing, set Quotes needed before a recommendation from 1 to 10; asking for fewer requires a written reason. Under Three-quote exemption, optionally enter One quote is enough at or below (NPR).",
+      "uiTargets": ["Quotes needed before a recommendation", "One quote is enough at or below (NPR)"]
+    },
+    {
+      "id": "set-bill-matching-tolerances",
+      "title": "Set bill matching tolerances",
+      "summary": "Under Bill matching tolerance, enter Quantity tolerance (%), Price tolerance (%), Price tolerance (NPR), and Tax difference allowed per line (NPR) to define what a vendor bill may differ by before it is flagged.",
+      "uiTargets": ["Quantity tolerance", "Price tolerance", "Price tolerance (NPR)", "Tax difference allowed per line (NPR)"]
+    },
+    {
+      "id": "set-purchase-order-terms",
+      "title": "Enter default purchase order terms",
+      "summary": "Under Purchase order terms, type the Default terms and conditions (up to 10,000 characters). Business OS copies this text onto each new purchase order.",
+      "uiTargets": ["Default terms and conditions"]
+    },
+    {
+      "id": "set-reminder-and-approval-bands",
+      "title": "Set the reminder delay and approval bands",
+      "summary": "Under Acknowledgement reminder, enter Remind the vendor after (days) from 1 to 60. Under Approval bands, enter Management approval above (NPR) and Founder approval above (NPR).",
+      "uiTargets": ["Remind the vendor after (days)", "Management approval above (NPR)", "Founder approval above (NPR)"]
+    },
+    {
+      "id": "save-purchasing-rules",
+      "title": "Save the purchasing settings",
+      "summary": "Use the sticky action bar to confirm the unsaved-change count and click Save. Use Discard to revert your edits, or reset an individual field to its default.",
+      "uiTargets": ["Save", "Discard"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Unsaved purchasing rules → Saved settings",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/purchasing",
+    "downstreamEffects": [
+      "Future purchase orders copy the new default terms and conditions.",
+      "Future bill matching checks use the new tolerances.",
+      "Future purchase orders route approvals using the new Management and Founder bands.",
+      "Future acknowledgement reminders wait the configured number of days."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does an existing purchase order still show old terms?",
+      "answer": "Default terms are copied onto new purchase orders only. Purchase orders already created keep the wording they were issued with."
+    },
+    {
+      "question": "Can I leave the three-quote exemption amount empty?",
+      "answer": "Yes. The One quote is enough at or below (NPR) field is optional, so you can leave it blank if one quote is never enough."
+    },
+    {
+      "question": "Who can change purchasing settings?",
+      "answer": "Only a person with permission to change company settings (Founder) can open and save this page. Other roles work within the configured rules."
+    },
+    {
+      "question": "Why did my save fail with a conflict notice?",
+      "answer": "Settings are versioned. When someone else saves first, the page refuses your save and asks you to reload to see their changes before trying again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/sales-purchasing/purchasing-settings-overview",
+      "title": "Purchasing settings overview",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Review every card and rule on the Purchasing settings page."
+    },
+    {
+      "slug": "workspace/settings/sales-purchasing/how-to-configure-sales-defaults",
+      "title": "How to configure sales defaults",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Configure lead ownership, quotation defaults, billing schedules, and holds."
+    }
+  ]
+}

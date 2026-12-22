@@ -1,0 +1,81 @@
+{
+  "frontmatter": {
+    "slug": "workspace/insights/how-to-view-lost-deals",
+    "title": "How to view the Lost deals report",
+    "shortTitle": "View lost deals",
+    "description": "See deals marked Lost over the trailing 12 months, counted by lost reason and by the month they were lost.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "insights",
+    "roles": ["management", "finance", "accountant", "sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/reports/lost-deals",
+    "sidebarPath": "Insights → Reports",
+    "permissions": ["crm.opportunity.read"],
+    "prerequisites": [
+      "You hold crm.opportunity.read (Management, Finance, Accountant, Sales for own deals, Founder).",
+      "At least one opportunity you can open was marked Lost in the last 12 months for rows to appear."
+    ],
+    "keywords": ["lost deals", "lost reasons", "opportunities", "won lost", "monthly counts", "retired reason"],
+    "lastVerified": "2026-12-21",
+    "order": 13,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-lost-deals",
+      "title": "Open Lost deals from the Reports hub",
+      "summary": "Go to Insights → Reports (/reports) and click the Lost deals card, or visit /reports/lost-deals. The header describes deals marked lost, by reason and month, for the period (last 12 months by default).",
+      "uiTargets": ["Insights → Reports", "Lost deals"]
+    },
+    {
+      "id": "read-table",
+      "title": "Read the reason rows and month columns",
+      "summary": "Each row is a lost reason (retired reasons are marked (retired); missing reasons show as No reason given) with a count per month column (for example Nov 2026) and a Total column. The footer Total row sums the columns.",
+      "uiTargets": ["Reason", "Total"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — no opportunities change",
+    "downstreamEffects": [
+      "Counts include only deals the caller is allowed to open, scoped to your read access.",
+      "The period covers the trailing 12 months."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say my roles do not include opportunities?",
+      "answer": "Lost deals needs crm.opportunity.read. Ask an administrator if you need access to deals."
+    },
+    {
+      "question": "Why does the report show No lost deals in this period?",
+      "answer": "No opportunity you can open was marked Lost in the last 12 months. A deal appears here once it is marked lost."
+    },
+    {
+      "question": "Why did the report fail to load?",
+      "answer": "The load failed; select Reload lost deals to try again. There is no export or CSV button on this report."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/insights/how-to-run-a-report",
+      "title": "How to browse and run a report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/insights/how-to-use-commercial-dashboard",
+      "title": "How to use the Commercial dashboard",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/insights/reports",
+      "title": "Reports & insights",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/stock-counts",
+    "title": "Stock Counts",
+    "shortTitle": "Stock counts",
+    "description": "Count stock on the shelf, compare counted quantities and serials with the system, and turn differences into one approvable stock adjustment.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "operations_head",
+      "warehouse",
+      "procurement",
+      "pmo",
+      "sales",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/counts",
+    "sidebarPath": "Inventory → Stock tasks → Counts",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.count.manage",
+      "inventory.count.enter"
+    ],
+    "prerequisites": [
+      "At least one active warehouse with storage or quarantine locations holds stock records.",
+      "Counters hold inventory.count.enter and a different reviewer holds inventory.count.manage.",
+      "The Stock adjustment approval workflow is published so a count with differences can raise its adjustment."
+    ],
+    "keywords": [
+      "stock count",
+      "cycle count",
+      "physical count",
+      "count sheet",
+      "blind count",
+      "variance",
+      "adjustment",
+      "count review"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/counts`** — the Counts list under Stock tasks. Filters cover Status, Warehouse and a Count number search. The table shows Number, Warehouse, Scope, Status, Counted (\"x of y\") and Variance. The New count button appears for staff with `inventory.count.manage`.\n- **`/inventory/counts/new`** — the count setup form for Warehouse, Scope (Everything, Chosen locations or Chosen categories) and the blind-count option.\n- **`/inventory/counts/{id}`** — the count detail. Facts show Warehouse, Scope, Hidden quantities yes or no, Started, Submitted and, once raised, a link to the linked adjustment. The page holds the Count sheet (when Counting), the read-only Count lines table, the Review panel (when Submitted) and the **Count sheet** files panel.\n\n## How a count works\n\n1. Create the count: it stays a **Draft** with no lines yet.\n2. **Start** snapshots every stock balance in the chosen warehouse scope (storage and quarantine locations only; in-transit locations are excluded), creates the count lines and issues the CNT number.\n3. Counters enter quantities or serial numbers and **Save counts** as they go.\n4. **Submit** requires a count on every line, then reads the system quantities and computes variance (missing and unexpected serials are listed on the line).\n5. **Review** needs a different person from the only counter. No differences closes the count. Differences require a clean signed count sheet and create one stock adjustment with reason Count variance, note \"Stock count {number}\", routed to the normal stock adjustment approval workflow. The count moves to **Adjustment waiting** and closes when that adjustment is approved or rejected.\n\n## Variance and the list column\n\nVariance quantity and value are computed at submit time and shown on the submitted count and its lines. The Variance column in the Counts list shows a dash; open the count to read the figures. Count links to the resulting adjustment appear in the detail Facts once review creates it.",
+  "atAGlance": {
+    "where": "Inventory → Stock tasks → Counts (/inventory/counts)",
+    "who": "Accountant and Operations Head manage counts by default; Warehouse enters and submits them. Any stock reader can view counts.",
+    "connectsTo": "Stock on Hand, Stock Movements, Stock Adjustments, and Settings → Inventory → Stock rules."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Warehouse and scope chosen; no lines exist until Start."
+    },
+    {
+      "label": "Counting",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Lines snapshotted from current stock balances and numbered; counters save quantities or serials."
+    },
+    {
+      "label": "Submitted",
+      "tone": "warning",
+      "branch": "main",
+      "note": "System quantities read and variance frozen; a different reviewer must review."
+    },
+    {
+      "label": "Adjustment waiting",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Differences created one draft-and-submitted stock adjustment; waiting on its approvers."
+    },
+    {
+      "label": "Closed",
+      "tone": "success",
+      "branch": "main",
+      "note": "No differences on review, or the linked adjustment was approved or rejected."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Cancelled from Draft or Counting; counted quantities are kept but stock never changes."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access: manage, enter, review and approve the resulting adjustment."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads counts; approves the resulting stock adjustment at the Management step when the limit applies."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads counts; base approver for the resulting stock adjustment."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates, starts, reviews and cancels counts. Entering and submitting lines also needs inventory.count.enter."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages and reviews counts; entering and submitting lines also needs inventory.count.enter."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Enters and saves count lines, submits, attaches the count sheet. No create, start, review or cancel by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    }
+  ],
+  "makerCheckerNote": "Separation of Duties (SoD: one person prepares, another approves) applies twice. If one person entered every counted line, that person cannot review the count (\"Someone other than the only counter must review this count.\"). The adjustment raised by review is then routed to Finance and, above the Management limit, Management, excluding the count's counters.",
+  "keyRules": [
+    {
+      "title": "Lines appear only after Start",
+      "body": "Creating a count saves the warehouse and scope as a Draft. Start snapshots current stock balances into lines and issues the CNT number. A scope with no stock records fails with \"Nothing to count: the chosen places hold no stock records.\""
+    },
+    {
+      "title": "Countable places",
+      "body": "Counts cover storage and quarantine locations only. Stock in transit is not on a shelf and is excluded. The scope can cover Everything in the warehouse, up to 200 chosen locations, or up to 200 chosen categories."
+    },
+    {
+      "title": "Blind counts hide expected quantities",
+      "body": "The new-count checkbox \"Hide the system quantity while counting\" starts from the default in Settings → Inventory → Stock rules. Counters can be kept from seeing system quantities while counting; the reviewer always sees both counted and system quantities during review."
+    },
+    {
+      "title": "Every line must be counted before submit",
+      "body": "Submit refuses unfinished lines with \"Enter a count for every line before you submit (N left).\" Submit is final: system quantities are read and the count can no longer be changed."
+    },
+    {
+      "title": "Review with differences needs the signed sheet",
+      "body": "A review with quantity or serial differences requires a clean attached count sheet (\"Attach the signed count sheet, and wait until it has been checked, before you review a count with differences.\"). With no differences, Review simply closes the count."
+    },
+    {
+      "title": "One adjustment for all differences",
+      "body": "Review creates one stock adjustment with reason Count variance, note \"Stock count {number}\", the clean count sheet attached as evidence, and source \"Stock count\". The count status becomes Adjustment waiting until that adjustment is approved or rejected, then Closed."
+    },
+    {
+      "title": "Permissions are split between manage and enter",
+      "body": "inventory.count.manage covers create, start, review, cancel and attaching sheets. inventory.count.enter covers entering and saving lines, submitting and attaching sheets. Holding only one of them hides the other actions."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-count",
+      "title": "How do I create a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose the warehouse, scope and blind option."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-enter-and-save-count-lines",
+      "title": "How do I enter and save counted quantities?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-and-review-a-stock-count",
+      "title": "How do I submit and review a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-cancel-a-stock-count",
+      "title": "How do I cancel a stock count?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how count differences become an approvable adjustment."
+    }
+  ]
+}

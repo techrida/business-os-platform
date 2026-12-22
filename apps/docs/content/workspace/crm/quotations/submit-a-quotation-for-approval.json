@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+    "title": "How to submit a quotation for approval",
+    "shortTitle": "Submit for approval",
+    "description": "Send a saved quotation draft or returned version to its approval route and lock editing until approvers decide.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]/edit",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.submit", "quotation.draft"],
+    "prerequisites": [
+      "You have quotation.submit and can edit the version (quotation.draft or canEdit).",
+      "The version is Draft or Returned, has at least one line, a valid payment schedule, a fresh FX (foreign exchange) rate for non-NPR currency, and an eligible approval route."
+    ],
+    "keywords": ["quotation", "submit", "approval", "Inbox", "Approver for step", "maker-checker", "separation of duties"],
+    "lastVerified": "2026-12-21",
+    "order": 36,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Who approves\n\nThe server computes the route from the quotation value and rules. By default, quotes above NPR 1,00,000 route to Management and above NPR 10,00,000 to Founder, with extra steps for discounts above 12% or non-standard terms. Approvers act in Work → Inbox, and the preparer cannot approve their own quotation.",
+  "steps": [
+    {
+      "id": "ensure-saved",
+      "title": "Confirm the builder shows All changes saved",
+      "summary": "At /quotations/{id}/edit, check the save status. If it reads Unsaved changes, click Save draft first; submitting an unsaved quotation is refused with Save the draft before submitting, so the approvers see what you see.",
+      "uiTargets": ["All changes saved", "Save draft"]
+    },
+    {
+      "id": "review-approval-requirements",
+      "title": "Review Approval requirements and pick an approver",
+      "summary": "Open Approval requirements to see each approval step and eligible staff. Optionally pick an Approver for step N; you cannot choose yourself, and leaving it empty lets anyone eligible decide. People without email show a No email badge and receive only an Inbox item and bell notice.",
+      "uiTargets": ["Approval requirements", "Approver for step N", "No email"]
+    },
+    {
+      "id": "submit",
+      "title": "Click Submit for approval and confirm",
+      "summary": "Click Submit for approval, review the steps in the Submit this quotation for approval? dialog (Editing is locked while approval is pending. If the approver returns it, you can change it and submit again.), then click Submit quotation. Choose Keep editing to cancel.",
+      "uiTargets": ["Submit for approval", "Submit this quotation for approval?", "Submit quotation", "Keep editing"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft or Returned → Awaiting approval (submitted)",
+    "toastCopy": "Submitted for approval.",
+    "redirectPath": "/quotations/{id}/edit?submitted=1",
+    "downstreamEffects": [
+      "Editing is locked and the page shows Approval pending with You will get a notification when it is decided.",
+      "The approval request appears in approvers' Work → Inbox with the Quotations chip.",
+      "Status history records the submission; if returned, the requester can edit and resubmit."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Submit say Save the draft before submitting?",
+      "answer": "The form has unsaved changes. Save the draft first so approvers see the same content you see, then submit again."
+    },
+    {
+      "question": "Why is submission refused with An approval step has no eligible approvers?",
+      "answer": "Nobody matches the computed route, or the chosen approver is not valid. Messages include No one can approve this right now. Ask an admin to check the approvers for this route., Approvals for quotations aren't set up yet. Ask an admin., and The chosen approver cannot approve this quotation. Choose someone else. Nothing was submitted."
+    },
+    {
+      "question": "Why does the route show a currency or schedule refusal?",
+      "answer": "A disabled currency, an exchange rate older than 7 days, a schedule that does not total 100%, or a milestone rounding to NPR 0.00 blocks submission. Fix the highlighted issue and save before submitting; Nothing was submitted."
+    },
+    {
+      "question": "Why does it say This was already submitted with different content?",
+      "answer": "Another submission with different content already happened since this form was loaded. Reload the page and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/approve-return-or-reject-a-quotation-in-inbox",
+      "title": "How to approve, return, or reject a quotation approval request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide the request as an eligible approver in Work → Inbox."
+    },
+    {
+      "slug": "workspace/crm/quotations/edit-a-returned-quotation-and-resubmit",
+      "title": "How to edit a returned quotation and resubmit it",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Fix a returned quotation and send it back for approval."
+    },
+    {
+      "slug": "workspace/crm/quotations/send-a-quotation-to-the-customer",
+      "title": "How to send a quotation to the customer",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the approved quotation by portal email link."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See submit guards, approval bands, and states."
+    }
+  ]
+}

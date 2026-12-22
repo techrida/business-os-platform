@@ -1,0 +1,125 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+    "title": "How do I score quotations and recommend one?",
+    "shortTitle": "Score and recommend",
+    "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/procurement/rfqs/[id]",
+    "sidebarPath": "Purchasing → RFQs → Recommend a quotation",
+    "permissions": [
+      "procurement.sourcing"
+    ],
+    "prerequisites": [
+      "You hold procurement.sourcing.",
+      "The RFQ is Open or Closed with at least one quotation recorded.",
+      "Have the recommendation rationale ready; emergencies need a vendor rationale and fewer quotes need an exception reason."
+    ],
+    "keywords": [
+      "score quotations",
+      "recommend quotation",
+      "criterion",
+      "0 to 100",
+      "fewer quotations",
+      "emergency purchase",
+      "RFQ"
+    ],
+    "order": 45
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "save-scores",
+      "title": "Score each quotation in Score the quotations",
+      "summary": "Under Score {vendor} fill Criterion 1 and Score 1 (0 to 100, up to 2 decimals). Use Add criterion or Remove last criterion and click Save scores. Toast: \"Scores saved. The average for this quotation is now {n}.\"",
+      "uiTargets": [
+        "Score the quotations",
+        "Criterion 1",
+        "Score 1",
+        "Add criterion",
+        "Save scores"
+      ]
+    },
+    {
+      "id": "fill-recommendation",
+      "title": "Fill Recommend a quotation",
+      "summary": "Choose the Quotation (vendor + total), fill Why this quotation (\"Shown to the approvers with the recommendation.\"). For an emergency request also fill Why this vendor (emergency purchase). If there are fewer quotes than the company minimum, fill If fewer quotations than required.",
+      "uiTargets": [
+        "Recommend a quotation",
+        "Quotation",
+        "Why this quotation",
+        "Why this vendor (emergency purchase)",
+        "If fewer quotations than required"
+      ]
+    },
+    {
+      "id": "recommend",
+      "title": "Click Recommend this quotation",
+      "summary": "Click Recommend this quotation. Redirect to ?recommended=1 with the notice \"The quotation was recommended.\" The RFQ becomes Recommended and the quotation shows the Recommended badge.",
+      "uiTargets": [
+        "Recommend this quotation"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "RFQ Open/Closed → Recommended",
+    "toastCopy": "The quotation was recommended.",
+    "redirectPath": "/procurement/rfqs/{id}?recommended=1",
+    "downstreamEffects": [
+      "The detail page shows Recommended quotation, Why this one and Why fewer quotations facts.",
+      "The RFQ stops accepting quotations and revisions.",
+      "Submit for commitment approval appears if the purchase request is still in Sourcing."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the platform refuse my recommendation for too few quotations?",
+      "answer": "The company minimum (procurement.min_quotes) is not met and the low-value exemption does not apply. Fill If fewer quotations than required and try again; otherwise the API returns 409 FEWER_THAN_MIN_QUOTES (\"There are fewer quotations than the minimum. Say why you are recommending one anyway, then try again.\")."
+    },
+    {
+      "question": "Why can I not replace the recommended quotation?",
+      "answer": "A recommended quotation cannot be replaced or revised. If the recommendation is wrong, ask an approver to return the commitment in Inbox, which reopens the RFQ to Open, then recommend again."
+    },
+    {
+      "question": "Why is my emergency recommendation refused?",
+      "answer": "Emergency purchase requests require Why this vendor (emergency purchase) before recommending. Fill that field and click Recommend this quotation again."
+    },
+    {
+      "question": "Why are the scores or recommendation not shown as saved?",
+      "answer": "A refusal shows \"The recommendation was not saved\". Check the required rationale fields, make sure the RFQ is Open or Closed, and that it is not already Recommended (which hides the decisions panel)."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/compare-quotations",
+      "title": "How do I compare quotations line by line?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read the Compare lines matrix of unit prices, line totals in NPR, variances against estimate and lowest price."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/commit-and-extend-deadline",
+      "title": "How do I submit a recommendation for commitment approval or extend the deadline?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a recommended quotation for commitment approval or extend an open RFQ deadline in Kathmandu time."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    }
+  ]
+}

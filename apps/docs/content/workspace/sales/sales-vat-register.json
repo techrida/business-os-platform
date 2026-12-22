@@ -1,0 +1,124 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/sales-vat-register",
+    "title": "Sales VAT register",
+    "shortTitle": "Sales VAT register",
+    "description": "Review VAT (Value Added Tax) on issued sales invoices and notes by issue date, with NPR equivalents and a CSV export for filing.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/invoices/vat-register",
+    "sidebarPath": "Finance → Tax → Sales VAT",
+    "permissions": ["vat.sales.read"],
+    "prerequisites": [],
+    "keywords": ["VAT", "sales VAT", "tax register", "CSV export", "13%", "PAN", "BS date", "filing", "credit note", "debit note"],
+    "lastVerified": "2026-12-21",
+    "order": 32,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Tax → Sales VAT tab (/invoices/vat-register)",
+    "who": "Accountant, Finance and the Founder (vat.sales.read) can view the register and export its CSV.",
+    "connectsTo": "Issued tax invoices, credit notes and debit notes, and the Purchase VAT tab beside it."
+  },
+  "stateFlow": [
+    {
+      "label": "Choose a period",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "From (AD) and To (AD) are required; the end date must be on or after the start date."
+    },
+    {
+      "label": "Show register",
+      "tone": "info",
+      "branch": "main",
+      "note": "Server totals and per-currency cards load; the URL carries from and to."
+    },
+    {
+      "label": "No issued documents",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Empty period shows No issued documents in this period; drafts, proformas and discarded documents never appear."
+    },
+    {
+      "label": "Export CSV",
+      "tone": "success",
+      "branch": "main",
+      "note": "Downloads sales-vat-{from}-{to}.csv using the same server totals as the on-screen table."
+    },
+    {
+      "label": "Permission or period refusal",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Missing role shows an info alert; a blank, reversed or invalid period returns a warning or a 400 JSON message on the CSV route."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the register and exports CSV for filing."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the register and exports CSV for filing."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Holds every permission at all scopes."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Only issued documents count",
+      "body": "The register includes issued tax invoices, credit notes as negative rows and debit notes as positive rows, filtered by AD issue date. Drafts, proformas and discarded documents are excluded."
+    },
+    {
+      "title": "Per-currency totals plus one NPR filing total",
+      "body": "Totals are never added across currencies on the cards. Each row also shows its NPR equivalent at the exchange rate frozen at issue, and one NPR filing total across currencies closes the table and CSV."
+    },
+    {
+      "title": "Dates are chosen in AD",
+      "body": "The period uses From (AD) and To (AD) date pickers only, with no BS input or period presets. Every row shows the BS date alongside the AD issue date."
+    },
+    {
+      "title": "CSV download is the one export here",
+      "body": "The panel header has an Export CSV button that streams sales-vat-{from}-{to}.csv with a UTF-8 BOM and formula-safe cells. General Reports pages have no export button."
+    }
+  ],
+  "bodyMarkdown": "## Reading the register\n\nChoose From (AD) and To (AD) and click **Show register**. The cards show taxable sales and VAT charged for the selected currency, plus taxable sales and VAT charged as NPR equivalents across all currencies.\n\n### Table columns\n\nThe table lists BS date, Document, Buyer and PAN (Permanent Account Number), Currency, Taxable, VAT, Exempt, Zero-rated, Total and Rate to NPR, followed by the NPR columns.\n\n### CSV export\n\nClick **Export CSV** in the Sales VAT panel header. The download uses the same server totals as the table and starts immediately.",
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-sales-vat-register-export",
+      "title": "How to view the Sales VAT register and export CSV",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Pick a period, read the totals and download the filing CSV."
+    },
+    {
+      "slug": "workspace/sales/invoices",
+      "title": "Invoices, credit notes & debit notes",
+      "type": "overview",
+      "estimatedMinutes": 6,
+      "description": "See how issued tax invoices and notes are created."
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue the documents that feed this register."
+    }
+  ]
+}

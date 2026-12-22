@@ -1,0 +1,126 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/employee-payables-overview",
+    "title": "Employee payables",
+    "shortTitle": "Employee payables",
+    "description": "See employee expense claims, advance disbursements and refunds due waiting for payment, and record payouts with proof.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/employees",
+    "sidebarPath": "Finance → Payments → Employee payouts",
+    "permissions": ["payables.payout.record", "expense.read"],
+    "prerequisites": [],
+    "keywords": ["employee payables", "employee payouts", "expense claim", "advance", "refund due", "NPR", "bank transfer", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 635,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Groups and items\n\nThe table is grouped by employee and direction. Each group header shows the employee name, **Open total** in NPR, the bank account ending and the **Record payment** or **Record money received** button when open items exist. Items show **Employee**, **Item** (source number), **Kind** (Expense claim, Advance or Refund due), **Amount (NPR)**, **Status** (Waiting or Payment recorded) and **Bank account**. A payment-recorded item links to its payment on /payables/payouts/{id}.\n\n## After recording\n\nRecording creates a recorded payment that a second person confirms on the payment page or in a payment batch. Confirming it marks the claim paid or settles the advance handoff.",
+  "atAGlance": {
+    "where": "Finance → Payments → Employee payouts (/payables/employees), titled Employee payables",
+    "who": "Finance staff holding both the payables payout record live grant and the expense read live grant; confirmation happens on the payment page.",
+    "connectsTo": "Expense claims, travel advances, employee payment handoffs and Payments made."
+  },
+  "stateFlow": [
+    {
+      "label": "Waiting",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Open handoff waiting for an employee payment."
+    },
+    {
+      "label": "Payment recorded",
+      "tone": "info",
+      "branch": "main",
+      "note": "A recorded payment was created and links to its payment detail."
+    },
+    {
+      "label": "Confirmed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Second person confirms the payment; the claim or handoff settles."
+    },
+    {
+      "label": "Nothing waiting for payment.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Shown when no employee handoff is open."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Records employee payments; the second person confirms on the payment page."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Records or confirms employee payments according to live grants."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Needs both required grants; confirms with payout confirm access."
+    }
+  ],
+  "makerCheckerNote": "Recording an employee payment creates a recorded payment; a second person must confirm it before the claim shows paid. The API enforces separation of duties at confirmation.",
+  "keyRules": [
+    {
+      "title": "Two live grants required",
+      "body": "The page checks payables payout record and expense read live grants. Without them it shows \"Your roles do not include employee payments.\" or a load error."
+    },
+    {
+      "title": "One employee and one direction per payment",
+      "body": "Items are grouped by employee and pay or collect direction. The dialog records one group at a time and offers every open item in that group, ticked by default."
+    },
+    {
+      "title": "Record dialog fields",
+      "body": "Choose the open items, Paid on (defaults to today), an active NPR bank Account, Method (all payment methods except cash and cheque), an optional Reference up to 80 characters and optional Proof files (PDF or image, up to 5). Submit records the payment."
+    },
+    {
+      "title": "Proof is optional here",
+      "body": "A bank slip or receipt can be uploaded while recording, but the confirmation step still requires a clean proof file on the payment page."
+    },
+    {
+      "title": "Done message",
+      "body": "After recording, the dialog says \"The payment was recorded. A second person must confirm it.\" or, for money received, \"The money received was recorded. A second person must confirm it.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/payments-made-overview",
+      "title": "Payments made",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-manage-a-travel-advance",
+      "title": "How to manage a travel advance",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/all-expenses-overview",
+      "title": "All expenses",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/expense-advances-overview",
+      "title": "Travel advances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

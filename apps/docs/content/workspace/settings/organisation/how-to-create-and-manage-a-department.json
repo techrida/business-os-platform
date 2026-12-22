@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-create-and-manage-a-department",
+    "title": "How to create and manage a department",
+    "shortTitle": "Manage a department",
+    "description": "Create a department with an optional head, add people and set their levels, then rename, retire or restore the department.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/departments",
+    "sidebarPath": "Settings → Organisation → Departments",
+    "permissions": [
+      "admin.roles.write"
+    ],
+    "prerequisites": [
+      "Your roles include the live access write permission; otherwise the page is read-only.",
+      "You know the department name and who should lead or join it."
+    ],
+    "keywords": [
+      "new department",
+      "department head",
+      "add people",
+      "level",
+      "rename department",
+      "retire department",
+      "restore"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 21,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-departments",
+      "title": "Open Departments and click + New department",
+      "summary": "Go to Settings → Organisation → Departments and select + New department in the header.",
+      "uiTargets": [
+        "Settings → Organisation → Departments",
+        "+ New department"
+      ]
+    },
+    {
+      "id": "create-department",
+      "title": "Enter Name and optionally pick a Head",
+      "summary": "In the New department dialog enter the Name and optionally choose a Head (placeholder No head; hint \"The head sees all of this department's work.\"). Submit to create it; the toast reports \"{name} created.\".",
+      "uiTargets": [
+        "Name",
+        "Head",
+        "No head"
+      ]
+    },
+    {
+      "id": "manage-people",
+      "title": "Open the department and manage its people",
+      "summary": "Click the department name to open its detail page. In the People panel use Add people to move someone in, set the Department head, set each member's Level or job title, or remove a person.",
+      "uiTargets": [
+        "People",
+        "Add people",
+        "Department head",
+        "Level",
+        "Search members"
+      ]
+    },
+    {
+      "id": "rename-retire-restore",
+      "title": "Rename, Retire or Restore from the department header",
+      "summary": "Use Rename (dialog Rename {name}) to change the name, Retire to close the department and choose where members go (an active department or no department), or Restore to bring a retired department back.",
+      "uiTargets": [
+        "Rename",
+        "Retire",
+        "Restore"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Retiring asks about members",
+        "body": "Before a department retires you must choose whether its members move to another active department or are left with no department."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Department created, updated, Active → Retired, or Retired → Active",
+    "toastCopy": "{name} created. / Renamed to {name}. / {name} retired.",
+    "redirectPath": "/settings/departments",
+    "downstreamEffects": [
+      "The department appears in the list with Active or Retired status and its head, managers and member counts.",
+      "People moved into the department update their access visibility and any approval routing that uses the department head.",
+      "Retired departments stay read-only with their history under the same name."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I edit the department?",
+      "answer": "Your roles lack the live access write permission. The page shows \"You do not have permission to change departments.\""
+    },
+    {
+      "question": "Why does a change show \"Access was changed by someone else. Reload to see the latest.\"?",
+      "answer": "Someone changed access or departmental rules while you were editing. Reload to see the latest state, then reapply your change."
+    },
+    {
+      "question": "What happens to a retired department's records?",
+      "answer": "They stay under the department name and the detail page remains readable. You can restore the department later if needed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/departments-overview",
+      "title": "Departments",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand departments, levels, unassigned people and access effects."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-put-unassigned-people-into-a-department",
+      "title": "How to put unassigned people into a department",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Place active people who have no department yet."
+    }
+  ]
+}

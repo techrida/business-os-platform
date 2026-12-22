@@ -1,0 +1,178 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/submit-a-payment-with-proof",
+    "title": "How do I submit a payment with proof of payment?",
+    "shortTitle": "Submit a payment",
+    "description": "Record a payment in the Customer Portal with amount, method, date, optional TDS, intended invoices, and proof files such as a bank slip.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/payments/new",
+    "sidebarPath": "Billing -> Payments",
+    "permissions": [],
+    "prerequisites": [
+      "Your account is enabled to submit payments.",
+      "You have the bank slip or receipt ready as a PDF or picture, 25 MB or less."
+    ],
+    "keywords": [
+      "submit payment",
+      "proof of payment",
+      "bank slip",
+      "TDS",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 310,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-payment",
+      "title": "Open the payment form",
+      "summary": "From an open invoice select Submit a payment, or go to Billing -> Payments and select Submit a payment.",
+      "uiTargets": [
+        "Submit a payment"
+      ]
+    },
+    {
+      "id": "check-context",
+      "title": "Check the invoice context and amount",
+      "summary": "When you start from an invoice, confirm the line Paying invoice {number} and the prefilled Currency and Amount paid.",
+      "uiTargets": [
+        "Paying invoice",
+        "Currency",
+        "Amount paid"
+      ]
+    },
+    {
+      "id": "choose-method",
+      "title": "Choose how you paid",
+      "summary": "Select How you paid: Bank transfer, QR payment, Wire transfer, Cheque, or Cash.",
+      "uiTargets": [
+        "How you paid"
+      ]
+    },
+    {
+      "id": "set-date-reference",
+      "title": "Set the date and optional bank reference",
+      "summary": "Confirm Date you paid (today or earlier) and optionally enter a Bank reference up to 100 characters.",
+      "uiTargets": [
+        "Date you paid",
+        "Bank reference"
+      ]
+    },
+    {
+      "id": "enter-tds",
+      "title": "Record tax withheld at source if any",
+      "summary": "Open You withheld tax at source (TDS) and enter Tax withheld and Withholding code. The code is required when tax was withheld.",
+      "uiTargets": [
+        "You withheld tax at source (TDS)",
+        "Tax withheld",
+        "Withholding code"
+      ]
+    },
+    {
+      "id": "select-invoices",
+      "title": "Tick the invoices this payment is for",
+      "summary": "Under This payment is for, tick any open invoices the payment covers. Each choice shows the invoice number and open amount.",
+      "uiTargets": [
+        "This payment is for"
+      ]
+    },
+    {
+      "id": "upload-proof",
+      "title": "Upload proof of payment",
+      "summary": "Under Proof of payment, attach one or more bank slips or receipts in PDF, PNG, JPEG, or WebP format, up to 10 files. Wait for uploads to finish and remove any wrong file with Remove.",
+      "uiTargets": [
+        "Proof of payment",
+        "Remove"
+      ]
+    },
+    {
+      "id": "submit-payment",
+      "title": "Select Submit payment",
+      "summary": "Select Submit payment. The button shows Submitting... while the payment is recorded.",
+      "uiTargets": [
+        "Submit payment"
+      ]
+    },
+    {
+      "id": "check-result",
+      "title": "Check the confirmation alert",
+      "summary": "The page redirects to Your payments with the alert Thank you. We have your payment and proof. Our finance team will check it, and its status will change here from \"Awaiting verification\".",
+      "uiTargets": [
+        "Awaiting verification"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New payment: Awaiting verification",
+    "toastCopy": "Thank you. We have your payment and proof.",
+    "redirectPath": "/payments?submitted=1",
+    "downstreamEffects": [
+      "The payment appears in Your payments with status Awaiting verification.",
+      "The finance team sees the payment and proof files for review.",
+      "Invoice balances update only after the finance team verifies and allocates the payment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say my account cannot submit a payment?",
+      "answer": "Your account can view payments but is not enabled to submit one. Ask your company portal administrator if you need to submit payments."
+    },
+    {
+      "question": "Why was my proof file rejected?",
+      "answer": "Each file must be a PDF or a picture (PNG, JPEG, or WebP), not empty, and 25 MB or less. You can attach up to 10 files."
+    },
+    {
+      "question": "What does the message about the payment still being recorded mean?",
+      "answer": "Select Submit payment again after a moment. The payment will only be recorded once."
+    },
+    {
+      "question": "Why does it say one of the invoices I ticked is no longer open?",
+      "answer": "An intended invoice was paid or changed. Reload the page and tick the current open invoices."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Submit a payment with currency, amount, how you paid, payment date, and bank reference.",
+      "Record tax withheld at source with a withholding code when applicable.",
+      "Tick the open invoices the payment covers.",
+      "Attach up to 10 proof files and track the payment status."
+    ],
+    "staysInternal": [
+      "How the finance team checks, verifies, and allocates your payment.",
+      "Internal finance notes and controls."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/track-payment-verification-status",
+      "title": "Track payment verification status",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand each payment status."
+    },
+    {
+      "slug": "portal/customer/payments",
+      "title": "Payments and Proof Submission",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of the payments list and form."
+    },
+    {
+      "slug": "portal/customer/customer-payment-proof-to-verification",
+      "title": "From payment proof to verification",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See how the finance team verifies your payment."
+    }
+  ]
+}

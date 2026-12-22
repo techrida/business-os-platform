@@ -1,0 +1,75 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/shifts-overview",
+    "title": "Shifts",
+    "shortTitle": "Shifts",
+    "description": "Create working-hour shifts with breaks, grace periods, half-day thresholds, and overtime, then assign them to people by weekday.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/people/shifts",
+    "sidebarPath": "Settings → People → Shifts",
+    "permissions": ["attendance.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage attendance configuration (Founder or HR)."
+    ],
+    "keywords": ["shifts", "working hours", "attendance", "grace period", "overtime", "half day", "Kathmandu time", "assignment"],
+    "lastVerified": "2026-12-21",
+    "order": 425,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Shifts and assignments\n\nShifts define the daily schedule used by attendance: start and end times, break, grace periods, full-day and half-day minute thresholds, and overtime. The Who works which shift panel assigns a shift to a person for chosen weekdays over a date range.\n\n## Before assigning\n\nUntil a person has an active shift assignment, attendance shows No shift for their days.",
+  "atAGlance": {
+    "where": "Settings → People → Shifts",
+    "who": "Founders or HR staff with attendance configuration permission create shifts and assign them.",
+    "connectsTo": "Attendance, people records, calendar and holidays, and leave balances."
+  },
+  "stateFlow": [
+    { "label": "Shift saved", "tone": "success", "branch": "main", "note": "Available for assignments." },
+    { "label": "Shift retired", "tone": "warning", "branch": "exception", "note": "No longer offered for new assignments; attendance keeps past records." },
+    { "label": "Assignment active", "tone": "info", "branch": "main", "note": "Attendance reads the assigned shift on the chosen weekdays." },
+    { "label": "No shift", "tone": "neutral", "branch": "exception", "note": "Attendance shows No shift for days without an assignment." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to shifts and assignments." },
+    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Creates shifts and assigns people with attendance configuration permission." },
+    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads shift timings when reviewing attendance." }
+  ],
+  "keyRules": [
+    {
+      "title": "24-hour Kathmandu time",
+      "body": "Starts at and Ends at use the 24-hour clock in Kathmandu time (UTC+05:45). A shift that crosses midnight shows (next day) beside its hours."
+    },
+    {
+      "title": "Default thresholds need confirmation",
+      "body": "Break, grace in and out, full day, half day, and overtime-after minutes come with suggested values marked Default, please confirm until you review and save them."
+    },
+    {
+      "title": "Assignments cover weekdays and dates",
+      "body": "An assignment picks a person (or Everyone), a shift, weekdays (Sunday to Friday by default, Saturday as weekend), a From date, and an optional To date. Leave To empty for no end."
+    },
+    {
+      "title": "Changing an assignment",
+      "body": "In Edit assignment, the person and shift are read-only. Set a last day on the current assignment and create a new assignment to move the person to a different shift."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/how-to-create-shift-and-assign-people",
+      "title": "How to create a shift and assign people to it",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a shift, set thresholds, and assign people to weekdays."
+    },
+    {
+      "slug": "workspace/settings/people/people-calendar-overview",
+      "title": "Calendar and holidays",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Weekend days and holidays that attendance counts around."
+    }
+  ]
+}

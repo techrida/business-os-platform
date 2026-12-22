@@ -1,0 +1,124 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-manage-approval-groups",
+    "title": "How to manage approval groups",
+    "shortTitle": "Manage approval groups",
+    "description": "Create named approval groups, add or remove members with optional Nepal-time windows, and delete groups no longer used by workflow steps.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/workflows",
+    "sidebarPath": "Settings → Organisation → Approval workflows",
+    "permissions": [
+      "approvals.groups.write"
+    ],
+    "prerequisites": [
+      "You hold the approval groups write permission.",
+      "You opened Settings → Organisation → Approval workflows and reached the Approval groups section."
+    ],
+    "keywords": [
+      "approval groups",
+      "create group",
+      "add member",
+      "member window",
+      "delete group",
+      "finance-approvers"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 43,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-approval-groups",
+      "title": "Jump to Approval groups",
+      "summary": "On Approval workflows use the On this page jump navigation or scroll to the Approval groups section. It explains that a group is a named set of people and any member can act on a step that names the group.",
+      "uiTargets": [
+        "Approval groups"
+      ]
+    },
+    {
+      "id": "create-group",
+      "title": "Fill New group and click Create group",
+      "summary": "Under New group enter a Group name and a Key (lowercase pattern [a-z][a-z0-9_.-]{0,63}, placeholder finance-approvers), then click Create group. Success reports \"Created group \"{name}\".\".",
+      "uiTargets": [
+        "New group",
+        "Group name",
+        "Key",
+        "Create group"
+      ]
+    },
+    {
+      "id": "add-member",
+      "title": "Add a member with an optional window",
+      "summary": "On the group panel pick a person in Add a member and optionally set Member from and Member until (optional; Nepal time; outside these dates the person is not an approver), then click Add. Success reports \"Member added.\".",
+      "uiTargets": [
+        "Add a member",
+        "Add",
+        "Member from",
+        "Member until"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Member windows use Nepal time",
+        "body": "Outside the Member from and Member until dates the person cannot act as an approver for this group."
+      }
+    },
+    {
+      "id": "remove-member-or-group",
+      "title": "Remove a member or delete the group",
+      "summary": "Use Remove {name} from {group} to take someone out (\"Member removed.\"). To remove the whole group click Delete group and confirm that the group and its memberships will be removed; success reports \"Group deleted.\".",
+      "uiTargets": [
+        "Remove {name} from {group}",
+        "Delete group"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Group created, updated or deleted",
+    "toastCopy": "Created group \"{name}\". / Member added. / Member removed. / Group deleted.",
+    "redirectPath": "/settings/workflows",
+    "downstreamEffects": [
+      "Workflow steps that name the group can be acted on by any active member of the group.",
+      "Member windows decide during which Nepal-time dates a member counts as an approver.",
+      "Changes to groups are recorded by the app's standard audit behaviour."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't a group member act on an approval?",
+      "answer": "Check the Member from and Member until window on their membership. Outside those dates (Nepal time) the person is not an approver for the group."
+    },
+    {
+      "question": "Why is the Key rejected?",
+      "answer": "Keys must match the lowercase pattern starting with a letter, such as finance-approvers. Use lowercase letters, digits, dots, underscores or hyphens."
+    },
+    {
+      "question": "What happens when I delete a group?",
+      "answer": "The confirm explains that the group and its memberships will be removed. Success reports \"Group deleted.\" Add the members again if the group is needed later."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/approval-workflows-overview",
+      "title": "Approval workflows",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Understand workflows, versions, groups, delegations and Try it."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-create-and-publish-an-approval-workflow",
+      "title": "How to create and publish an approval workflow",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Build steps that can name a group approver."
+    }
+  ]
+}

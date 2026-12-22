@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-link-account-roles-and-links",
+    "title": "How to link account roles and links",
+    "shortTitle": "Link account roles",
+    "description": "Map account roles and bank or expense links to the right chart accounts in the Roles and links view, with dates and approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": [
+      "finance",
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/accounts?view=links",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": [
+      "gl.account.write"
+    ],
+    "prerequisites": [
+      "You have chart write access.",
+      "Active postable accounts exist for the roles and links you need to map."
+    ],
+    "keywords": [
+      "account roles",
+      "links",
+      "chart of accounts",
+      "bank account",
+      "expense account",
+      "roles and links"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 15,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "switch-roles-view",
+      "title": "Switch to Roles and links",
+      "summary": "On Finance → Ledger → Chart of accounts, click the Roles and links view button beside Accounts.",
+      "uiTargets": [
+        "Roles and links"
+      ]
+    },
+    {
+      "id": "save-account-roles",
+      "title": "Map account roles and click Save roles",
+      "summary": "In Account roles, choose an active postable account of the matching type for each role (or leave Not set), enter the required Starts on date, and click Save roles.",
+      "uiTargets": [
+        "Account roles",
+        "Role",
+        "Starts on",
+        "Save roles"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Type and postable checks",
+        "body": "A role accepts only an active postable account of its expected type. Any other choice returns \"Choose a postable, active account.\""
+      }
+    },
+    {
+      "id": "save-links",
+      "title": "Map links and click Save links",
+      "summary": "In the Links panel, pick an account per owner (or Not linked) for each purpose column, then click Save links. Saving roles with no new choice returns \"Choose at least one new account.\"; saving unchanged links returns \"Choose at least one changed link.\"",
+      "uiTargets": [
+        "Links",
+        "Not linked",
+        "Save links"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Account roles and links updated, or sent for approval",
+    "toastCopy": "Roles saved / Links saved (or \"Sent for approval\")",
+    "redirectPath": "/accounting/accounts?view=links",
+    "downstreamEffects": [
+      "Posting defaults and bank and expense account choices follow the new mappings.",
+      "Each role keeps the Starts on date you set for it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my chosen account rejected for a role?",
+      "answer": "The account must be active, postable and match the role's account type. Type mismatches and non-postable accounts are refused."
+    },
+    {
+      "question": "Why didn't Save links or Save roles do anything?",
+      "answer": "Nothing changed. Choose a new account for at least one role or link before saving."
+    },
+    {
+      "question": "Why isn't the account I want in a dropdown?",
+      "answer": "Role dropdowns list only active postable accounts of the right type. Activate or add an account in the Accounts view first."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Learn how the account tree, roles, links and approvals work."
+    },
+    {
+      "slug": "workspace/finance/how-to-add-an-account-to-the-chart-of-accounts",
+      "title": "How to add an account to the chart of accounts",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a new ledger account."
+    },
+    {
+      "slug": "workspace/finance/how-to-edit-or-retire-an-account",
+      "title": "How to edit or retire an account",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Update account details or close an account."
+    }
+  ]
+}

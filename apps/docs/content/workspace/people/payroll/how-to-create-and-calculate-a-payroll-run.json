@@ -1,0 +1,188 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-create-and-calculate-a-payroll-run",
+    "title": "How to create and calculate a payroll run",
+    "shortTitle": "Create & calculate run",
+    "description": "Create a regular, off-cycle, or trial payroll run for an open month, calculate payslips from locked inputs and salaries, inspect problems and payslip lines, and recalculate or cancel.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "finance",
+      "hr",
+      "accountant"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/payroll/runs",
+    "sidebarPath": "People → Payroll → Runs",
+    "permissions": [
+      "payroll.run.read",
+      "payroll.run.prepare"
+    ],
+    "prerequisites": [
+      "The month's payroll-input register is locked.",
+      "Salaries in force, active components, and band tables exist for the period end date.",
+      "payroll.run.prepare is granted to create and calculate; payroll.run.read can view."
+    ],
+    "keywords": [
+      "payroll run",
+      "new run",
+      "calculate",
+      "off-cycle",
+      "trial run",
+      "payslip",
+      "blocker",
+      "NPR",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 171,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-runs",
+      "title": "Open People → Payroll → Runs",
+      "summary": "Go to /payroll/runs. The table lists Month (linked to the run), Version, Kind (Regular or Off-cycle), Status (Draft, Calculated, Waiting for approval, Locked, Superseded, or Cancelled), Employees, Net pay, and Trial. With payroll.run.prepare the header shows New run.",
+      "uiTargets": [
+        "People → Payroll → Runs",
+        "New run",
+        "Month",
+        "Version",
+        "Kind",
+        "Status",
+        "Net pay",
+        "Trial"
+      ]
+    },
+    {
+      "id": "create-a-run",
+      "title": "Click New run and choose the month, kind, and trial setting",
+      "summary": "Click New run. In New payroll run choose Month (periods not hard-closed), choose Kind (Regular or Off-cycle), and tick Trial run (cannot be paid or published) if you only want a dry run. Click Create. The run starts as Draft using the month's locked payroll inputs; a toast says Payroll run created and the list reloads.",
+      "uiTargets": [
+        "New run",
+        "New payroll run",
+        "Month",
+        "Kind",
+        "Regular",
+        "Off-cycle",
+        "Trial run (cannot be paid or published)",
+        "Create"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Trial runs and non-live books",
+        "body": "A run is automatically marked Trial whenever the general ledger books are not live. Trial runs calculate and show payslips, but cannot create payout batches, publish payslips, or post to the ledger."
+      }
+    },
+    {
+      "id": "open-the-run-and-read-summary",
+      "title": "Open the run and read the Summary and Problems panels",
+      "summary": "Click the month link to open /payroll/runs/[id]. The title reads Payroll run {periodName} v{version}. Summary shows Status, Employees, Gross pay, Deductions, Employer contributions, Net pay, Calculated at, Locked at, and Prepared by. If trial, a warning says Trial run. It cannot be paid or published. Problems states how many problems stop the run and how many are warnings, and lists each Employee (or Whole run), Problem, Severity (Stops the run or Warning), and Detail.",
+      "uiTargets": [
+        "Summary",
+        "Problems",
+        "Employees",
+        "Gross pay",
+        "Deductions",
+        "Employer contributions",
+        "Net pay",
+        "Prepared by"
+      ]
+    },
+    {
+      "id": "click-calculate",
+      "title": "Click Calculate and wait for the background calculation",
+      "summary": "On a Draft or Calculated run click Calculate. The dialog Calculate {periodName} explains that it works out every payslip from locked inputs, salaries in force, and payroll settings, and runs in the background. Click Calculate; a toast says Calculation started. While it runs the page shows Calculating. Reload in a moment with a Reload link; reload after a moment to see payslips. Recalculating replaces existing payslips, lines, and problems.",
+      "uiTargets": [
+        "Calculate",
+        "Calculate {periodName}",
+        "Calculation started",
+        "Calculating. Reload in a moment.",
+        "Reload"
+      ]
+    },
+    {
+      "id": "inspect-payslips",
+      "title": "Click an employee in Payslips to inspect component lines",
+      "summary": "The Payslips panel lists Employee, Code, Gross, Deductions, Net, and Status (Final after lock, otherwise Draft). Click an employee name to open the payslip detail panel with one row per component: Component (code and name), Kind, and Amount in NPR. Problems to resolve include NO_SALARY (No salary is in force for this month), NEGATIVE_NET (Net pay is below zero), MISSING_INPUT, FORMULA_ERROR, EXAMPLE_CONFIG, and the NO_BANK_ACCOUNT warning.",
+      "uiTargets": [
+        "Payslips",
+        "Employee",
+        "Code",
+        "Gross",
+        "Deductions",
+        "Net",
+        "Status",
+        "Component",
+        "Kind",
+        "Amount"
+      ]
+    },
+    {
+      "id": "fix-recalculate-or-cancel",
+      "title": "Fix the source of any blocker, calculate again, or Cancel the run",
+      "summary": "Fix the underlying salary, payroll input, component formula, or example setting and click Calculate again. To abandon a Draft or Calculated run click Cancel run, enter a Reason (up to 500 characters), and confirm; the cancelled run stays in history and frees the month for a new run.",
+      "uiTargets": [
+        "Cancel run",
+        "Cancel this payroll run",
+        "Reason"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft → Calculated (trial flagged when requested or books not live).",
+    "toastCopy": "Payroll run created / Calculation started / Run cancelled",
+    "redirectPath": "/payroll/runs/[id]",
+    "downstreamEffects": [
+      "Each employee in the locked register with a salary gets a payslip with draft status and one line per active component.",
+      "Run totals show gross, deductions, employer contributions, net pay, and employee count.",
+      "A zero-blocker Calculated run can be submitted for approval.",
+      "Cancelling keeps the run in history and allows a new run of that kind for the month."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does New run say \"The payroll inputs of {month} are not locked yet\"?",
+      "answer": "Create requires a locked payroll-input register for the month. Build and lock the register on People → Payroll → Inputs first."
+    },
+    {
+      "question": "Why does New run say \"A run for this month already exists.\" or \"The inputs of this month were already used by a locked run.\"?",
+      "answer": "Only one non-cancelled, non-superseded run of each kind can exist per month. Open the existing run, or cancel it if it is Draft or Calculated. If the register was already consumed by a locked run, replace that run through approval instead."
+    },
+    {
+      "question": "Why does Calculate say \"The calculation is still running. Wait a moment.\"?",
+      "answer": "Only one calculation job per run may run at a time. Wait for the page to refresh or reload after a moment before calculating again."
+    },
+    {
+      "question": "Why do Problems show NO_SALARY, MISSING_INPUT, EXAMPLE_CONFIG, or NO_BANK_ACCOUNT?",
+      "answer": "NO_SALARY means no active salary covers the period end for that employee; add a salary (through approval). MISSING_INPUT means a formula referenced an input count missing from the register. EXAMPLE_CONFIG warns that example settings are in force (only trial runs may submit). NO_BANK_ACCOUNT warns that the employee has no active primary bank account and will block payout batch creation later."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-submit-approve-and-replace-a-payroll-run",
+      "title": "How to submit, approve, cancel, or replace a payroll run",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Send the calculated run for approval and lock it."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-manage-salary-structures-and-employee-salaries",
+      "title": "How to manage salary structures and change an employee salary",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Fix NO_SALARY by adding a salary through approval."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-runs-overview",
+      "title": "Payroll Runs & Approvals Overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read statuses, rules, and separation of duties."
+    }
+  ]
+}

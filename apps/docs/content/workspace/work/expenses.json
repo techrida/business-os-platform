@@ -1,0 +1,183 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/expenses",
+    "title": "Expenses",
+    "description": "File and track your own expense reimbursement claims with multiple lines, receipt photos, policy flags, and NPR totals.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "work",
+    "roles": [
+      "all-staff"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 200,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Expenses",
+    "estimatedMinutes": 4,
+    "appRoute": "/expenses",
+    "sidebarPath": "Work → Expenses",
+    "permissions": [
+      "expense.read",
+      "expense.claim"
+    ],
+    "prerequisites": [
+      "You have an employee record so claims can be filed under your name."
+    ],
+    "keywords": [
+      "expense",
+      "reimbursement",
+      "claim",
+      "receipt",
+      "NPR",
+      "INR",
+      "USD",
+      "policy",
+      "cost centre",
+      "draft",
+      "submitted",
+      "cancel"
+    ]
+  },
+  "bodyMarkdown": "## What you can do here\n\n**/expenses** lists your own claims with Number, Date, Purpose, Total (NPR), and Status. **New claim** opens the phone-friendly form at /expenses/claims/new. Draft and returned claims reopen as an editable form; other statuses open read-only with the same totals and line details.\n\n## Claim statuses\n\nA claim moves Draft → Submitted. Returned claims become editable again, and Cancel stops a claim from Draft, Returned, or Submitted. Rejected, Approved, Settled, and Paid labels exist in the contract for a later unit, but this build's workspace flows reach only Draft, Submitted, Returned, and Cancelled (Returned is not set by any workspace screen here either).\n\n## Not in this build\n\nSubmitting a claim sets it to Submitted and creates no approval request. There is no workspace screen to approve, return, reject, pay, or settle expense claims, and Inbox has no expense type. Finance configures categories and limits separately under Settings → People → Expenses.",
+  "atAGlance": {
+    "where": "Work → Expenses (/expenses), /expenses/claims/new, and /expenses/claims/[id]",
+    "who": "Staff file and read their own claims; expense.read at all scope reads others; Finance sets up categories and limits under Settings → People → Expenses.",
+    "connectsTo": "Employee records, cost centres, projects, and Finance expense categories. Approval and payout are not wired in this build."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable; receipts can be uploaded."
+    },
+    {
+      "label": "Submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Locked; no approval request is created in this build."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Editable again when returned by a later workflow; resubmit when ready."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Stops the claim; it cannot be submitted again."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Label exists in the contract; no workspace flow reaches it here."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Later unit; no workspace flow reaches it here."
+    },
+    {
+      "label": "Paid",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Payout happens in a later unit."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Files and reads own claims by default."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "No workspace claim approval screen exists yet; the workflow seed is reserved for a later unit."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Configures categories and limits; no claim approval screen here."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Same as other roles in this build; payout and approval are later units."
+    }
+  ],
+  "makerCheckerNote": "The seeded expense workflow (line manager, accountant, finance with Management and Founder bands) is configuration data only in this build. Submitting a claim sets it to Submitted and creates no approval request, so no maker-checker step runs yet.",
+  "keyRules": [
+    {
+      "title": "Submit creates no approval request",
+      "body": "Submitting saves header and lines, refreshes FX and policy flags, and sets status to submitted. No Inbox item is created and no approval screen exists here."
+    },
+    {
+      "title": "Only draft and returned claims edit",
+      "body": "Any other status shows the read-only detail page and refuses changes with This claim can no longer be changed."
+    },
+    {
+      "title": "Receipts are photos or image files",
+      "body": "JPEG, PNG, or WebP only, up to 25 MB, checked for viruses. Categories can require a receipt that passed the check."
+    },
+    {
+      "title": "Currency and FX snapshot",
+      "body": "Lines accept NPR, INR, or USD and snapshot the exchange rate at the expense date's Kathmandu midnight. A stale rate blocks submit until Finance adds a current rate."
+    },
+    {
+      "title": "Policy flags explain blockers",
+      "body": "Lines show Receipt missing, Over the limit, or Over the limit: needs Management. Blocking breaches stop submit with an exact line message."
+    },
+    {
+      "title": "Amounts group in South Asian style",
+      "body": "Totals show Nepalese Rupees (NPR) in lakh grouping, for example NPR 1,25,000.00."
+    },
+    {
+      "title": "Cancel ends the claim",
+      "body": "Cancel works from Draft, Returned, or Submitted and is final. The claim shows Cancelled and cannot be submitted again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-expense-claim",
+      "title": "How to create and submit an expense claim with receipts",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Add header, lines, receipt photos, and submit."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-cancel-expense-claim",
+      "title": "How to save, edit or cancel an expense claim",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change a draft or returned claim or stop it permanently."
+    },
+    {
+      "slug": "workspace/work/how-to-view-expense-claim",
+      "title": "How to view an expense claim and payout status",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read claim lines, totals, and status badges."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See the Expenses tile on your My work page."
+    }
+  ]
+}

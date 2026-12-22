@@ -1,0 +1,130 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-view-my-reviews",
+    "title": "How to view your released performance reviews",
+    "shortTitle": "View my reviews",
+    "description": "Open My record → Reviews to see your released, acknowledged, or final performance reviews and open a review to read its content.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/me/reviews",
+    "sidebarPath": "Work → My record → Reviews",
+    "permissions": [
+      "performance.read"
+    ],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with a staff account holding performance.read at own scope (default for every staff role).",
+      "HR has released your performance review from a review cycle."
+    ],
+    "keywords": [
+      "my reviews",
+      "performance review",
+      "released review",
+      "acknowledged",
+      "final",
+      "My record",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 192,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-my-reviews",
+      "title": "Click My record in the sidebar, then the Reviews tab",
+      "summary": "Under Work → My record open the Reviews tab, or go to /me/reviews. The page title is My record. Only your reviews in status Released, Acknowledged, or Final are shown. If there are none, it says No released reviews yet and A review shows here once HR releases it.",
+      "uiTargets": [
+        "Work → My record",
+        "Reviews",
+        "No released reviews yet"
+      ]
+    },
+    {
+      "id": "read-the-reviews-table",
+      "title": "Read the Employee, Cycle, Manager, Status, and Due columns",
+      "summary": "The My released reviews table lists Employee, Cycle, Manager (or a dash when none is assigned), Status (Released, Acknowledged, or Final), Due date, and an Open button.",
+      "uiTargets": [
+        "My released reviews",
+        "Employee",
+        "Cycle",
+        "Manager",
+        "Status",
+        "Due",
+        "Open"
+      ]
+    },
+    {
+      "id": "open-a-review",
+      "title": "Click Open to read the review",
+      "summary": "Click Open on a row to open /performance/reviews/{id}. There you can read the released self-review, manager evaluation, project manager feedback, addenda, goals, and your final rating when present, and acknowledge the review when your request is in the Acknowledged step.",
+      "uiTargets": [
+        "Open",
+        "Self-review",
+        "Manager evaluation",
+        "Goals",
+        "Final rating",
+        "Acknowledge"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only list). Acknowledging a review on its page changes its status to Acknowledged.",
+    "toastCopy": "",
+    "redirectPath": "/me/reviews",
+    "downstreamEffects": [
+      "Reviews become visible here only after HR releases them in the performance cycle.",
+      "A review keeps showing after acknowledgement and after it becomes Final."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"No released reviews yet\"?",
+      "answer": "A review appears only after HR releases it from a performance cycle. Draft, self-review, manager review, and moderation stages stay hidden until release. Ask HR when the cycle is scheduled to release."
+    },
+    {
+      "question": "Why is the Manager column a dash?",
+      "answer": "No manager was assigned to that review. It is still viewable and its status and due date are shown."
+    },
+    {
+      "question": "Why can't I open a review or the page fails to load?",
+      "answer": "You need performance.read at own scope; every staff role gets it by default. A missing or withdrawn review returns not found. Ask an administrator to check the grant if the Reviews tab is missing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-payslips",
+      "title": "How to view and open your payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open published payslips from My record."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-documents",
+      "title": "How to view and download your shared documents",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open documents HR shared with you."
+    },
+    {
+      "slug": "workspace/people/performance-cycles",
+      "title": "Performance Review Cycles (Admin)",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read how HR creates cycles and releases reviews."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read about the My record hub."
+    }
+  ]
+}

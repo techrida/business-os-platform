@@ -1,0 +1,133 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/depreciation-overview",
+    "title": "Depreciation",
+    "shortTitle": "Depreciation",
+    "description": "Review fixed-asset depreciation runs by fiscal period, their status, totals in NPR, asset lines and approval history.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/assets/depreciation",
+    "sidebarPath": "Finance → Assets → Depreciation",
+    "permissions": ["asset.read", "asset.depreciate"],
+    "prerequisites": [],
+    "keywords": ["depreciation", "fixed assets", "fiscal period", "run", "submit", "reverse", "NPR", "net book value"],
+    "lastVerified": "2026-12-22",
+    "order": 614,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Run details\n\nEach run detail page shows the period name, **Status**, **Trial run**, **Total** in NPR, number of **Assets**, and **Posted on**. The **Assets in this run** table lists each asset with its opening value, depreciation amount and closing value, with a link back to the asset.\n\n## Asset depreciation schedule\n\nEach asset page also shows its **Depreciation schedule**: posted depreciation by period (depreciation, value after and status) and the projected depreciation for the next 12 months, plus the residual value in NPR.",
+  "atAGlance": {
+    "where": "Finance → Assets → Depreciation (/assets/depreciation)",
+    "who": "Staff with the live asset read grant; Finance and Accountants with the asset depreciate grant create, submit and reverse runs.",
+    "connectsTo": "Asset classes and assets, open fiscal periods, approval workflows and the general ledger posting created by a posted run."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created from the Depreciation page; lines and values can be reviewed before submitting."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "info",
+      "branch": "main",
+      "note": "Submitted for approval; the approval panel records the decision."
+    },
+    {
+      "label": "Posted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Approved and posted; a posted run may be reversed with a reason."
+    },
+    {
+      "label": "Reversed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Reversal is recorded in the books and the run cannot be changed again."
+    },
+    {
+      "label": "No depreciation runs yet.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Shown before the first run exists."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Runs and submits depreciation with asset depreciate; approval depends on the workflow and separation of duties."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews run totals and asset lines."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Can decide approvals when included in the workflow."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access depends on live grants."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "One run per fiscal period",
+      "body": "The Period selector lists periods from fiscal years that are not hard-closed, newest first. A closed or hard-closed period is not offered."
+    },
+    {
+      "title": "List columns",
+      "body": "The runs table shows Period, Status, Trial, Assets, Total in NPR and Prepared on. It shows 25 runs per page, with paging controls when more exist."
+    },
+    {
+      "title": "Submit and approve",
+      "body": "A Draft run shows Submit for staff with asset depreciate. Submitting moves it toward approval, and the run page shows the approval panel when an approval request exists."
+    },
+    {
+      "title": "Reversal is final",
+      "body": "Only a Posted run with asset depreciate shows Reverse. A reason is required, and the dialog warns that the reversal is recorded in the books and the run cannot be changed again."
+    },
+    {
+      "title": "Empty period",
+      "body": "A run whose assets need no depreciation shows \"No asset needs depreciation in this period.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-run-and-reverse-depreciation",
+      "title": "How to run and reverse depreciation",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Start a run, submit it for approval and reverse a posted run."
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/fixed-assets-overview",
+      "title": "Fixed assets",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-edit-assign-or-dispose-an-asset",
+      "title": "How to edit, assign or dispose of an asset",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

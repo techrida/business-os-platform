@@ -1,0 +1,134 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/email-delivery-overview",
+    "title": "Email delivery",
+    "shortTitle": "Email delivery",
+    "description": "See emails the system sent for approvals, quotations and notices, review failed or bounced messages, and resend them with an audit record.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/email-delivery",
+    "sidebarPath": "Settings → Organisation → Email delivery",
+    "permissions": [
+      "email_delivery.read",
+      "email_delivery.resend"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "email delivery",
+      "failed email",
+      "bounced",
+      "resend",
+      "Needs attention",
+      "All emails",
+      "audit trail"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Email delivery (/settings/email-delivery) and All emails (?show=all)",
+    "who": "Staff with email delivery read permission; resending needs the email delivery resend grant.",
+    "connectsTo": "Approval notices, quotation emails, customer and vendor notices and the audit log."
+  },
+  "stateFlow": [
+    {
+      "label": "Waiting to send",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Queued and not sent yet."
+    },
+    {
+      "label": "Sending",
+      "tone": "info",
+      "branch": "main",
+      "note": "Currently being delivered."
+    },
+    {
+      "label": "Delivered",
+      "tone": "success",
+      "branch": "main",
+      "note": "Accepted by the mail service."
+    },
+    {
+      "label": "Failed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Failed after every retry; shows the last error."
+    },
+    {
+      "label": "Bounced",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Rejected by the recipient mail service; can be resent."
+    },
+    {
+      "label": "Resent",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Queued again and counted as Sent again once/times."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can read delivery status and resend failed emails when granted both permissions."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews delivery status with read permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Two tabs",
+      "body": "Needs attention (/settings/email-delivery) lists problem emails; All emails (?show=all) lists every email the system sent."
+    },
+    {
+      "title": "Resend only when allowed",
+      "body": "The Resend action appears only when the email can be resent and the caller holds the resend grant. Without the grant the button is hidden."
+    },
+    {
+      "title": "Resends are counted and audited",
+      "body": "Resending queues the email again, increases its Sent again count and records an audit event in the audit trail."
+    },
+    {
+      "title": "Status badges and errors",
+      "body": "Rows show Waiting to send, Sending, Delivered, Failed or Bounced, plus Last change and either the last error or how many times the email has been sent again."
+    },
+    {
+      "title": "Empty states and paging",
+      "body": "Needs attention says \"No failed emails — Every email has been delivered or is still on its way.\" All emails says \"No emails yet\". Show older emails pages back and ends with \"No older emails\"."
+    }
+  ],
+  "bodyMarkdown": "## Page description\n\nThe page explains: \"Emails the system sends for approvals, quotations and other notices. When one fails after every retry, or bounces, you can send it again here. Every resend is recorded in the audit trail.\" Each row shows the Email subject with \"To {recipient}\" beneath it.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-resend-a-failed-email",
+      "title": "How to resend a failed email",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Find a failed or bounced email and resend it."
+    },
+    {
+      "slug": "workspace/settings/organisation/outbound-messages-overview",
+      "title": "Messages to customers and vendors",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Control which automatic messages are switched on."
+    }
+  ]
+}

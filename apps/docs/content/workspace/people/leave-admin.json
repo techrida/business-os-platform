@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/leave-admin",
+    "title": "Leave Balances & Accruals (Admin)",
+    "description": "HR admin screens for employee leave balances, append-only ledgers, manual adjustments, and monthly or yearly accrual runs.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "hr",
+      "founder"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "Leave admin",
+    "estimatedMinutes": 4,
+    "appRoute": "/leave/admin",
+    "permissions": [
+      "leave.read",
+      "leave.balance.adjust",
+      "leave.config.manage"
+    ],
+    "prerequisites": [
+      "Your account holds leave.read at all scope; otherwise /leave/admin returns 404.",
+      "At least one active leave type and leave year are configured."
+    ],
+    "keywords": [
+      "leave",
+      "balances",
+      "accrual",
+      "ledger",
+      "HR",
+      "BS month",
+      "carry forward",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "## Balances matrix\n\n**/leave/admin** shows one row per employee and one column per active leave type for the chosen leave year. Choose a year in the Leave year selector and click Show; the choice stays in the URL as ?year=. Cells show days such as \"12.5 days\" or a dash when no balance exists.\n\n## Employee ledger\n\nClick an employee name to open /leave/admin/[employeeId]. Balance cards show the current days plus Earned and Taken. The Balance ledger lists every append-only entry with Date, Entry kind, signed Days, running Balance, and Source (Leave request, Accrual run, Leave year, or HR).\n\n## Accrual runs\n\n**/leave/admin/accrual-runs** lists past runs with Period, Status, People, Ran at, and Ran by (Daily job or By HR). Run accrual adds what each active rule earns for one Bikram Sambat (BS: Nepali calendar) month or one whole leave year, and running the same period again adds only what is missing.\n\nThis feature is hidden from the sidebar in this build (phase later). Open these URLs directly. No employee leave-request screen exists here yet.",
+  "atAGlance": {
+    "where": "Direct URLs /leave/admin, /leave/admin/[employeeId], and /leave/admin/accrual-runs (hidden from sidebar in this build)",
+    "who": "HR and admins with leave.read at all scope, leave.balance.adjust, or leave.config.manage. Other staff get 404.",
+    "connectsTo": "Leave types and leave years in Settings → People, employee records, and leave balance ledgers."
+  },
+  "stateFlow": [
+    {
+      "label": "Leave year open",
+      "tone": "success",
+      "branch": "main",
+      "note": "Adjustments and accrual runs are allowed."
+    },
+    {
+      "label": "Leave year closed",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Adjustments and accrual for that year are refused."
+    },
+    {
+      "label": "Accrual run running",
+      "tone": "info",
+      "branch": "main",
+      "note": "Created when a period starts processing."
+    },
+    {
+      "label": "Accrual run completed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Re-running adds only missing credits."
+    },
+    {
+      "label": "Leave type active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Active types appear as columns and adjustment options."
+    },
+    {
+      "label": "Leave type draft or retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Hidden from balances and adjustment choices."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Holds leave.config.manage by default; needs leave.read at all and leave.balance.adjust granted via Settings → Access."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Default holder of leave.read at all and leave.balance.adjust."
+    },
+    {
+      "role": "all-staff",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Only own leave.read grant exists; no admin screens and no leave request UI in this build."
+    }
+  ],
+  "makerCheckerNote": "No approval step sits on leave adjustments. Every adjustment is recorded in the append-only ledger with the HR source and the reason you enter.",
+  "keyRules": [
+    {
+      "title": "Hidden from the sidebar",
+      "body": "The Leave entry is phase later and hidden from navigation. Open /leave/admin directly. The only ready hub tab is Balances, so no tab bar renders."
+    },
+    {
+      "title": "Scope all is required",
+      "body": "Without leave.read at scope all, /leave/admin returns 404. Accrual runs also require leave.config.manage and return 404 without it."
+    },
+    {
+      "title": "Ledger entries are append-only",
+      "body": "Adjustments and accruals add rows to the balance ledger. Nothing edits or deletes an earlier row."
+    },
+    {
+      "title": "Adjustments need an open year",
+      "body": "The date must fall inside the leave year, days cannot be zero, compensatory credit must be above zero, and balances cannot drop below the allowed negative limit."
+    },
+    {
+      "title": "Accruals use BS months or whole years",
+      "body": "A period is one Bikram Sambat (BS: Nepali calendar) month or one whole leave year. The year must exist and be open, and the preceding leave year must be closed."
+    },
+    {
+      "title": "No leave request UI here",
+      "body": "Mine, Team calendar, and Requests tabs are not ready and have no pages. This build has no employee leave-request screen."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-view-leave-balances",
+      "title": "How to view leave balances and an employee's balance ledger",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Browse the balances matrix and open one employee ledger."
+    },
+    {
+      "slug": "workspace/people/how-to-adjust-leave-balance",
+      "title": "How to adjust an employee's leave balance",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add an opening, adjustment, or compensatory credit entry."
+    },
+    {
+      "slug": "workspace/people/how-to-run-leave-accrual",
+      "title": "How to run a leave accrual",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run accrual for a BS month or a whole leave year."
+    }
+  ]
+}

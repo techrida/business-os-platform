@@ -1,0 +1,100 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-put-invoice-on-hold",
+    "title": "How to put an invoice on hold (dispute or on hold) and resolve it",
+    "shortTitle": "Put an invoice on hold",
+    "description": "Mark an open invoice as Dispute or On hold with a reason, optionally record the disputed amount, and resolve the hold with a resolution note.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["receivables.hold.manage"],
+    "prerequisites": [
+      "The invoice has an open item (money owed) and no open hold already.",
+      "You hold receivables.hold.manage (Accountant or Finance; Founder all)."
+    ],
+    "keywords": ["hold", "dispute", "on hold", "amount in dispute", "resolve hold", "reminders stop", "receivables"],
+    "lastVerified": "2026-12-21",
+    "order": 54,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-hold-dialog",
+      "title": "Click Put on hold",
+      "summary": "On the invoice action row, find the Hold panel and select Put on hold. The Put this invoice on hold dialog explains that reminders stop while the invoice is on hold and the customer sees it is under review, not the reason.",
+      "uiTargets": ["Hold", "Put on hold", "Put this invoice on hold"]
+    },
+    {
+      "id": "choose-kind-and-reason",
+      "title": "Choose Dispute or On hold and give a reason",
+      "summary": "Select the kind: Dispute or On hold. Type a Reason (required, up to 1000 characters). For Dispute you can optionally enter Amount in dispute in the invoice currency, above zero with at most two decimals and no more than the invoice owes.",
+      "uiTargets": ["Dispute", "On hold", "Reason", "Amount in dispute"],
+      "callout": {
+        "tone": "info",
+        "title": "One open hold at a time",
+        "body": "An invoice can carry only one open hold. Resolve the current hold before opening another."
+      }
+    },
+    {
+      "id": "confirm-put-on-hold",
+      "title": "Click Put on hold in the footer",
+      "summary": "Select Put on hold; the pending label reads Saving.",
+      "uiTargets": ["Put on hold", "Saving"]
+    },
+    {
+      "id": "resolve-hold",
+      "title": "Resolve: click Resolve and enter a resolution",
+      "summary": "When a hold is open, the Hold panel button reads Resolve. Select Resolve, type Resolution (required, up to 1000 characters) explaining how it ended, and click Resolve; reminders resume from the next step due.",
+      "uiTargets": ["Resolve", "Resolve the hold", "Resolution", "Saving"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open item → On hold or Dispute (open hold); open hold → Resolved",
+    "toastCopy": "Invoice put on hold. / Hold resolved.",
+    "downstreamEffects": [
+      "Put on hold shows an amber badge (Dispute or On hold) with the reason, optional disputed amount and who opened it; reminders are skipped with label On hold.",
+      "The receivables aging row shows the Disputed / on hold badge while the hold is open.",
+      "Resolving moves the hold to Earlier holds with Resolved, the resolution and resolver, and reminders resume from the next step due."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why was Put on hold refused?",
+      "answer": "Choose Dispute or On hold, give a reason under 1000 characters, and for Dispute enter an amount above zero with at most two decimals that is not more than the invoice owes. An invoice with an open hold says This invoice already has an open hold; nothing owed says Nothing is owed on this invoice any more."
+    },
+    {
+      "question": "Why does resolving the hold fail?",
+      "answer": "Resolution is required and must be under 1000 characters. If another user already resolved or changed the hold, the page asks you to reload to see its current state."
+    },
+    {
+      "question": "Why don't I see Put on hold or Resolve?",
+      "answer": "Holds need receivables.hold.manage, held by Accountant, Finance and the Founder. Without it the role cannot put an invoice on hold or resolve one."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-send-reminder-now",
+      "title": "How to send a payment reminder now",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-create-credit-note",
+      "title": "How to create a credit note against an issued tax invoice",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/receivables-reminders",
+      "title": "Payment reminders, holds & promises to pay",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

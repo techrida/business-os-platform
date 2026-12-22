@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-create-a-stock-adjustment",
+    "title": "How do I create a stock adjustment?",
+    "shortTitle": "Create an adjustment",
+    "description": "Build a draft stock adjustment for damage, loss, found stock, scrap, correction or landed cost and save it to review before approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/adjustments/new",
+    "sidebarPath": "Inventory → Stock tasks → Adjustments",
+    "permissions": ["inventory.adjustment.request"],
+    "prerequisites": [
+      "You hold inventory.adjustment.request (Accountant or Founder by default).",
+      "At least one active warehouse with storage or quarantine locations exists.",
+      "The stock item you want to adjust exists and is active."
+    ],
+    "keywords": [
+      "stock adjustment",
+      "new adjustment",
+      "damage",
+      "loss",
+      "found",
+      "scrap",
+      "correction",
+      "landed cost",
+      "save draft"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 210,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Line rules at a glance\n\nEvery line is either a stock line or a value-only line. Stock lines need an item, a location, a quantity and, when stock increases, a unit value in NPR (Nepalese Rupee). **Damage**, **Loss** and **Scrap** always remove stock; **Found** always adds stock; **Count variance** and **Correction** use the **Change** selector to pick Increase or Decrease. **Landed cost** changes only value and hides location, quantity, batch and serial fields.",
+  "steps": [
+    {
+      "id": "open-new-adjustment",
+      "title": "Open Stock tasks → Adjustments and click New adjustment",
+      "summary": "From the left sidebar go to Inventory → Stock tasks → Adjustments, then select New adjustment in the header. Without inventory.adjustment.request the page shows \"Your roles do not include stock adjustments.\"",
+      "uiTargets": ["Inventory → Stock tasks → Adjustments", "New adjustment"]
+    },
+    {
+      "id": "fill-adjustment-details",
+      "title": "Choose the reason, warehouse and optional date and note",
+      "summary": "In Adjustment details pick a Reason (Damage, Loss, Found, Count variance, Opening balance, Scrap, Correction or Landed cost), the Warehouse, an optional Date today or earlier, and an optional Note up to 1,000 characters.",
+      "uiTargets": ["Reason", "Warehouse", "Date", "Note"],
+      "callout": {
+        "tone": "warning",
+        "title": "No future dates",
+        "body": "Submitting an adjustment dated after today fails with \"The adjustment date cannot be in the future.\""
+      }
+    },
+    {
+      "id": "add-first-line",
+      "title": "Add the item and location on Line 1",
+      "summary": "Pick a stock item in Item, then choose a storage or quarantine Location in the chosen warehouse. Batch-tracked items show a Batch number field; serial-tracked items show a serial entry area once the quantity moves stock.",
+      "uiTargets": ["Line 1", "Item", "Location", "Batch number"]
+    },
+    {
+      "id": "set-quantity-and-value",
+      "title": "Enter the quantity change and, for increases, the unit value",
+      "summary": "Type the Quantity change. Damage, Loss and Scrap subtract it automatically. Found, Count variance, Correction and Opening balance add stock with a Unit value in NPR (Nepalese Rupee); decreases hide the unit value because the stock pool sets it. Landed cost shows only a Value field with a minimum of NPR 0.01.",
+      "uiTargets": ["Quantity change", "Unit value", "Change", "Value"]
+    },
+    {
+      "id": "add-more-lines",
+      "title": "Add more lines or remove unwanted ones",
+      "summary": "Select Add line to add up to 500 lines. Every extra line has a Remove line button; a single remaining line cannot be removed. Changing the Warehouse clears each line's location and serial selections.",
+      "uiTargets": ["Add line", "Remove line"]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Select Save draft and wait through Saving…. The adjustment is created as a Draft and the page redirects to its detail view, where you can attach evidence and edit or discard it.",
+      "uiTargets": ["Save draft", "Saving…"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "redirectPath": "/inventory/adjustments/[id]",
+    "downstreamEffects": [
+      "The new adjustment appears in Inventory → Stock tasks → Adjustments with status Draft and 'Draft' in the Number column.",
+      "No stock quantity or value changes until the adjustment is submitted and approved.",
+      "You can attach evidence files and edit the draft from its detail page."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Save draft show field errors instead of saving?",
+      "answer": "The form checks the same schema as the API. Missing items, locations, quantities or unit values, a note over 1,000 characters, or a bad date show a message under the field such as \"Choose the item.\" or \"Enter a quantity.\""
+    },
+    {
+      "question": "Why can't I pick a non-stock item or a service?",
+      "answer": "The Item picker only lists stock items. Adding a service or non-stock item is refused with \"Line N: {code} is not a stock item.\""
+    },
+    {
+      "question": "Why does the page say \"Your roles do not include stock adjustments.\"?",
+      "answer": "Your roles do not include inventory.adjustment.request. Ask an administrator for the permission, or use Back to the start page."
+    },
+    {
+      "question": "Why does a serial or batch line refuse to save?",
+      "answer": "Serial-tracked increases need one serial number per whole unit (\"Enter one serial number for each unit.\") and batch-tracked lines need a batch number when adding stock. Check the legend hints and counts before saving."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand reasons, statuses and approval rules."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-submit-a-stock-adjustment-for-approval",
+      "title": "How do I submit a stock adjustment for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-record-an-opening-balance-adjustment",
+      "title": "How do I record an opening balance adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/my-record",
+    "title": "My Record & My Work",
+    "description": "Your self-service home for daily work tiles, your employment record, personal details, masked identity and bank values, and profile security.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "My record",
+    "estimatedMinutes": 4,
+    "appRoute": "/me",
+    "sidebarPath": "Work → My record",
+    "permissions": [
+      "employee.directory.read",
+      "employee.read",
+      "employee.personal.read",
+      "employee.personal.write"
+    ],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with a staff account."
+    ],
+    "keywords": [
+      "my record",
+      "my work",
+      "profile",
+      "personal details",
+      "emergency contact",
+      "PAN",
+      "bank account",
+      "passkey",
+      "authenticator",
+      "sign-in",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "## My work tab\n\n**My work** at /me opens with your day-to-day tiles: My record, My tasks, Timesheets, Leave, and Expenses. The list is built live from your employee record, timesheet entries, leave balances, expense claims, and open tasks. Managers also see a **My team** panel with who is away today and how many approvals wait for their decision.\n\n## Details tab\n\nThe **Details** tab at /me/profile shows **Employment**, **Personal details**, **Emergency contact**, **Identity numbers**, and **Bank accounts**. Identity values mask everything but the last four digits until you click Show with a recent sign-in; bank values show the account name and last four digits. Employment types include Permanent, Probation, Contract, Part time, Intern, and Consultant.\n\n## Profile and sign-in dialog\n\nThe header button **Name, picture and sign-in** (also opened from the sidebar account card) shows **Your profile**: your picture, display name, and **Sign-in and security** for password, authenticator app, passkeys, and security keys. Sensitive values stay in memory only and are never written to the URL, browser storage, or logs.",
+  "atAGlance": {
+    "where": "Work → My record (/me) with My work and Details tabs",
+    "who": "Any staff member. Tiles and panels depend on grants and on whether HR has created your employee record.",
+    "connectsTo": "Timesheets, expenses, tasks and projects, leave balances, the company directory, and sign-in security methods."
+  },
+  "stateFlow": [
+    {
+      "label": "My work",
+      "tone": "info",
+      "branch": "main",
+      "note": "Daily tiles and the My team panel when you manage people."
+    },
+    {
+      "label": "No employee record",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Tasks and timesheets still work; record panels are replaced by an empty state."
+    },
+    {
+      "label": "Details",
+      "tone": "info",
+      "branch": "main",
+      "note": "Employment, personal details, emergency contact, identity numbers, and bank accounts."
+    },
+    {
+      "label": "Step-up required",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Sensitive reveals and some sign-in changes ask you to sign in again first."
+    },
+    {
+      "label": "Purged details",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "After retention, personal details show Removed after the retention period and cannot be edited."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Sees own record; edits personal details and reveals sensitive values with own-scope grants and recent sign-in."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "HR creates and maintains employee records; My record still shows the signed-in person's own record."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Same self-service view; access to other records is separate."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Works without an employee record",
+      "body": "Tasks and timesheets tiles still work. HR has not created your employee record appears instead of the record panels."
+    },
+    {
+      "title": "Identity and bank values stay masked",
+      "body": "Permanent Account Number (PAN), citizenship, SSF, passport, and bank values show only the last four digits until you click Show, which needs a recent sign-in."
+    },
+    {
+      "title": "Personal details follow retention",
+      "body": "After the retention period, personal details show Removed after the retention period and cannot be edited."
+    },
+    {
+      "title": "Name and picture obey organisation policy",
+      "body": "Name editing depends on the users.self_profile_edit setting. Picture changes depend on the profile.avatar.write grant and the picture policy: fixed, add once, or editable."
+    },
+    {
+      "title": "Sign-in changes may need recent sign-in",
+      "body": "Authenticator, passkey, and security key changes require step-up. You return to My record with the profile dialog reopened."
+    },
+    {
+      "title": "Sensitive values stay in memory",
+      "body": "Revealed values live only in component state, never in the URL, browser storage, or logs."
+    },
+    {
+      "title": "Kathmandu time for today",
+      "body": "Line manager, away-today lists, and dates use Nepal time (UTC+05:45) and Bikram Sambat (BS: Nepali calendar) where shown."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-open-my-record",
+      "title": "How to open My record and review your work",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open My work tiles and the Details tab."
+    },
+    {
+      "slug": "workspace/people/how-to-edit-personal-details",
+      "title": "How to edit your personal details and emergency contact",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Update gender, birth date, contact details, addresses, and emergency contact."
+    },
+    {
+      "slug": "workspace/people/how-to-change-profile-and-sign-in",
+      "title": "How to change your profile picture, name and sign-in methods",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Manage your picture, name, password, and second-step methods."
+    },
+    {
+      "slug": "workspace/people/how-to-reveal-sensitive-details",
+      "title": "How to reveal your identity numbers and bank accounts",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Show masked PAN and bank values with a recent sign-in."
+    },
+    {
+      "slug": "workspace/work/how-to-log-time",
+      "title": "How to log time as a draft",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record time that feeds the Timesheets tile."
+    }
+  ]
+}

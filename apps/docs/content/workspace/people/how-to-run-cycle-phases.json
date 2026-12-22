@@ -1,0 +1,169 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-run-cycle-phases",
+    "title": "How to open a cycle and move it through phases or close it",
+    "description": "Open a Draft review cycle, advance it through Self-review, Manager review, Moderation, and Released, close it when reviews are final, or discard a draft.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "hr",
+      "management"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 130,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "Run cycle phases",
+    "estimatedMinutes": 3,
+    "appRoute": "/performance/cycles/[id]",
+    "permissions": [
+      "performance.manage"
+    ],
+    "prerequisites": [
+      "Your account holds performance.manage.",
+      "To open: the cycle is Draft with at least one participant and a published template version.",
+      "To close: the cycle is Released and every review is Final."
+    ],
+    "keywords": [
+      "performance",
+      "review cycle",
+      "open cycle",
+      "next phase",
+      "release",
+      "close cycle",
+      "discard",
+      "self-review",
+      "moderation",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-draft-cycle",
+      "title": "Click Open cycle on a Draft cycle",
+      "summary": "On /performance/cycles/[id] with participants added, click Open cycle in the header.",
+      "uiTargets": [
+        "Open cycle"
+      ]
+    },
+    {
+      "id": "confirm-open",
+      "title": "Confirm Open this cycle?",
+      "summary": "In the \"Open this cycle?\" dialog (\"Each participant gets a review and is told to write their self-review.\"), click Open cycle. The badge becomes Self-review and the Reviews panel lists each participant with Manager or \"No manager\", Status, and Due.",
+      "uiTargets": [
+        "Open this cycle?",
+        "Open cycle",
+        "Self-review",
+        "Reviews",
+        "Manager",
+        "Status",
+        "Due"
+      ]
+    },
+    {
+      "id": "move-to-manager-review",
+      "title": "Click Next phase to move to Manager review",
+      "summary": "When ready, click Next phase and confirm \"Move to manager review? Managers are told to write their evaluations.\" with Next phase. The badge becomes Manager review.",
+      "uiTargets": [
+        "Next phase",
+        "Move to manager review?",
+        "Manager review"
+      ]
+    },
+    {
+      "id": "move-to-moderation",
+      "title": "Click Next phase to move to Moderation",
+      "summary": "Click Next phase and confirm \"Move to moderation? Managers can no longer be reminded by this cycle.\" with Next phase. The badge becomes Moderation.",
+      "uiTargets": [
+        "Next phase",
+        "Move to moderation?",
+        "Moderation"
+      ]
+    },
+    {
+      "id": "release-reviews",
+      "title": "Click Next phase to release reviews",
+      "summary": "Click Next phase and confirm \"Release all moderated reviews? Employees can then read them.\" with Next phase. The badge becomes Released and moderated reviews become Released.",
+      "uiTargets": [
+        "Next phase",
+        "Release all moderated reviews?",
+        "Released"
+      ]
+    },
+    {
+      "id": "close-cycle",
+      "title": "Click Close cycle once every review is Final",
+      "summary": "When every review reaches Final, click Close cycle, confirm \"Close this cycle?\" (\"Every review must be final.\") with Close cycle, and the badge becomes Closed with no header actions left.",
+      "uiTargets": [
+        "Close cycle",
+        "Close this cycle?",
+        "Closed"
+      ]
+    },
+    {
+      "id": "discard-draft",
+      "title": "Optional: discard a Draft cycle",
+      "summary": "A Draft cycle can be abandoned: click Discard, confirm \"Discard this cycle?\" with Discard, and the badge becomes Discarded.",
+      "uiTargets": [
+        "Discard",
+        "Discard this cycle?",
+        "Discarded"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Self-review → Manager review → Moderation → Released → Closed; Draft → Discarded when abandoned.",
+    "toastCopy": "None; success redirects silently and refusals show ?error= at the top of the page.",
+    "redirectPath": "/performance/cycles/[id]",
+    "downstreamEffects": [
+      "Opening creates a not_started review per participant with the functional manager today, and notifies participants \"Review cycle open: {name}\".",
+      "Advancing to Manager review notifies managers \"Manager reviews open: {name}\".",
+      "Moderation → Released sets reviews currently moderated to Released; closing sets the closed date.",
+      "Notification links point to /performance/ and /performance/team, which are not shipped workspace pages in this build."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does opening say \"Add at least one participant before opening the cycle.\"?",
+      "answer": "A cycle needs at least one participant before it can open. Add people in the Participants panel while the cycle is Draft, then click Open cycle again."
+    },
+    {
+      "question": "Why does closing say \"Every review must be final before the cycle closes.\"?",
+      "answer": "At least one review is not Final yet. Reviewer work happens outside these admin screens in this build, so wait until every review reaches finalised before closing."
+    },
+    {
+      "question": "Why does a phase move say \"This cycle cannot do that in its current phase.\"?",
+      "answer": "Phases move only in one direction and only while the button for the current phase applies. Reload the page if your view is stale or a move already ran elsewhere."
+    },
+    {
+      "question": "Why does a move fail and show a red ?error= line?",
+      "answer": "The action was refused, for example because the cycle version changed since you opened it, the template version is no longer published, or the move is invalid for the current phase. Read the message and reload before retrying."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-create-review-cycle",
+      "title": "How to create a performance review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create the Draft cycle and its dates."
+    },
+    {
+      "slug": "workspace/people/how-to-manage-cycle-participants",
+      "title": "How to manage participants of a draft review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add participants before opening."
+    },
+    {
+      "slug": "workspace/people/performance-cycles",
+      "title": "Performance Review Cycles (Admin) overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the phase transitions and notifications."
+    }
+  ]
+}

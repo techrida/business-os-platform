@@ -1,0 +1,75 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/performance-templates-overview",
+    "title": "Performance templates",
+    "shortTitle": "Performance templates",
+    "description": "Build reusable review templates with rating scales, goals, sections, and weighted questions, then publish immutable versions for review cycles.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/performance-templates",
+    "sidebarPath": "Settings → People → Performance templates",
+    "permissions": ["performance.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage performance settings (Founder or HR)."
+    ],
+    "keywords": ["performance review", "review template", "rating scale", "goals", "review questions", "version", "published"],
+    "lastVerified": "2026-12-21",
+    "order": 429,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Template versions\n\nA performance template holds the questions of a review. Each template has versions: you edit a draft and publish it when ready. A published version cannot be changed; later edits start a new version so past reviews keep the wording they were scored against.\n\n## Sections and questions\n\nTemplates define a rating scale, optional goals, and any number of sections. Each section has questions with a type, an answer source, and an optional weight.",
+  "atAGlance": {
+    "where": "Settings → People → Performance templates",
+    "who": "Founders or HR staff with performance management permission create and publish review templates.",
+    "connectsTo": "Performance review cycles, employee reviews, and people records."
+  },
+  "stateFlow": [
+    { "label": "Draft version", "tone": "info", "branch": "main", "note": "Editable; can be saved until ready." },
+    { "label": "Published version", "tone": "success", "branch": "main", "note": "Read-only; used by review cycles." },
+    { "label": "New version draft", "tone": "neutral", "branch": "main", "note": "Created from a published version; does not change the live one." },
+    { "label": "Earlier versions", "tone": "neutral", "branch": "main", "note": "Listed with status and published date." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can create templates, edit drafts, and publish versions." },
+    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Maintains templates with performance management permission." },
+    { "role": "management", "view": true, "create": false, "approve": false, "note": "Managers answer sections in reviews built from these templates." }
+  ],
+  "keyRules": [
+    {
+      "title": "Template content",
+      "body": "A template starts with a Name and a Template editor covering the rating scale, goals, section titles, and questions. Each question has an Answered by source (Self-review, Manager evaluation, or Project manager feedback), a Type (Rating or Text), and an optional Weight."
+    },
+    {
+      "title": "Published versions are read-only",
+      "body": "Once a version is published its questions cannot change. The confirmation warns that a published version cannot be changed and a later change becomes a new version."
+    },
+    {
+      "title": "Version history",
+      "body": "The detail page shows the current version panel with a Draft or Published badge, the Save version editor, and an Earlier versions table with Version, Status, and Published date."
+    },
+    {
+      "title": "Go to review cycles",
+      "body": "The header link Go to review cycles opens the review cycles area where published templates are used."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/how-to-create-and-publish-performance-template",
+      "title": "How to create and publish a performance review template",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a review template, save the draft, and publish version 1."
+    },
+    {
+      "slug": "workspace/settings/people/retention-overview",
+      "title": "Retention",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Set how long performance reviews and other private data are kept."
+    }
+  ]
+}

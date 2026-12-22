@@ -1,0 +1,151 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/how-to/open-rfq",
+    "title": "How do I open an RFQ from an approved purchase request?",
+    "shortTitle": "Open an RFQ",
+    "description": "Start an RFQ from a department-approved purchase request, set the Kathmandu deadline and invite approved vendors.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/rfqs/new",
+    "sidebarPath": "Purchasing → Purchase requests → Start RFQ",
+    "permissions": [
+      "procurement.sourcing"
+    ],
+    "prerequisites": [
+      "You hold procurement.sourcing.",
+      "At least one purchase request is Department approved with no RFQ yet, and at least one vendor is Approved."
+    ],
+    "keywords": [
+      "RFQ",
+      "request for quotation",
+      "open RFQ",
+      "quotation deadline",
+      "Kathmandu time",
+      "invite vendors"
+    ],
+    "order": 41
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-rfq",
+      "title": "Click Start RFQ on the purchase request",
+      "summary": "On the department-approved request page click Start RFQ. It opens /procurement/rfqs/new?pr={id} with the request preselected. Alternatively use Purchasing → RFQs → New RFQ.",
+      "uiTargets": [
+        "Start RFQ",
+        "New RFQ"
+      ]
+    },
+    {
+      "id": "set-request-and-deadline",
+      "title": "Choose the purchase request and quotation deadline",
+      "summary": "In Request details confirm Purchase request and set Quotation deadline in Kathmandu time (+05:45). The hint reads \"Kathmandu time. Quotations sent after it are refused; you can extend it while the RFQ is open.\"",
+      "uiTargets": [
+        "Purchase request",
+        "Quotation deadline"
+      ]
+    },
+    {
+      "id": "invite-vendors",
+      "title": "Tick the vendors to invite",
+      "summary": "Under Vendors to invite tick approved vendors who have an account in this entity (Invited vendors (n chosen), up to 50).",
+      "uiTargets": [
+        "Vendors to invite",
+        "Invited vendors (n chosen)",
+        "Open RFQ"
+      ]
+    },
+    {
+      "id": "open-rfq",
+      "title": "Click Open RFQ",
+      "summary": "Click Open RFQ. You land on /procurement/rfqs/{id}?created=1 with the notice \"The RFQ was opened and the purchase request moved to sourcing.\"",
+      "uiTargets": [
+        "Open RFQ"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Purchase request: Department approved → Sourcing; RFQ created as Open",
+    "toastCopy": "The RFQ was opened and the purchase request moved to sourcing.",
+    "redirectPath": "/procurement/rfqs/{id}?created=1",
+    "downstreamEffects": [
+      "Invitation emails are logged per vendor — for example \"Invited by email on …\", \"Sent to the primary contact: this vendor has no portal user.\", \"Emails to vendors are switched off.\" or \"No email was sent: this vendor has no portal user or contact email.\"",
+      "Invited vendors can upload quotations in the Vendor Portal until the deadline, and staff can enter quotations.",
+      "PR files marked Share with vendors appear in Files for vendors as \"From the purchase request\"."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"No purchase request is ready for an RFQ\"?",
+      "answer": "No request is Department approved without an RFQ yet. Approve the request in Inbox first or open the purchase requests list with the Open purchase requests button."
+    },
+    {
+      "question": "Why can I not invite any vendor?",
+      "answer": "The page shows \"No approved vendors to invite\" when no Approved vendor with an entity account exists. Open vendors to finish KYB and approval, or fix account setup."
+    },
+    {
+      "question": "Why is my deadline refused?",
+      "answer": "The quotation deadline must be in the future in Kathmandu time (DEADLINE_IN_PAST: \"The quotation deadline has passed. Choose a date and time in the future.\"). Invite at least one vendor up to 50 (\"Invite at least one vendor, up to 50.\"). Without procurement.sourcing the page says \"Your roles do not include sourcing\"."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/record-quotation",
+      "title": "How do I enter or revise a vendor's quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a vendor quotation with its document and line items, or revise a non-recommended quotation while the RFQ is open."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/convert-vendor-submission",
+      "title": "How do I convert a vendor portal submission into a quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Convert a clean, on-time Vendor Portal submission from the Vendor submissions panel into a quotation."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/compare-quotations",
+      "title": "How do I compare quotations line by line?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read the Compare lines matrix of unit prices, line totals in NPR, variances against estimate and lowest price."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/commit-and-extend-deadline",
+      "title": "How do I submit a recommendation for commitment approval or extend the deadline?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a recommended quotation for commitment approval or extend an open RFQ deadline in Kathmandu time."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/approve-or-return",
+      "title": "How do I approve, return or reject a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Decide a purchase request in Work Inbox by approving, returning it for changes or rejecting it with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    }
+  ]
+}

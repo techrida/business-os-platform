@@ -1,0 +1,122 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/create-and-save-a-quotation-draft",
+    "title": "How to complete and save a quotation draft",
+    "shortTitle": "Save a quotation draft",
+    "description": "Fill the quotation header, dates, currency, lines, and options, then click Save draft so the server calculates totals and the approval route.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/quotations/new",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["quotation.draft"],
+    "prerequisites": [
+      "You have quotation.draft and deal reach on the opportunity.",
+      "The customer has at least one enabled currency and a tax code is configured.",
+      "You arrived from the opportunity's New quotation, or opened Edit on a draft quotation."
+    ],
+    "keywords": ["quotation", "draft", "Save draft", "supply type", "currency", "valid until", "FX", "contact"],
+    "lastVerified": "2026-12-21",
+    "order": 31,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-context-and-supply-type",
+      "title": "Review the context card and pick the supply type",
+      "summary": "In the New quotation builder, choose Supply type in the context card: Goods, Services, or Goods and services. After the first save it is locked and shown as a label. Review the read-only context card showing the opportunity number and name, industry, PAN (Permanent Account Number: 9-digit Nepal tax ID) or VAT (Value Added Tax) number, and customer logo, name, and number.",
+      "uiTargets": ["Supply type", "Context card"]
+    },
+    {
+      "id": "choose-contact",
+      "title": "Choose the customer contact",
+      "summary": "Optionally pick a Contact under Who at the customer receives this quotation. Choosing Create \"<typed>\" adds a new contact when you have customer.write. Quotations are emailed to this person through the Customer Portal.",
+      "uiTargets": ["Contact", "Create \"<typed>\""]
+    },
+    {
+      "id": "set-dates-and-currency",
+      "title": "Set dates and currency",
+      "summary": "In Dates and currency, set the Issue date, Valid until (required and cannot precede the issue date), and Currency (enabled currencies only). Non-NPR currencies convert to NPR at the latest Finance exchange rate; a missing rate or a rate older than 7 days blocks save, submit, and preview.",
+      "uiTargets": ["Issue date", "Valid until", "Currency"],
+      "callout": {
+        "tone": "info",
+        "title": "NPR and FX rates",
+        "body": "Amounts show in NPR with South Asian grouping, for example NPR 1,25,000.00. Foreign currency uses the latest Finance rate and is refused when the rate is older than 7 days."
+      }
+    },
+    {
+      "id": "add-lines-and-options",
+      "title": "Add at least one line and configure options",
+      "summary": "Click + Add line to add at least one line item (see How to add or edit line items on a quotation). Optionally set Discount, Payment, and Terms in their panels.",
+      "uiTargets": ["+ Add line", "Discount", "Payment", "Terms"]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Click Save draft in the header and wait through Saving…. On a new quotation this saves and moves you to /quotations/{id}/edit?saved=1. In the editor the save span reads All changes saved, totals recalculate from the server preview, and Approval requirements shows the planned route.",
+      "uiTargets": ["Save draft", "All changes saved", "Approval requirements"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New draft created, or existing Draft or Returned version updated",
+    "toastCopy": "Draft saved.",
+    "redirectPath": "/quotations/{id}/edit?saved=1",
+    "downstreamEffects": [
+      "The server preview calculates Subtotal, Discount, Taxable amount, Tax, Grand total, Tax summary, and the In NPR snapshot.",
+      "Approval requirements lists the steps, or says No approval steps apply.",
+      "Submit for approval becomes available once the draft passes validation."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do totals say Save the draft to see the totals?",
+      "answer": "Totals come only from the server preview and are never calculated in the browser. Save the draft, then pricing refreshes (with a short Updating totals state in edit mode)."
+    },
+    {
+      "question": "Why was my save refused with an exchange rate error?",
+      "answer": "The rate for the chosen currency is missing or older than 7 days. Ask Finance to enter today's rate, then try again. Your typed changes remain in the form."
+    },
+    {
+      "question": "What happens if I click Cancel or a link with unsaved changes?",
+      "answer": "The header Cancel button opens Discard unsaved changes? with Discard changes or Keep editing. Clicking a link while the form is dirty opens Leave without saving? with Leave or Keep editing."
+    },
+    {
+      "question": "Why does the page show This quotation changed?",
+      "answer": "Someone else updated the quotation after you opened it (a stale version). Use Reload the latest version and reapply your edits."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/create-a-quotation-from-an-opportunity",
+      "title": "How to start a quotation from an opportunity",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open a new quotation from the opportunity header."
+    },
+    {
+      "slug": "workspace/crm/quotations/add-quotation-line-items",
+      "title": "How to add or edit line items on a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add lines, HS codes, units, quantities, rates, and tax codes."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Route the saved draft to its approvers."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See lifecycle states, approval bands, and totals rules."
+    }
+  ]
+}

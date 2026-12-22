@@ -1,0 +1,242 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/stock-movements",
+    "title": "Stock Movements",
+    "shortTitle": "Stock movements",
+    "description": "Audit every posted stock movement newest first, filter by item, warehouse, type or date, and see a running balance for one item.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/movements",
+    "sidebarPath": "Inventory → Stock → Movements",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.cost.read"
+    ],
+    "prerequisites": [
+      "Stock read access is granted.",
+      "At least one stock movement has been posted."
+    ],
+    "keywords": [
+      "stock ledger",
+      "stock movements",
+      "running balance",
+      "movement history",
+      "receipt",
+      "delivery",
+      "issue",
+      "transfer",
+      "adjustment",
+      "value change"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Where movement rows come from\n\nEach row is a posted movement created by another document lifecycle. The Document column links by source type: a receipt to Procurement receiving, a vendor bill to Payables, a delivery order, stock issue, stock transfer, stock return or stock adjustment to its Inventory document. The By column names the person who posted it.\n\n## Using the ledger for audit\n\nSelect an item to turn the ledger into a running-balance statement for that item. Combine Warehouse, Type and date filters to narrow a period, and open the source document whenever a quantity or value looks unexpected. Without stock read access the page shows \"Your roles do not include stock.\" with a Back to the start page button.",
+  "atAGlance": {
+    "where": "Inventory → Stock → Movements (/inventory/movements)",
+    "who": "Staff with stock read access. The Value column needs cost read access.",
+    "connectsTo": "Stock on Hand, Items Catalogue, Serials & Batches, Purchasing receiving, Deliveries, Issues, Transfers, Returns and Adjustments."
+  },
+  "stateFlow": [
+    {
+      "label": "Receipt",
+      "tone": "info",
+      "branch": "main",
+      "note": "Goods received; the document opens the receipt page. A reversal appears as Receipt reversed."
+    },
+    {
+      "label": "Delivery / Customer return",
+      "tone": "info",
+      "branch": "main",
+      "note": "A delivery order reduces stock; a customer return adds it back."
+    },
+    {
+      "label": "Issue / Issue undone",
+      "tone": "warning",
+      "branch": "main",
+      "note": "An internal issue takes stock out; undoing it puts the stock back."
+    },
+    {
+      "label": "Transfer out / Transfer in",
+      "tone": "info",
+      "branch": "main",
+      "note": "Moves stock between warehouses or locations as paired rows."
+    },
+    {
+      "label": "Adjustment in / out",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Stock count corrections posted from an adjustment document."
+    },
+    {
+      "label": "Value change",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "A revaluation row with no quantity in or out."
+    },
+    {
+      "label": "Running balance",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Appears only when one item is selected, because rows for different items do not share a balance."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Full access, including cost columns."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost when cost access is granted (default)."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Checks availability before promising stock. No cost column by default."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for delivery planning."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Stock access; sees value and cost by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for replenishment. No cost column by default."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Works from warehouse stock daily. No cost column by default."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads stock for field and delivery work."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock access by default; catalogue read only."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock access by default; catalogue read only."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Newest posting first",
+      "body": "The ledger lists every posted movement with the newest first. There is no free-text search; narrow by Item, Warehouse, Type, From and To."
+    },
+    {
+      "title": "Balance needs one item",
+      "body": "The Balance column appears only after you choose a single item in the Item picker. Clear item removes the filter and the Balance column disappears."
+    },
+    {
+      "title": "Document drilldowns",
+      "body": "The Document link opens the source page: receipt, vendor bill, delivery order, stock issue, stock transfer, stock return or stock adjustment. Link text is the source number, with a source-type label fallback."
+    },
+    {
+      "title": "In / Out and zero rows",
+      "body": "In and Out split by the sign of the quantity. A zero-quantity movement such as a value change leaves both columns blank."
+    },
+    {
+      "title": "Date and item guards",
+      "body": "Dates use YYYY-MM-DD, with To never before From and From never after To. An invalid item identifier is ignored, and stale page numbers clamp to the last page."
+    },
+    {
+      "title": "Empty and error states",
+      "body": "An empty result shows No movements in this period with Clear filters when any filter is on. A load failure shows the Movements did not load alert."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/stock-on-hand",
+      "title": "Stock on Hand",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See current quantities by warehouse and location."
+    },
+    {
+      "slug": "workspace/inventory/serials-and-batches",
+      "title": "Serials & Batches",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Trace serial-numbered units and batches."
+    },
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open an item to jump into its movements."
+    },
+    {
+      "slug": "workspace/inventory/workflows/trace-item-movements",
+      "title": "How do I trace an item's movements and running balance?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Follow one item through the ledger."
+    }
+  ]
+}

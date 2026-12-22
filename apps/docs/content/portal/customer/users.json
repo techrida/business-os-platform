@@ -1,0 +1,105 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/users",
+    "title": "Company Portal Users",
+    "shortTitle": "Company users",
+    "description": "Invite colleagues to your company Customer Portal, change their role, deactivate or reactivate access, and cancel pending invitations.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/users",
+    "sidebarPath": "Users",
+    "permissions": [],
+    "prerequisites": [
+      "You are a company portal administrator for your customer account."
+    ],
+    "keywords": [
+      "users",
+      "invite",
+      "customer admin",
+      "customer user",
+      "deactivate",
+      "roles"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 100,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Company users page\n\nThe page title is **Company users**. The table lists **Name**, **Email**, **Role**, **Status**, **Invited**, **Last sign-in**, and **Actions**. A **You** badge marks your own row. Statuses are **Active**, **Invited**, and **Disabled**.\n\n### Inviting a colleague\n\nSelect **Invite user**, enter **First name**, **Last name**, **Email**, and choose **Role** (**Customer user** or **Customer admin**), then select **Send invitation**. The new row shows **Invited** until the colleague signs in.\n\n### Managing existing users\n\nUse the row actions to **Change role**, **Deactivate** or **Reactivate**, or **Cancel invitation**. Certain buttons are disabled with a tooltip explaining why, such as self-protection, keeping at least one active administrator, or an invited account that has not signed in yet.",
+  "atAGlance": {
+    "where": "Customer Portal -> Users",
+    "who": "Company portal administrators only. Other users do not see the Users link.",
+    "connectsTo": "Customer Portal sign-in, role-based access across the portal, and the person who manages your company account."
+  },
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Two roles",
+      "body": "Customer user can work with quotations, projects, invoices, and payments as enabled. Customer admin also manages company users and sees approval to-do items."
+    },
+    {
+      "title": "Self and last-admin protection",
+      "body": "You cannot change your own role or deactivate your own account, and your company must keep at least one active administrator."
+    },
+    {
+      "title": "Invitation rules",
+      "body": "Invited accounts must sign in before their status can change, and only invitations that have not been accepted can be cancelled."
+    }
+  ],
+  "stateFlow": [],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is Change role disabled on my own row?",
+      "answer": "You cannot change your own role. Ask another active company portal administrator to update it."
+    },
+    {
+      "question": "Why can I not deactivate an administrator?",
+      "answer": "Your company must keep at least one active administrator. Make another active user an administrator first."
+    },
+    {
+      "question": "Why can I not cancel an invitation?",
+      "answer": "Only invitations that have not been accepted can be cancelled. Once the person has signed in, use Deactivate instead."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Invite colleagues as a Customer user or Customer admin.",
+      "Change a colleague role, deactivate access, or reactivate a disabled account.",
+      "Cancel an invitation that has not yet been accepted.",
+      "See each user status, invitation date, and last sign-in."
+    ],
+    "staysInternal": [
+      "How the company created your own company portal administrator account.",
+      "Internal staff notes about portal access."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/manage-company-portal-users",
+      "title": "Invite or manage company portal users",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step instructions for each user action."
+    },
+    {
+      "slug": "portal/customer/portal-user-provisioning",
+      "title": "From invitation to managing colleagues",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See how the first administrator gets access."
+    },
+    {
+      "slug": "portal/customer/access-and-session-states",
+      "title": "Portal sign-in and access states",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand access notices and sign-in behavior."
+    }
+  ]
+}

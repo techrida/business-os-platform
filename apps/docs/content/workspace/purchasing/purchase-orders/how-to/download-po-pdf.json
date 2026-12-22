@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-orders/how-to/download-po-pdf",
+    "title": "How do I view or download a purchase order PDF?",
+    "shortTitle": "Download PO PDF",
+    "description": "Open the Versions panel to preview or download the PDF of any issued version of a purchase order.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "accountant",
+      "finance",
+      "warehouse",
+      "founder"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/procurement/orders/[id]",
+    "sidebarPath": "Purchasing → Purchase orders → Versions",
+    "permissions": [
+      "procurement.po.issue",
+      "payables.bill.enter",
+      "payables.bill.read",
+      "procurement.receipt.confirm"
+    ],
+    "prerequisites": [
+      "You hold at least one PO read grant (procurement.po.issue, payables.bill.enter, payables.bill.read or procurement.receipt.confirm).",
+      "The purchase order has been issued."
+    ],
+    "keywords": [
+      "PO PDF",
+      "View PDF",
+      "Versions",
+      "download purchase order",
+      "PO PDF",
+      "version history"
+    ],
+    "order": 52
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-versions",
+      "title": "Open the Versions panel on the PO",
+      "summary": "Open the purchase order and find Versions. Versions are newest first and the active one carries the Current badge, with columns Version, Why, Total, Total in NPR, Band, Issued and View PDF.",
+      "uiTargets": [
+        "Versions",
+        "Current",
+        "View PDF"
+      ]
+    },
+    {
+      "id": "view-or-download",
+      "title": "Click View PDF to preview, then download",
+      "summary": "Click View PDF to preview in-app and use the download action. The filename is {number-with-slashes-as-dashes}-v{version}.pdf, for example PO-2083-84-00001-v1.pdf.",
+      "uiTargets": [
+        "View PDF"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only; no records change",
+    "redirectPath": "/procurement/orders/[id]",
+    "downstreamEffects": [
+      "Each issued version has its own PDF; amendments and applied changes create new version PDFs.",
+      "A PDF that is still preparing can be retried by a user with procurement.po.issue."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does a draft show \"Not issued yet.\"?",
+      "answer": "A draft has no PDF. The panel says \"Version 1 and its PDF appear when the order is issued.\" Issue the PO first, then return to Versions."
+    },
+    {
+      "question": "Why does View PDF say it is not available?",
+      "answer": "The PDF may still be preparing or scanning (\"This PDF is not available. It may still be preparing or scanning.\"). Wait briefly and reload; a user with procurement.po.issue can retry generation from /procurement/orders/{id}/versions/{version}/document/retry."
+    },
+    {
+      "question": "Why is the Versions panel missing for me?",
+      "answer": "Versions are hidden when reading returns 403 or 404, for example approvers who can see only details and lines without a PO read grant. Ask for one of the PO read grants if you need the PDF."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/amend-po",
+      "title": "How do I amend a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Amend quantities, prices, payment terms or terms and conditions on an open PO, either directly or via approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ]
+}

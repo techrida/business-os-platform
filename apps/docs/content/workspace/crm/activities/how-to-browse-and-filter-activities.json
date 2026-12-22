@@ -1,0 +1,81 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/activities/how-to-browse-and-filter-activities",
+    "title": "How do I browse and filter the Activities page?",
+    "shortTitle": "Browse and filter activities",
+    "description": "Use the Activities page to search planned and logged calls, meetings, emails, and notes and filter them by type and due date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/activities",
+    "sidebarPath": "CRM → Activities",
+    "permissions": ["crm.lead.read"],
+    "prerequisites": [
+      "You can read leads; the API decides which activity rows you see."
+    ],
+    "keywords": ["activities", "filter", "search", "planned", "logged", "calls", "follow-ups"],
+    "lastVerified": "2026-12-21",
+    "order": 64,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "filter-activities",
+      "title": "Filter with search, Type, and due dates",
+      "summary": "Open **CRM → Activities** (/activities). Use **Search activities** (matches subject or details), **Type** (All types: Call, Meeting, Email, Note, Stage change, System, Collection call), and **Due from** / **Due to** date pickers. Filters apply instantly and live in the URL.",
+      "uiTargets": ["CRM → Activities", "Search activities", "Type", "Due from", "Due to"]
+    },
+    {
+      "id": "read-planned-table",
+      "title": "Read the Planned table",
+      "summary": "The **Planned** table shows **Activity**, **Type** (kind badge plus Planned, Overdue, or Done state), **Due**, **Linked record** (**Open lead** or **Open opportunity**), and **Actions** (Complete, Reschedule, Cancel when allowed).",
+      "uiTargets": ["Planned", "Activity", "Type", "Due", "Linked record", "Actions"]
+    },
+    {
+      "id": "read-logged-table",
+      "title": "Read the Logged table",
+      "summary": "The **Logged** table shows **Activity**, **Type**, **Logged** time, and **Linked record** with pagination controls. Planned shows at most the first 100 follow-ups; filter to narrow a larger list.",
+      "uiTargets": ["Logged", "Logged", "Linked record", "Activity pages"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only listing filtered by the current URL parameters",
+    "toastCopy": "",
+    "redirectPath": "/activities",
+    "downstreamEffects": [
+      "Sharing or refreshing the URL keeps the same filters.",
+      "The page shows planned follow-ups from every record you can read and paged logged entries."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say 'Nothing matches …'?",
+      "answer": "The current search, type, or date filters exclude every activity you can see. Click Clear filters to reset, or widen the Due from and Due to range."
+    },
+    {
+      "question": "Why do I see 'No calls, meetings, emails or notes yet'?",
+      "answer": "No activities exist on records you can read. Open a lead or opportunity to log an activity or schedule a follow-up if you have write access."
+    },
+    {
+      "question": "Why does a section show a Reload error?",
+      "answer": "The Planned or Logged section failed to load independently. Click Reload in that section; a 403 shows the API message about your access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-log-an-activity-on-a-lead-or-opportunity",
+      "title": "How do I log a call, meeting, email, or note on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/activities/how-to-complete-reschedule-or-cancel-a-follow-up",
+      "title": "How do I complete, reschedule, or cancel a planned follow-up?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

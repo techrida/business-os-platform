@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/account",
+    "title": "Vendor Account, Company Papers and Bank Account",
+    "shortTitle": "Account & bank",
+    "description": "Open Account to manage company papers and onboarding documents, and request a different bank account for the company to verify before paying.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendor/account",
+    "sidebarPath": "Account",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal.",
+      "The Bank account tab needs a fully approved vendor account."
+    ],
+    "keywords": [
+      "vendor account",
+      "company papers",
+      "bank account",
+      "bank change",
+      "SWIFT",
+      "vendor portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 90,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Account tabs\n\nThe page title is **Account**. The **Company papers** tab opens the onboarding checklist and document upload page. When your account is fully approved, the **Bank account** tab opens the bank account change form.\n\n### Bank account request\n\nThe Bank account page explains that the company checks a new account with you before using it. The form asks for **Bank name**, optional **Branch**, **Account name**, **Account number**, **Account number again**, and optional **SWIFT code** for an account outside Nepal. Select **Request change**.\n\nAfter a successful request, the page shows **We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it.** The form then clears.\n\n### Security note\n\nThe account number is sent only when you submit the form. It is not echoed back, written to the address bar, or shown again after you send it. Only the bank name and last four digits are shown in the confirmation.",
+  "atAGlance": {
+    "where": "Vendor Portal -> Account",
+    "who": "Any signed-in vendor account can view Account. The Bank account tab is shown only to fully approved accounts.",
+    "connectsTo": "Company papers, onboarding documents, and the company team who verifies bank account changes."
+  },
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Stored bank details are never shown",
+      "body": "The Bank account page does not display any saved account number. A request only proposes a new account."
+    },
+    {
+      "title": "Account number is entered twice",
+      "body": "Both account number fields must match, and spaces are removed when you submit."
+    },
+    {
+      "title": "No request history screen",
+      "body": "After you submit a request, the portal shows a confirmation alert. It does not show a list of past requests or their status."
+    }
+  ],
+  "stateFlow": [],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is the Bank account tab missing?",
+      "answer": "The Bank account tab is available only to fully approved vendor accounts. Use Company papers for onboarding documents."
+    },
+    {
+      "question": "Why do the two account numbers not match?",
+      "answer": "Retype the same account number in both fields. The numbers must be identical without spaces."
+    },
+    {
+      "question": "Can I see the status of my bank change request?",
+      "answer": "The Vendor Portal shows only the confirmation alert. The company will contact you to verify the account before using it."
+    },
+    {
+      "question": "Why does my SWIFT code fail validation?",
+      "answer": "A SWIFT code uses 8 or 11 letters and digits. Leave it empty if the account is in Nepal or you do not have one."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Open Account to review your vendor status and onboarding checklist under Company papers.",
+      "Request a different bank account by entering the bank, account holder, account number twice, and optional SWIFT code.",
+      "See a one-time confirmation alert after submitting a bank account request."
+    ],
+    "staysInternal": [
+      "How the company stores and verifies bank account details.",
+      "Internal verification checks before a new account is used for payment."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/request-a-bank-account-change",
+      "title": "Request a bank account change",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Step-by-step bank change form."
+    },
+    {
+      "slug": "portal/vendor/onboarding-kyc",
+      "title": "Vendor Onboarding and Document Checklist",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand company papers and upload rules."
+    },
+    {
+      "slug": "portal/vendor/vendor-bank-change-verification",
+      "title": "From bank change request to verification",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See how the company verifies a new account."
+    }
+  ]
+}

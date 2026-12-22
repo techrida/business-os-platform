@@ -1,0 +1,164 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/performance-overview",
+    "title": "Performance",
+    "shortTitle": "Performance overview",
+    "description": "See your performance reviews awaiting your turn, feedback requested from you, team reviews, and review cycles managed by HR.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "management",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/performance",
+    "sidebarPath": "People → Performance",
+    "permissions": [
+      "performance.read",
+      "performance.respond",
+      "performance.manage"
+    ],
+    "prerequisites": [
+      "You are signed in with performance.read.",
+      "Your employee record is linked so reviews list you as employee, manager, or project feedback author."
+    ],
+    "keywords": [
+      "performance",
+      "performance review",
+      "self-review",
+      "manager evaluation",
+      "review cycle",
+      "your turn",
+      "feedback",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 180,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Tabs and scope\n\n**Performance** opens at /performance from **People → Performance**. It draws only the tabs your grants and reporting line allow: **My reviews** at /performance, **Team** at /performance/team when you hold performance.read and have at least one direct report, and **Cycles** at /performance/cycles when you hold performance.manage. With fewer than two visible tabs, no tab bar is drawn.\n\n## My reviews\n\nThe My reviews panel lists every review where you are the employee, manager, or invited feedback author. Columns are Employee, Cycle, Manager, Status, Due, and Open. The Status column may add a **Your turn** badge when your action is needed. Statuses run from Not started, Self-review submitted, Manager evaluation submitted, Moderated, Released, and Acknowledged to Final. Empty says No reviews yet and explains reviews appear when HR opens a review cycle.\n\n## Feedback requested from you\n\nWhen a manager invites you as project manager feedback author, a **Feedback requested from you** panel appears with the same table and an Open link to each review.\n\n## Team and Cycles\n\n**Team** lists reviews for your direct reports with the same columns and returns to Team from the review page. **Cycles** is HR's list of review cycles with Cycle, Period, Phase, Reviews, and Due; click a cycle to manage details, participants, and phases.",
+  "atAGlance": {
+    "where": "People → Performance (/performance), with Team at /performance/team, Cycles at /performance/cycles, and each review at /performance/reviews/[id]",
+    "who": "Any staff member for own reviews and feedback requests; managers for direct reports; HR with performance.manage for cycles and moderation",
+    "connectsTo": "Employee records, performance templates in Settings → People → Performance templates, project manager feedback from project roles, and the My record Reviews tab"
+  },
+  "stateFlow": [
+    {
+      "label": "Not started",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Employee writes the self-review when the cycle is in self-review."
+    },
+    {
+      "label": "Self-review submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Manager evaluation opens."
+    },
+    {
+      "label": "Manager evaluation submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Waiting for moderation by HR."
+    },
+    {
+      "label": "Moderated",
+      "tone": "info",
+      "branch": "main",
+      "note": "Final rating set; ready to release."
+    },
+    {
+      "label": "Released",
+      "tone": "success",
+      "branch": "main",
+      "note": "Employee can read and acknowledge the review."
+    },
+    {
+      "label": "Acknowledged",
+      "tone": "success",
+      "branch": "main",
+      "note": "Employee accepted or disagreed with a comment."
+    },
+    {
+      "label": "Final",
+      "tone": "success",
+      "branch": "main",
+      "note": "Locked with a content fingerprint."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Holds performance.read and performance.respond at own scope; writes self-reviews, goals, and acknowledgements."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Sees direct reports in Team and writes manager evaluations and manager ratings when assigned as manager."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Needs performance.manage (granted in Settings → Access) to create cycles, edit drafts, and moderate or release reviews."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every performance permission by default."
+    }
+  ],
+  "makerCheckerNote": "Reviews separate writing from moderation and release: employees write self-reviews, managers write evaluations and a manager rating, and HR with performance.manage moderates the final rating and releases it. The employee then acknowledges the released review.",
+  "keyRules": [
+    {
+      "title": "Your turn badge guides action",
+      "body": "A review row shows Your turn when the API says your action is next, such as writing a self-review, manager evaluation, or invited feedback."
+    },
+    {
+      "title": "Cycles need a published template",
+      "body": "New cycles can only use a published version of an active performance template from Settings → People → Performance templates."
+    },
+    {
+      "title": "Feedback panels appear when invited",
+      "body": "Project manager feedback only appears after a manager or HR invites a project manager from the review page."
+    },
+    {
+      "title": "Released reviews are read-only",
+      "body": "Writing forms disappear after submission; later changes are made through moderation, release, acknowledgement, finalisation, or an addendum."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-complete-a-performance-review",
+      "title": "How to complete, moderate, and release a performance review",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Write self and manager evaluations, invite feedback, set goals, moderate, release, acknowledge, and finalise."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-review-cycles",
+      "title": "How to create and run a review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a cycle from a template, add participants, and move it through phases."
+    },
+    {
+      "slug": "workspace/people/v082/people-directory-overview",
+      "title": "Employees",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

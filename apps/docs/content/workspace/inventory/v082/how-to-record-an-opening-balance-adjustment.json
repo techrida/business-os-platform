@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-record-an-opening-balance-adjustment",
+    "title": "How do I record an opening balance adjustment?",
+    "shortTitle": "Opening balance",
+    "description": "Bring existing stock or its value into Business OS with an opening balance adjustment, including opening cases and serials from earlier receipts.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "accountant"],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/adjustments/new",
+    "sidebarPath": "Inventory → Stock tasks → Adjustments",
+    "permissions": ["inventory.adjustment.request"],
+    "prerequisites": [
+      "You hold inventory.adjustment.request.",
+      "Active expense accounts exist in Finance settings if you plan to use billed-and-expensed or already-used cases.",
+      "The items already exist in the Items catalogue."
+    ],
+    "keywords": [
+      "opening balance",
+      "opening stock",
+      "opening case",
+      "expense account",
+      "serial numbers",
+      "earlier receipts",
+      "migration"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 220,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Choosing the opening case\n\nEvery opening balance line must name an **Opening case**:\n\n- **Billed and already expensed** — the stock is on the shelf and the bill was already posted as an expense. Enter the active **Expense account** the bill was booked to. The line adds stock with a unit value.\n- **Billed before the books started** — the vendor bill belongs to an earlier period. The line adds stock with a unit value and needs no expense account.\n- **Not billed yet, in stock** — the stock is on the shelf and the vendor invoice is still expected. The line adds stock with a unit value and needs no expense account.\n- **Not billed yet, already used** — the goods were used before the books started. The line changes value only: enter **Value** above NPR (Nepalese Rupee) 0.00 and an active **Expense account**; location, batch, serial and quantity fields disappear.\n\n## Serials from earlier receipts\n\nFor a serial-tracked opening balance increase, the **Pick from earlier receipts** button opens **Serial numbers from earlier receipts**. Search with **Find a serial number** and the table lists Serial, Receipt, Received, Item description and Note. A row is disabled when the serial is already in stock records or already chosen; duplicates across receipts show \"Appears on more than one receipt\". Select the checkboxes and choose **Add chosen**.",
+  "steps": [
+    {
+      "id": "start-opening-adjustment",
+      "title": "Open a new adjustment and choose Opening balance",
+      "summary": "Go to Inventory → Stock tasks → Adjustments and click New adjustment. In Adjustment details set Reason to Opening balance, choose the Warehouse, and optionally pick a Date today or earlier and a Note.",
+      "uiTargets": ["New adjustment", "Reason", "Opening balance", "Warehouse"]
+    },
+    {
+      "id": "pick-item-and-opening-case",
+      "title": "Pick the stock item and its opening case",
+      "summary": "On the line choose the Item and an Opening case from the dropdown (Billed and already expensed, Billed before the books started, Not billed yet in stock, or Not billed yet already used). The form then adapts the remaining fields.",
+      "uiTargets": ["Item", "Opening case"]
+    },
+    {
+      "id": "fill-stock-line",
+      "title": "Enter location, quantity and unit value for stock lines",
+      "summary": "For the three in-stock cases choose a storage or quarantine Location, enter Quantity change above zero and the Unit value in NPR (Nepalese Rupee). Add a Batch number for batch-tracked items or serial numbers for serial-tracked items. Billed and already expensed also requires an active Expense account.",
+      "uiTargets": ["Location", "Quantity change", "Unit value", "Batch number", "Expense account"]
+    },
+    {
+      "id": "fill-value-only-line",
+      "title": "Enter value and expense account for Not billed yet, already used",
+      "summary": "Choose Not billed yet, already used to hide location, quantity, batch and serial fields. Enter a Value of NPR 0.01 or more and pick the active Expense account from the searchable combobox (placeholder \"Search by code or name\").",
+      "uiTargets": ["Value", "Expense account"]
+    },
+    {
+      "id": "pick-earlier-serials",
+      "title": "Optionally pick serials from earlier receipts",
+      "summary": "For a serial-tracked opening balance line, click Pick from earlier receipts, search in \"Find a serial number\", tick the eligible rows and click Add chosen. Rows already in stock records or already added are disabled.",
+      "uiTargets": ["Pick from earlier receipts", "Find a serial number", "Add chosen"]
+    },
+    {
+      "id": "save-opening-draft",
+      "title": "Click Save draft and continue to evidence and approval",
+      "summary": "Select Save draft. The opening balance is saved as a Draft adjustment; attach evidence on its detail page and submit it for approval like any other adjustment. Stock and value move only after approval.",
+      "uiTargets": ["Save draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft (opening balance adjustment)",
+    "redirectPath": "/inventory/adjustments/[id]",
+    "downstreamEffects": [
+      "The draft shows Source \"Entered by hand\" and Reason Opening balance.",
+      "Approval posts the opening stock quantities, serials and ledger value in one adjustment.",
+      "Until approval, the opening stock does not appear in Stock on Hand or Stock Movements."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does my opening balance line say it needs an expense account?",
+      "answer": "Billed and already expensed and Not billed yet, already used require an active expense account. Pick one in the Expense account combobox; if the list is empty the message reads \"No active expense accounts.\""
+    },
+    {
+      "question": "Why are location and quantity hidden on my line?",
+      "answer": "Landed cost and the opening case Not billed yet, already used change money only. They carry a value above zero and no quantity, location, batch or serials, so those fields are intentionally replaced by Value."
+    },
+    {
+      "question": "Why is a serial from an earlier receipt greyed out?",
+      "answer": "A row is disabled when the serial is already in stock records (\"Already in stock records\") or already chosen on the line. Duplicate serials across earlier receipts are flagged \"Appears on more than one receipt\" so you can pick the right one."
+    },
+    {
+      "question": "Why did Submit for approval fail with a future-date or workflow message?",
+      "answer": "Submitting refuses a date after today (\"The adjustment date cannot be in the future.\") and refuses when the Stock adjustment workflow is not published. Fix the date or ask an administrator to publish the workflow."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-import-opening-stock-from-csv",
+      "title": "How do I import opening stock from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Import many opening stock lines and create one draft adjustment."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-create-a-stock-adjustment",
+      "title": "How do I create a stock adjustment?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

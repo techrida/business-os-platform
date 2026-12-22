@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-resolve-posting-exceptions",
+    "title": "How to resolve posting exceptions",
+    "shortTitle": "Resolve posting exceptions",
+    "description": "Filter documents the posting rules could not place in the books, retry them after fixing rules or accounts, or ignore one with a written reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/exceptions",
+    "sidebarPath": "Finance → Ledger → Books → Posting exceptions",
+    "permissions": ["gl.account.read", "gl.exception.resolve"],
+    "prerequisites": [
+      "Your roles include account read to view exceptions and exception resolve to retry or ignore them.",
+      "The books have been started in trial so posting events have been generated."
+    ],
+    "keywords": ["posting exceptions", "NO_RULE", "NO_ACCOUNT", "UNBALANCED", "PERIOD_CLOSED", "retry", "ignore", "reason", "books", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 162,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-exceptions",
+      "title": "Open Posting exceptions from Books",
+      "summary": "On Finance → Ledger → Books click Posting exceptions (with the open count), or go to /accounting/exceptions. The page explains it lists documents the posting rules could not put in the books.",
+      "uiTargets": ["Finance → Ledger → Books", "Posting exceptions", "Posting exceptions"]
+    },
+    {
+      "id": "filter-status-and-code",
+      "title": "Filter by status and exception code",
+      "summary": "Choose the status button Open, Resolved or Ignored. Pick a Code (All codes, NO_RULE, NO_ACCOUNT, UNBALANCED, PERIOD_CLOSED, PERIOD_NOT_SET_UP, SOURCE_MISSING, EXAMPLE_CONFIG or POSTING_REFUSED_BY_DATABASE) and click Filter.",
+      "uiTargets": ["Open", "Resolved", "Ignored", "Code", "All codes", "Filter"]
+    },
+    {
+      "id": "read-the-reason",
+      "title": "Review Date, Document, Event, Reason and Tries",
+      "summary": "Each row shows the accounting date, source document, event type, human-readable reason and how many attempts have been made. If the table is empty it says \"Every document is in the books.\"",
+      "uiTargets": ["Date", "Document", "Event", "Reason", "Tries"]
+    },
+    {
+      "id": "fix-and-retry",
+      "title": "Fix the cause and click Retry",
+      "summary": "Correct the missing account, posting rule or closed period first. Then click Retry, confirm Retry, and the document is posted again using current rules and accounts. The toast says \"Saved. Close this dialog to see the updated exceptions.\"",
+      "uiTargets": ["Retry", "Retry", "Saved. Close this dialog to see the updated exceptions."],
+      "callout": {
+        "tone": "info",
+        "title": "Common causes",
+        "body": "NO_ACCOUNT usually means an account role or link is missing; NO_RULE means no active posting rule matches the event; PERIOD_CLOSED means the document date falls in a closed period; EXAMPLE_CONFIG means an example rule set is still active."
+      }
+    },
+    {
+      "id": "ignore-with-reason",
+      "title": "Or click Ignore and give the reason",
+      "summary": "If the document should stay outside the books, click Ignore, enter a required Reason up to 500 characters and click Ignore. The exception status becomes Ignored with the reason kept.",
+      "uiTargets": ["Ignore", "Reason", "Ignore"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open → Resolved (after retry) or Ignored (after ignore with reason)",
+    "toastCopy": "Saved. Close this dialog to see the updated exceptions.",
+    "redirectPath": "/accounting/exceptions",
+    "downstreamEffects": [
+      "A resolved exception disappears from the Open list and the document appears in the books on the next posting run.",
+      "The Books page open-exceptions count and the close checklist posting exceptions item update.",
+      "An ignored exception stays visible under the Ignored status filter with its reason and does not block the checklist."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are Retry and Ignore not shown?",
+      "answer": "Actions appear only on Open exceptions and only when your roles include exception resolve permission. Resolved and Ignored views are read-only."
+    },
+    {
+      "question": "Why does Retry fail with the same reason?",
+      "answer": "The underlying cause is unchanged. Fix the missing account link, posting rule, example configuration or period status first, then retry."
+    },
+    {
+      "question": "Why does the page say \"Your roles do not include the books.\"?",
+      "answer": "Reading posting exceptions needs account read permission. Ask an administrator to grant it, then reopen the page."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/books-overview",
+      "title": "Books and posting exceptions",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-start-rebuild-and-open-the-books",
+      "title": "How to start, rebuild and open the books",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

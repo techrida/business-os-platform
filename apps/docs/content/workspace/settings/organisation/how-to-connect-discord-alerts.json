@@ -1,0 +1,131 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-connect-discord-alerts",
+    "title": "How to connect Discord alerts",
+    "shortTitle": "Connect Discord alerts",
+    "description": "Create a Discord channel webhook, paste it into Settings → Alerts, set the bot name and picture, choose alert rules and send a test alert.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/alerts",
+    "sidebarPath": "Settings → Organisation → Alerts",
+    "permissions": [
+      "admin.alerts.write"
+    ],
+    "prerequisites": [
+      "You are working in the main company and hold the alerts write permission.",
+      "You can manage webhooks in your Discord server or channel.",
+      "You opened Settings → Organisation → Alerts."
+    ],
+    "keywords": [
+      "Discord",
+      "webhook",
+      "alerts",
+      "bot name",
+      "bot picture",
+      "test alert",
+      "server problems"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 71,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "copy-discord-webhook",
+      "title": "Copy a webhook URL from Discord",
+      "summary": "In Discord open the channel's Edit settings, go to Integrations → Webhooks, create or view a webhook and copy its URL.",
+      "uiTargets": [
+        "Discord"
+      ]
+    },
+    {
+      "id": "paste-webhook-and-settings",
+      "title": "Paste the Discord webhook and set bot details",
+      "summary": "On Settings → Organisation → Alerts, in the Discord panel paste the URL into Discord webhook. Enter a Bot name (required, up to 80 characters) and optionally a Bot picture as an https URL. Tick the rules under Which alerts are on that you want sent.",
+      "uiTargets": [
+        "Discord webhook",
+        "Bot name",
+        "Bot picture",
+        "Which alerts are on"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Replace or remove, not both",
+        "body": "If a webhook is already saved, either enter a new one to replace it or tick Remove the saved webhook. Entering a new URL while Remove is ticked is refused."
+      }
+    },
+    {
+      "id": "save-alert-settings",
+      "title": "Click Save",
+      "summary": "Click Save to store the webhook, bot details and alert rules. The toast reports \"Alert settings saved.\" If the webhook format, bot name or avatar is wrong, fix the field error and save again.",
+      "uiTargets": [
+        "Save"
+      ]
+    },
+    {
+      "id": "send-test-alert",
+      "title": "Send a test alert and check Discord",
+      "summary": "Under Test alert click Send test alert. Business OS sends one message to the saved webhook. Success reports \"Test alert sent.\"; if Discord is not reachable or rejects it, the error is titled \"Test alert not sent\".",
+      "uiTargets": [
+        "Test alert",
+        "Send test alert"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Save the webhook first",
+        "body": "Until a webhook is saved the test panel says \"Save a webhook first, then send a test alert.\""
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Discord webhook saved with alert rules; test message sent",
+    "toastCopy": "Alert settings saved. / Test alert sent.",
+    "redirectPath": "/settings/alerts",
+    "downstreamEffects": [
+      "Server problems matching the ticked rules are reported to the Discord channel.",
+      "The saved webhook stays write-only; later visits show that a webhook is saved without revealing it.",
+      "Other companies cannot change these settings; they see the main-company message."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Save reject my webhook field?",
+      "answer": "Webhook text must look like a Discord webhook URL (WEBHOOK_FORMAT). If one is already saved, enter either a new webhook or tick Remove the saved webhook, never both (WEBHOOK_BOTH)."
+    },
+    {
+      "question": "Why does Save reject Bot name or Bot picture?",
+      "answer": "Bot name is required and must be 80 characters or fewer (BOT_NAME_REQUIRED, BOT_NAME_TOO_LONG). Bot picture must be an https URL (AVATAR_FORMAT)."
+    },
+    {
+      "question": "Why can't I run Send test alert?",
+      "answer": "A webhook must be saved first; otherwise the panel says \"Save a webhook first, then send a test alert.\" If a test fails, the error title is \"Test alert not sent\"."
+    },
+    {
+      "question": "Why do I see \"Change this setting while working in the main company.\"?",
+      "answer": "Alerts are configured only in the main company. Switch to the main company to change the webhook or alert rules."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/alerts-overview",
+      "title": "Alerts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand webhooks, bot identity, alert rules and validation."
+    },
+    {
+      "slug": "workspace/settings/organisation/audit-log-overview",
+      "title": "Audit log",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review recorded settings changes."
+    }
+  ]
+}

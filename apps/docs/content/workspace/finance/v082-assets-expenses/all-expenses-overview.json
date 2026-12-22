@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/all-expenses-overview",
+    "title": "All expenses",
+    "shortTitle": "All expenses",
+    "description": "Review every expense claim, payment handoff, travel advance and outstanding advance aging in one finance desk.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/expenses/all",
+    "sidebarPath": "Work → Expenses → All",
+    "permissions": ["expense.read"],
+    "prerequisites": [],
+    "keywords": ["all expenses", "expense desk", "claims", "payment handoffs", "advances", "aging", "overdue", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 624,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Four views\n\n- **Claims** — every expense claim with an optional status filter. The table shows Number, Employee, Date, Purpose, Total in NPR and Status.\n- **Payment handoffs** — approved claims and advances waiting for Finance, with Kind, Employee, Source, Amount in NPR, Status and Picked by.\n- **Advances** — every travel advance with an Overdue only toggle, showing Number, Employee, Trip, Amount, Outstanding, Settle by and Status.\n- **Aging** — outstanding advance totals by age bucket and a table of Number, Employee, Outstanding, Settle by, Days overdue and Age.\n\nThe view is kept in the URL with `view=claims|handoffs|advances|aging`; claim and handoff status filters use `status`, and the advances overdue toggle uses `overdue=true`.",
+  "atAGlance": {
+    "where": "Work → Expenses → All (/expenses/all)",
+    "who": "Finance, Accountants, Founders and managers whose live expense read grant has all scope; the page is not found without all scope.",
+    "connectsTo": "Expense claims, payment handoffs for payment, travel advances, advance aging and Finance employee payouts."
+  },
+  "stateFlow": [
+    {
+      "label": "Claims",
+      "tone": "info",
+      "branch": "main",
+      "note": "All claims with an optional status filter; opens claim detail."
+    },
+    {
+      "label": "Payment handoffs",
+      "tone": "info",
+      "branch": "main",
+      "note": "Waiting for Finance, Being paid, Paid or Cancelled."
+    },
+    {
+      "label": "Advances",
+      "tone": "info",
+      "branch": "main",
+      "note": "All advances with an Overdue only toggle."
+    },
+    {
+      "label": "Aging",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Outstanding advances by age bucket with total outstanding in NPR."
+    },
+    {
+      "label": "No all-scope grant",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The page returns not found unless expense read is held at all scope."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Uses the desk to track claims, handoffs and advances; approval and payment actions happen on their own pages."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews all claims, handoffs and advance aging."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Full oversight when granted all scope."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Only when granted expense read at all scope; otherwise use the Team tab."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "All scope required",
+      "body": "The page checks the scope of the live expense read grant. Team or own scope returns not found; the Team tab covers direct reports."
+    },
+    {
+      "title": "Status filters",
+      "body": "Claims filter by claim status (Draft, Submitted, Returned, Rejected, Cancelled, Approved, Settled, Paid). Payment handoffs filter by open, picked, done or cancelled, shown as Waiting for Finance, Being paid, Paid and Cancelled."
+    },
+    {
+      "title": "Overdue advances",
+      "body": "On the Advances view the Overdue only link adds overdue=true; Show all advances clears it. The Aging view groups outstanding advances into Not due, 1 to 15, 16 to 30, 31 to 60, 61 to 90 and Over 90 days."
+    },
+    {
+      "title": "Read-only desk",
+      "body": "The views are read-only. Open a claim or advance to act on it; employee payments are recorded in Finance → Payments → Employee payouts."
+    },
+    {
+      "title": "Empty results",
+      "body": "An empty list shows its table heading or an empty state, such as \"No advances are outstanding\" on Aging."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-review-team-expenses",
+      "title": "How to review team expenses",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/expense-advances-overview",
+      "title": "Travel advances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-manage-a-travel-advance",
+      "title": "How to manage a travel advance",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/employee-payables-overview",
+      "title": "Employee payables",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

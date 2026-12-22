@@ -1,0 +1,151 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-create-review-cycle",
+    "title": "How to create a performance review cycle",
+    "description": "Name a review cycle, set its period and due dates, pick a published template version, and save it as a Draft.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "hr",
+      "management"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 110,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "Create a review cycle",
+    "estimatedMinutes": 3,
+    "appRoute": "/performance/cycles/new",
+    "permissions": [
+      "performance.manage"
+    ],
+    "prerequisites": [
+      "Your account holds performance.manage, held by Founder by default.",
+      "At least one active performance template has a published version, managed under Settings → People → Performance templates."
+    ],
+    "keywords": [
+      "performance",
+      "review cycle",
+      "new cycle",
+      "template version",
+      "period",
+      "due dates",
+      "draft",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-cycle",
+      "title": "Open /performance/cycles and click New cycle",
+      "summary": "Open the direct URL /performance/cycles (hidden from the sidebar) and click New cycle to open /performance/cycles/new.",
+      "uiTargets": [
+        "New cycle"
+      ]
+    },
+    {
+      "id": "check-published-template",
+      "title": "Make sure a published template exists",
+      "summary": "If the page shows \"No published template\", publish a template version in Settings → People → Performance templates first. Only published versions of active templates are offered.",
+      "uiTargets": [
+        "No published template"
+      ]
+    },
+    {
+      "id": "enter-name",
+      "title": "Enter Name",
+      "summary": "Type a cycle Name of up to 160 characters, for example Annual Review FY 2083/84.",
+      "uiTargets": [
+        "Name"
+      ]
+    },
+    {
+      "id": "choose-period",
+      "title": "Pick Period start and Period end",
+      "summary": "Choose Period start and Period end. The period must end on or after its start; dates use Bikram Sambat (BS: Nepali calendar) where shown.",
+      "uiTargets": [
+        "Period start",
+        "Period end"
+      ]
+    },
+    {
+      "id": "choose-template-version",
+      "title": "Choose Template version",
+      "summary": "Pick a Template version from the list labelled \"{templateName} · version {n}\", newest published first.",
+      "uiTargets": [
+        "Template version"
+      ]
+    },
+    {
+      "id": "set-due-dates",
+      "title": "Optionally set due dates in order",
+      "summary": "Pick Self-review due, Manager review due, and Release on if needed. When present they must be in that order.",
+      "uiTargets": [
+        "Self-review due",
+        "Manager review due",
+        "Release on"
+      ]
+    },
+    {
+      "id": "save-cycle",
+      "title": "Click Save",
+      "summary": "Click Save. Business OS creates the cycle in Draft status and redirects to /performance/cycles/{id}, where the Details and Participants panels appear.",
+      "uiTargets": [
+        "Save"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft",
+    "toastCopy": "None on create; the browser redirects to the cycle detail page.",
+    "redirectPath": "/performance/cycles/[id]",
+    "downstreamEffects": [
+      "The cycle is created with you as creator and no participants yet.",
+      "No notifications are sent until you open the cycle."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page return 404?",
+      "answer": "/performance/cycles/new requires performance.manage. Only Founder holds it by default; grant it to HR or others via Settings → Access, then reopen the direct URL."
+    },
+    {
+      "question": "Why does \"No published template\" replace the form?",
+      "answer": "No active template has a published version. Publish one under Settings → People → Performance templates, then return to New cycle."
+    },
+    {
+      "question": "Why do the dates refuse to save?",
+      "answer": "Period end must be on or after Period start (\"The period must end on or after its start.\"), and due dates must follow self-review, manager review, release order (\"Due dates must be in order: self-review, manager review, release.\")."
+    },
+    {
+      "question": "Why does the API reject the template version?",
+      "answer": "A draft template or unpublished version returns 409 \"Choose a published template version.\", and a missing version returns 404 \"Template version not found\". Pick a published version from the Select."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-manage-cycle-participants",
+      "title": "How to manage participants of a draft review cycle",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add participants after creating the Draft cycle."
+    },
+    {
+      "slug": "workspace/people/how-to-run-cycle-phases",
+      "title": "How to open a cycle and move it through phases or close it",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Open the cycle and advance its phases."
+    },
+    {
+      "slug": "workspace/people/performance-cycles",
+      "title": "Performance Review Cycles (Admin) overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the cycle list, phases, and rules."
+    }
+  ]
+}

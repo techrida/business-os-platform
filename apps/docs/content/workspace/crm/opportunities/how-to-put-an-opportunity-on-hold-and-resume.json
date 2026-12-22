@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/opportunities/how-to-put-an-opportunity-on-hold-and-resume",
+    "title": "How do I put an opportunity on hold and resume it?",
+    "shortTitle": "Hold and resume a deal",
+    "description": "Pause a Negotiation opportunity with a reason and note, then resume it back to its held stage.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/opportunities/[id]",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["crm.opportunity.write"],
+    "prerequisites": [
+      "You can edit the opportunity and it is at the Negotiation stage."
+    ],
+    "keywords": ["opportunity", "on hold", "pause", "resume", "negotiation", "reason"],
+    "lastVerified": "2026-12-21",
+    "order": 52,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "click-put-on-hold",
+      "title": "Click Put on hold on the deal",
+      "summary": "Open the deal from CRM → Opportunities and click **Put on hold** in the header. The dialog **Put this opportunity on hold?** confirms the number will move to On Hold.",
+      "uiTargets": ["CRM → Opportunities", "Put on hold", "Put this opportunity on hold?"]
+    },
+    {
+      "id": "enter-reason-and-note",
+      "title": "Enter a reason and note",
+      "summary": "Fill **Reason** (required, up to 200 characters) and **Note** (required, up to 2,000 characters) for example waiting for the customer's board to approve the budget.",
+      "uiTargets": ["Reason", "Note"]
+    },
+    {
+      "id": "confirm-hold",
+      "title": "Click Put on hold",
+      "summary": "Click **Put on hold** in the dialog. The timeline appends **On Hold** in warning tone and the header button changes to **Resume**.",
+      "uiTargets": ["Put on hold"]
+    },
+    {
+      "id": "resume-opportunity",
+      "title": "Click Resume to bring the deal back",
+      "summary": "Click **Resume** and confirm **Resume this opportunity?** with **Resume opportunity**. The deal returns to the stage it was held at; very old holds without a recorded stage return to Negotiation.",
+      "uiTargets": ["Resume", "Resume this opportunity?", "Resume opportunity"],
+      "callout": {
+        "tone": "info",
+        "title": "Quotations wait while on hold",
+        "body": "Quotations on the deal cannot be sent or recorded as accepted while it is On Hold. Resume the opportunity first."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Negotiation → On Hold → held stage (Negotiation for legacy holds)",
+    "toastCopy": "Moved to On Hold. / Moved to `<stage>`.",
+    "redirectPath": "/opportunities/[id]",
+    "downstreamEffects": [
+      "The stage timeline records the hold and resume events.",
+      "Quotation send and acceptance gates reopen once the deal is resumed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Put on hold missing on my deal?",
+      "answer": "Only a deal at Negotiation can be put on hold manually. Other stages have no user edge to On Hold."
+    },
+    {
+      "question": "Why does the dialog refuse to save?",
+      "answer": "Reason and Note are both required. Empty values show inline messages for the reason (up to 200 characters) and note (up to 2,000 characters)."
+    },
+    {
+      "question": "Why did the deal fail to resume?",
+      "answer": "The opportunity may have changed on the server (stale 409 offers Reload) or your access changed. Otherwise Business OS shows 'The opportunity could not be resumed.'"
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/opportunities/how-to-progress-an-opportunity-stage",
+      "title": "How do I move an opportunity through its pipeline stages?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-mark-an-opportunity-lost-and-reopen",
+      "title": "How do I mark an opportunity lost and reopen it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-override-a-credit-hold-on-an-opportunity",
+      "title": "How do I override a credit hold on an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

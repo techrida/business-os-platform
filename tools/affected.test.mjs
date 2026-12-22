@@ -20,6 +20,7 @@ test('a docs-only diff runs nothing heavy', () => {
     'api',
     'workspace',
     'portal',
+    'docs',
     'db',
     'docker',
     'web',
@@ -52,6 +53,17 @@ test('portal and workspace changes select each package only once, in workspace o
   assert.deepEqual([r.workspace, r['docker-workspace'], r['qa-workspace']], [true, true, true]);
 });
 
+test('apps/docs only: docs, its build and image, not the other apps or browser specs', () => {
+  const r = run('apps/docs/src/app/page.tsx');
+  assert.equal(r.full, false);
+  assert.deepEqual([r.docs, r.web, r.docker, r['docker-docs']], [true, true, true, true]);
+  assert.deepEqual(
+    [r.api, r.workspace, r.portal, r.db, r['qa-workspace'], r['qa-portal']],
+    [false, false, false, false, false, false],
+  );
+  assert.deepEqual(r.packages, ['@bos/docs']);
+});
+
 test('apps/workspace only: workspace and its specs, not the portal or the API tests', () => {
   const r = run('apps/workspace/src/x.ts');
   assert.deepEqual(
@@ -66,6 +78,7 @@ const images = (r) => ({
   api: r['docker-api'],
   workspace: r['docker-workspace'],
   portal: r['docker-portal'],
+  docs: r['docker-docs'],
   login: r['docker-login'],
 });
 
@@ -74,29 +87,40 @@ test('each production image is built only when its own app is affected', () => {
     api: false,
     workspace: true,
     portal: false,
+    docs: false,
     login: false,
   });
   assert.deepEqual(images(run('apps/portal/src/a.tsx')), {
     api: false,
     workspace: false,
     portal: true,
+    docs: false,
+    login: false,
+  });
+  assert.deepEqual(images(run('apps/docs/src/a.tsx')), {
+    api: false,
+    workspace: false,
+    portal: false,
+    docs: true,
     login: false,
   });
   assert.deepEqual(images(run('apps/api/src/x.ts')), {
     api: true,
     workspace: false,
     portal: false,
+    docs: false,
     login: false,
   });
   // A shared package reaches the apps that depend on it, and only those.
   const pdf = images(run('packages/pdf-viewer/src/x.ts'));
-  assert.deepEqual([pdf.workspace, pdf.portal, pdf.api], [true, true, false]);
+  assert.deepEqual([pdf.workspace, pdf.portal, pdf.api, pdf.docs], [true, true, false, false]);
 });
 
-test('a docs-only diff builds no image; everything builds all four, the login image included', () => {
-  assert.deepEqual(Object.values(images(run('docs/a.md'))), [false, false, false, false]);
-  assert.deepEqual(Object.values(images(run('pnpm-lock.yaml'))), [true, true, true, true]);
+test('a docs-only diff builds no image; everything builds all five, the login image included', () => {
+  assert.deepEqual(Object.values(images(run('docs/a.md'))), [false, false, false, false, false]);
+  assert.deepEqual(Object.values(images(run('pnpm-lock.yaml'))), [true, true, true, true, true]);
   assert.deepEqual(Object.values(images(affected(['docs/a.md'], packages, { event: 'push' }))), [
+    true,
     true,
     true,
     true,
@@ -195,7 +219,7 @@ test('a file moved out of a gate area is still caught when both paths are listed
 });
 
 test('a workspace package.json change rebuilds every app image, because each image copies every manifest', () => {
-  const all = { api: true, workspace: true, portal: true, login: false };
+  const all = { api: true, workspace: true, portal: true, docs: true, login: false };
   assert.deepEqual(images(run('apps/workspace/package.json')), all);
   assert.deepEqual(images(run('packages/pdf-viewer/package.json')), all);
   assert.equal(run('apps/workspace/package.json').api, false);

@@ -1,0 +1,144 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/how-to-add-an-account-to-the-chart-of-accounts",
+    "title": "How to add an account to the chart of accounts",
+    "shortTitle": "Add a ledger account",
+    "description": "Create a ledger account with a unique code, name, type, optional parent, currency, cash-flow class and postable or control settings.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": [
+      "finance",
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/accounts",
+    "sidebarPath": "Finance → Ledger → Chart of accounts",
+    "permissions": [
+      "gl.account.write"
+    ],
+    "prerequisites": [
+      "You are signed in to Workspace and your roles include changing the chart of accounts.",
+      "You opened Finance → Ledger → Chart of accounts with the Accounts view selected."
+    ],
+    "keywords": [
+      "add account",
+      "new account",
+      "chart of accounts",
+      "postable",
+      "control account",
+      "parent account",
+      "cash flow",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-chart-of-accounts",
+      "title": "Open Chart of accounts in the Accounts view",
+      "summary": "Go to Finance → Ledger → Chart of accounts. Confirm the Accounts view toggle is selected; Add account is offered only in the tree view.",
+      "uiTargets": [
+        "Finance → Ledger → Chart of accounts",
+        "Accounts"
+      ]
+    },
+    {
+      "id": "start-add-account",
+      "title": "Click Add account",
+      "summary": "Select Add account in the page header to open the account dialog. Its note explains that a change applies at once while the books are in setup, and later waits for another Finance person to approve it.",
+      "uiTargets": [
+        "Add account"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Setup vs live books",
+        "body": "If approval is required, saving sends the change to Waiting for approval instead of applying it immediately."
+      }
+    },
+    {
+      "id": "fill-account-details",
+      "title": "Fill in code, name and account options",
+      "summary": "Enter a unique Code (up to 20 characters) and Name (up to 160 characters), then choose Type: Asset, Liability, Equity, Income or Expense. Optionally choose a Parent, tick Postable, tick Control account, choose Currency (NPR, INR or USD), Cash flow (None, Operating, Investing, Financing or Cash) and the required Starts on date.",
+      "uiTargets": [
+        "Code",
+        "Name",
+        "Type",
+        "Parent",
+        "Postable",
+        "Control account",
+        "Currency",
+        "Cash flow",
+        "Starts on"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Control requires postable",
+        "body": "Control account can only be ticked when Postable is ticked. Leave Postable unticked for a heading account that only groups other accounts."
+      }
+    },
+    {
+      "id": "save-account",
+      "title": "Click Save",
+      "summary": "Select Save in the dialog footer. A saved row appears in the tree, or under Waiting for approval when another Finance person must approve it first.",
+      "uiTargets": [
+        "Save"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New ledger account created, or sent for approval",
+    "toastCopy": "Account saved (or \"Sent for approval\")",
+    "redirectPath": "/accounting/accounts",
+    "downstreamEffects": [
+      "The account appears in the tree with an Example badge where applicable and is offered as a parent or role target when eligible.",
+      "When approval is required, the request appears under Waiting for approval until another Finance person decides it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see \"Your roles do not include changing the chart of accounts.\"?",
+      "answer": "Your roles give read access only. Ask a Founder or administrator to grant the chart write permission, then reopen the page."
+    },
+    {
+      "question": "Why is my code rejected?",
+      "answer": "Codes must be unique. \"That code is already used by another account.\" means another row already uses the code; choose a different one."
+    },
+    {
+      "question": "Why is the Parent list missing some accounts?",
+      "answer": "Parent choices show only active, non-postable accounts of the same type as the account you are creating."
+    },
+    {
+      "question": "What does \"No other Finance person can approve this change.\" mean?",
+      "answer": "The change needs a second Finance person. Ask an administrator to add another Finance user before retrying."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Learn how the account tree, roles, links and approvals work."
+    },
+    {
+      "slug": "workspace/finance/how-to-edit-or-retire-an-account",
+      "title": "How to edit or retire an account",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Update account details or close an account from a chosen date."
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Point account roles and bank or expense links at the right accounts."
+    }
+  ]
+}

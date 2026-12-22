@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/request-match-exception",
+    "title": "How do I request a match exception for an out-of-tolerance bill?",
+    "shortTitle": "Request match exception",
+    "description": "Explain an out-of-tolerance variance and optionally upload evidence so Finance can approve or reject a match exception.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/bills/[id]",
+    "sidebarPath": "Purchasing → Bills → Request match exception",
+    "permissions": [
+      "payables.bill.enter",
+      "approvals.requests.act"
+    ],
+    "prerequisites": [
+      "You hold payables.bill.enter.",
+      "The bill status is Outside tolerance and match status is Outside tolerance, with exceptions available (bill.can.exception is not false)."
+    ],
+    "keywords": [
+      "match exception",
+      "3-way match",
+      "tolerance",
+      "variance",
+      "evidence",
+      "Finance review",
+      "Exception pending"
+    ],
+    "order": 74
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-exception-dialog",
+      "title": "Click Request match exception",
+      "summary": "On the out-of-tolerance bill click Request match exception. The \"Match exception for {bill}\" dialog explains \"Explain why Finance should accept the variance. The bill remains blocked until Finance approves the exception.\"",
+      "uiTargets": [
+        "Request match exception",
+        "Match exception for {bill}"
+      ]
+    },
+    {
+      "id": "fill-reason-and-evidence",
+      "title": "Fill Reason for the exception and optional Evidence",
+      "summary": "Enter the required Reason for the exception (1 to 1000 characters). Optionally add Evidence (\"A document supporting the exception, such as the vendor's agreement to the price.\") and confirm its upload.",
+      "uiTargets": [
+        "Reason for the exception",
+        "Evidence"
+      ]
+    },
+    {
+      "id": "send-to-finance",
+      "title": "Click Send to Finance",
+      "summary": "Click Send to Finance. Done: \"The match exception was sent to Finance. Finance decides it in the approvals inbox.\"",
+      "uiTargets": [
+        "Send to Finance"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Outside tolerance → Exception pending",
+    "toastCopy": "The match exception was sent to Finance. Finance decides it in the approvals inbox.",
+    "redirectPath": "/payables/bills/[id]",
+    "downstreamEffects": [
+      "An approval request appears in Work → Inbox for Finance.",
+      "If Finance approves, match status becomes Exception approved and the bill becomes submittable.",
+      "If Finance rejects, the bill stays blocked and must be re-matched or corrected."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the reason refused?",
+      "answer": "A reason of 1 to 1000 characters is required (\"Give a reason of 1 to 1,000 characters.\"). Write a clear business explanation before sending."
+    },
+    {
+      "question": "Why is my evidence file refused?",
+      "answer": "Evidence must be uploaded successfully and refer to a valid document; refusals return invalid_evidence_document or DOCUMENT_NOT_FOUND with \"That file could not be used. Upload it again, or remove it.\""
+    },
+    {
+      "question": "Why is the exception button missing or refused?",
+      "answer": "A match exception is only allowed when both bill status and match status are Outside tolerance and exceptions are available. If Finance already decided or the bill changed, the page says \"This bill is no longer awaiting a match exception. Reload to see its match and approval status.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-turn-customer-and-vendor-messages-on-or-off",
+    "title": "How to turn customer and vendor messages on or off",
+    "shortTitle": "Toggle outbound messages",
+    "description": "Switch automatic customer and vendor emails, portal notices and contract signing requests on or off, then save or discard with the sticky bar.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/outbound-messages",
+    "sidebarPath": "Settings → Organisation → Messages to customers and vendors",
+    "permissions": [
+      "admin.settings.write"
+    ],
+    "prerequisites": [
+      "You hold the settings write permission.",
+      "You are signed in to Workspace with access to Settings → Organisation."
+    ],
+    "keywords": [
+      "outbound messages",
+      "payment reminders",
+      "contract signing requests",
+      "vendor emails",
+      "portal statement",
+      "save switches"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 81,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-outbound-messages",
+      "title": "Open Settings → Organisation → Messages to customers and vendors",
+      "summary": "In the Organisation settings group choose Messages to customers and vendors. Two cards appear: Messages to customers and Messages to vendors, and every switch starts off in a new company.",
+      "uiTargets": [
+        "Settings → Organisation → Messages to customers and vendors",
+        "Messages to customers",
+        "Messages to vendors"
+      ]
+    },
+    {
+      "id": "toggle-and-save",
+      "title": "Toggle the switches you want and click Save",
+      "summary": "Turn on or off Payment reminders to customers, Payment notices and the rejection reason, Statement in the customer portal, Contract signing requests, Emails to vendors and Payment status in the vendor portal. Read each help text, then click Save on the sticky bar. The toast reports \"Changes saved.\"",
+      "uiTargets": [
+        "Payment reminders to customers",
+        "Payment notices and the rejection reason",
+        "Statement in the customer portal",
+        "Contract signing requests",
+        "Emails to vendors",
+        "Payment status in the vendor portal",
+        "Save"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Discard or undo",
+        "body": "Discard asks \"Discard unsaved changes?\" before reverting. Per-field reset icons restore a switch to its default, and the bar counts unsaved changes."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Selected message switches On or Off (saved)",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/outbound-messages",
+    "downstreamEffects": [
+      "Off switches stop the corresponding automatic emails or portal features as described in their help text.",
+      "On switches allow Business OS to send or show those messages when the setup they depend on exists.",
+      "Every change is recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are all the switches off?",
+      "answer": "Every switch is off in a new company until a person who administers settings turns it on."
+    },
+    {
+      "question": "Why might Contract signing requests not work after I switch it on?",
+      "answer": "Its help text says it needs at least one signatory and a contract template with confirmed wording. Add those before relying on signing requests."
+    },
+    {
+      "question": "Why didn't my change save?",
+      "answer": "Changes save only when you click Save on the sticky bar. If you leave with unsaved changes the leave guard asks \"Leave without saving?\" and Discard asks \"Discard unsaved changes?\"."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/outbound-messages-overview",
+      "title": "Messages to customers and vendors",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand each switch and the save bar behaviour."
+    },
+    {
+      "slug": "workspace/settings/organisation/email-delivery-overview",
+      "title": "Email delivery",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Review sent emails and resend failed ones."
+    }
+  ]
+}

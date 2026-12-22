@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/financial-statements-overview",
+    "title": "Financial statements",
+    "shortTitle": "Financial statements",
+    "description": "Read the trial balance, profit and loss, balance sheet, cash flow and project profitability reports, compare periods and drill into account ledgers.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/reports",
+    "sidebarPath": "Finance → Ledger → Statements",
+    "permissions": ["gl.report.read", "settings.finance.write"],
+    "prerequisites": [],
+    "keywords": ["statements", "trial balance", "profit and loss", "P&L", "balance sheet", "cash flow", "project profitability", "comparison", "export CSV", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 180,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Statements index is at Finance → Ledger → Statements (/accounting/reports). Trial balance is at /accounting/trial-balance; each statement has its own page under /accounting/reports/.",
+    "who": "Finance, Accountant, Founder and Management staff with report read permission view and export statements. Editing line layouts needs settings finance write permission.",
+    "connectsTo": "Figures come from posted ledger journals over the selected period or date, using report layouts under Settings → Report layouts. Account names drill into the account ledger, and unposted documents or unreviewed configuration show warning banners."
+  },
+  "stateFlow": [
+    {
+      "label": "Period or date chosen",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Statements default to today's fiscal period; balance sheet defaults to today."
+    },
+    {
+      "label": "Comparison selected",
+      "tone": "info",
+      "branch": "main",
+      "note": "An optional comparison period or date adds a Comparison column."
+    },
+    {
+      "label": "Notices shown",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Trial books, unposted documents, unreviewed books or unmapped account codes appear above the table."
+    },
+    {
+      "label": "No active layout",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The report says \"This report has no active layout yet.\" until a layout is set up."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads and exports every statement; can edit layouts when granted finance settings write."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads and exports statements and drills into account ledgers."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all statements and can manage layouts."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads statements when granted report read permission."
+    }
+  ],
+  "makerCheckerNote": "Statements are read-only reports. Changes to their lines happen only through Settings → Report layouts, and the Not reviewed by an accountant banner clears only after an accountant sign-off under Books.",
+  "keyRules": [
+    {
+      "title": "Five report views",
+      "body": "The Statements index links Profit and loss (income and expenses of a period), Balance sheet (assets, liabilities and equity on a date), Cash flow (cash in and cash out of a period) and Project profitability (income and cost of each project). Trial balance sits under Finance → Ledger → Trial balance."
+    },
+    {
+      "title": "Period versus custom range",
+      "body": "Period statements choose a fiscal period or Custom range, and an optional Compare with period. The balance sheet chooses As of and optional Compare with dates. Project profitability also filters by Project."
+    },
+    {
+      "title": "Drill into accounts",
+      "body": "On layout lines of kind accounts, expand Accounts to see each account code, name and amount; click it to open the account ledger for the statement range. Subtotal and formula rows are shown in bold."
+    },
+    {
+      "title": "Warning banners",
+      "body": "A trial-books banner warns that figures can still change. An unposted count links to Posting exceptions. \"Not reviewed by an accountant\" stays until sign-off, and unmapped account codes warn that some accounts are on no line of the layout."
+    },
+    {
+      "title": "CSV export",
+      "body": "Export CSV downloads the statement with title, period, trial/unreviewed notes when applicable, then Line, Label, Amount (NPR) and optional Comparison (NPR)."
+    }
+  ],
+  "bodyMarkdown": "## Example\n\nFor Himalayan Traders Pvt. Ltd. in Shrawan 2083, Profit and loss shows sales of NPR 25,00,000.00 (including 13% VAT accounted separately) and expenses of NPR 18,50,000.00, giving profit NPR 6,50,000.00. The Balance sheet as of 15 Shrawan 2083 shows assets equal to liabilities plus equity, and Cash flow shows the opening and closing cash movement for the month.\n\n## Permissions\n\nWithout report read permission the page says \"Your roles do not include the statements.\" or \"Your roles do not include trial balance access.\"",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-view-the-trial-balance",
+      "title": "How to view the trial balance",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-profit-and-loss",
+      "title": "How to read the profit and loss",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-balance-sheet",
+      "title": "How to read the balance sheet",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-cash-flow-statement",
+      "title": "How to read the cash flow statement",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-review-project-profitability",
+      "title": "How to review project profitability",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

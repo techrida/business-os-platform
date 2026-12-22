@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-edit-cancel-expense-claim",
+    "title": "How to save, edit or cancel an expense claim",
+    "description": "Update a draft or returned expense claim, save it without submitting, or cancel a claim permanently after confirming.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": [
+      "all-staff"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 220,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Edit or cancel a claim",
+    "estimatedMinutes": 2,
+    "appRoute": "/expenses/claims/[id]",
+    "sidebarPath": "Work → Expenses",
+    "permissions": [
+      "expense.read",
+      "expense.claim"
+    ],
+    "prerequisites": [
+      "Your role grants expense.claim and expense.read.",
+      "The claim is Draft or Returned to edit, or Draft, Returned, or Submitted to cancel."
+    ],
+    "keywords": [
+      "expense",
+      "claim",
+      "save draft",
+      "edit",
+      "cancel",
+      "draft",
+      "returned",
+      "submitted",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-claim",
+      "title": "Open the claim",
+      "summary": "From Work → Expenses, click the claim Number to open /expenses/claims/[id]. Draft and Returned claims show the edit form; other statuses show the read-only detail page.",
+      "uiTargets": [
+        "Work → Expenses",
+        "Number"
+      ]
+    },
+    {
+      "id": "edit-fields",
+      "title": "Change fields, lines, or receipts",
+      "summary": "Update Purpose, Cost centre, Project, lines, or receipts the same way as when creating a claim. Add or remove lines with Add line and Remove.",
+      "uiTargets": [
+        "Purpose",
+        "Cost centre",
+        "Project",
+        "Add line",
+        "Remove"
+      ]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Click Save draft (the edit button still reads Save draft) to save without submitting. Totals and policy flags refresh.",
+      "uiTargets": [
+        "Save draft"
+      ]
+    },
+    {
+      "id": "click-cancel",
+      "title": "Click Cancel to stop the claim",
+      "summary": "Click Cancel on the claim you no longer need. The button appears once the claim exists.",
+      "uiTargets": [
+        "Cancel"
+      ]
+    },
+    {
+      "id": "confirm-cancel",
+      "title": "Confirm Cancel claim",
+      "summary": "In the \"Cancel this claim?\" dialog, read \"The claim stops here and cannot be submitted again.\" and click Cancel claim.",
+      "uiTargets": [
+        "Cancel this claim?",
+        "Cancel claim"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Saving keeps Draft or Returned; Cancel moves Draft, Returned, or Submitted → Cancelled.",
+    "toastCopy": "Draft saved. / Claim cancelled.",
+    "redirectPath": "/expenses/claims/{id}",
+    "downstreamEffects": [
+      "Saving updates header, lines, version, totals, and policy flags.",
+      "Cancelling calls POST /v1/expenses/claims/:id/cancel with expectedVersion and shows the read-only detail with a Cancelled badge.",
+      "A cancelled claim cannot be submitted again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is there no edit form on my claim?",
+      "answer": "Only Draft and Returned claims are editable. Other statuses show read-only detail, and the API refuses edits with \"This claim can no longer be changed.\""
+    },
+    {
+      "question": "Why does cancelling say \"This claim cannot be cancelled now.\"?",
+      "answer": "Cancel is allowed only from Draft, Returned, or Submitted. A Cancelled or decided claim cannot be cancelled."
+    },
+    {
+      "question": "Why can't I upload a receipt to this claim?",
+      "answer": "Receipt upload works only while the claim is Draft or Returned. On other statuses the upload route returns 409 \"This claim can no longer be changed. Reload the page.\""
+    },
+    {
+      "question": "Why does saving mention a version conflict or bad line?",
+      "answer": "The claim changed since you opened it or a line is invalid, such as a missing category, date, amount, or currency. Reload, fix the highlighted field, and save again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-expense-claim",
+      "title": "How to create and submit an expense claim with receipts",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Review the full claim form."
+    },
+    {
+      "slug": "workspace/work/how-to-view-expense-claim",
+      "title": "How to view an expense claim and payout status",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read the claim detail and totals."
+    },
+    {
+      "slug": "workspace/work/expenses",
+      "title": "Expenses overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the claim statuses and rules."
+    }
+  ]
+}

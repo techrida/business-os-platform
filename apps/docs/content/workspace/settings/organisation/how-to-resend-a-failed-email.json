@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-resend-a-failed-email",
+    "title": "How to resend a failed email",
+    "shortTitle": "Resend an email",
+    "description": "Find a Failed or Bounced email under Email delivery → Needs attention and resend it so it is queued again and recorded in the audit trail.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/email-delivery",
+    "sidebarPath": "Settings → Organisation → Email delivery",
+    "permissions": [
+      "email_delivery.read",
+      "email_delivery.resend"
+    ],
+    "prerequisites": [
+      "You can open Settings → Organisation → Email delivery.",
+      "Your account holds the email delivery resend grant to see the Resend action."
+    ],
+    "keywords": [
+      "resend email",
+      "failed email",
+      "bounced email",
+      "Needs attention",
+      "email delivery",
+      "audit trail"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 51,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-needs-attention",
+      "title": "Open Settings → Organisation → Email delivery",
+      "summary": "In the Organisation settings group choose Email delivery. The Needs attention tab is selected by default and lists emails that failed or bounced.",
+      "uiTargets": [
+        "Settings → Organisation → Email delivery",
+        "Needs attention"
+      ]
+    },
+    {
+      "id": "find-and-resend",
+      "title": "Find the Failed or Bounced row and click Resend",
+      "summary": "Locate the row with a Failed or Bounced status badge, check the last error and recipient, then click Resend (confirm if prompted). The email is queued again and shows Sent again once or times.",
+      "uiTargets": [
+        "Failed",
+        "Bounced",
+        "Resend"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "All emails tab",
+        "body": "Switch to All emails (?show=all) if you need to find an email that is not in Needs attention."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Failed or Bounced → queued again (resend count increases)",
+    "redirectPath": "/settings/email-delivery",
+    "downstreamEffects": [
+      "The email is sent again by the mail service and its Sent again count increases.",
+      "An audit event records the resend in the audit trail.",
+      "The row leaves Needs attention once it is delivered or is still on its way."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Resend button missing on a failed email?",
+      "answer": "Resend appears only when the email itself can be resent and your account holds the email delivery resend grant. Ask a Founder to grant resend access."
+    },
+    {
+      "question": "Why is there no Resend on a Delivered email?",
+      "answer": "Resend is offered only for problem emails that can be sent again (Failed or Bounced). Delivered emails do not need another send."
+    },
+    {
+      "question": "Why is Needs attention empty?",
+      "answer": "The empty state reads \"No failed emails — Every email has been delivered or is still on its way.\" Check All emails for earlier deliveries."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/email-delivery-overview",
+      "title": "Email delivery",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand statuses, tabs, resend rules and empty states."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-find-and-export-audit-events",
+      "title": "How to find and export audit events",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "See the audit event recorded by each resend."
+    }
+  ]
+}

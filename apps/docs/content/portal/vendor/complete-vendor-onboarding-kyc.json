@@ -1,0 +1,172 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/complete-vendor-onboarding-kyc",
+    "title": "How do I complete vendor onboarding and upload company documents?",
+    "shortTitle": "Complete vendor onboarding",
+    "description": "Check your vendor account status, send each requested company document from the onboarding checklist, and follow its progress to Approved.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/onboarding/upload",
+    "sidebarPath": "Account -> Company papers",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal with your vendor account.",
+      "Your company is setting up, needs documents, or is waiting for document checks, or you need to re-upload a rejected or expired document."
+    ],
+    "keywords": [
+      "vendor onboarding",
+      "upload document",
+      "PAN certificate",
+      "VAT certificate",
+      "tax clearance",
+      "checklist"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 210,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "check-status",
+      "title": "Check your status on Your account",
+      "summary": "Sign in. While onboarding is incomplete you land on Your account with a status badge such as Documents needed and the summary Upload the documents below. Orders and bills open once your company is approved.",
+      "uiTargets": [
+        "Your account",
+        "Documents needed"
+      ]
+    },
+    {
+      "id": "find-checklist-row",
+      "title": "Find the document to send",
+      "summary": "In Onboarding checklist, find the row marked Not uploaded, Rejected, or Expired.",
+      "uiTargets": [
+        "Onboarding checklist",
+        "Not uploaded",
+        "Rejected",
+        "Expired"
+      ]
+    },
+    {
+      "id": "open-upload",
+      "title": "Select Send a document",
+      "summary": "Select Send a document on that row. The upload page opens with the document preselected.",
+      "uiTargets": [
+        "Send a document"
+      ]
+    },
+    {
+      "id": "confirm-document",
+      "title": "Confirm the Document",
+      "summary": "Check the preselected document in the Document list, for example Tax clearance certificate (rejected).",
+      "uiTargets": [
+        "Document"
+      ]
+    },
+    {
+      "id": "set-valid-until",
+      "title": "Choose Valid until when shown",
+      "summary": "For a period-valid document, choose the date the certificate stops being valid. It must be today or later.",
+      "uiTargets": [
+        "Valid until"
+      ]
+    },
+    {
+      "id": "upload-file",
+      "title": "Upload the file",
+      "summary": "Under File, select Upload or drop the file. Use a PDF or a picture (PNG, JPEG, or WebP), up to 25 MB, and wait for the upload to finish.",
+      "uiTargets": [
+        "File",
+        "Upload"
+      ]
+    },
+    {
+      "id": "send-document",
+      "title": "Select Send document",
+      "summary": "Select Send document. The button shows Sending... while the file is sent. A success alert says We received your document. Our team will check it.",
+      "uiTargets": [
+        "Send document",
+        "We received your document. Our team will check it."
+      ]
+    },
+    {
+      "id": "check-checklist",
+      "title": "Check the checklist status",
+      "summary": "Return to Your account with Back to your account. The checklist now shows Received for that document, and Accepted once the company accepts it.",
+      "uiTargets": [
+        "Back to your account",
+        "Received",
+        "Accepted"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Not uploaded / Rejected / Expired -> Received -> Accepted",
+    "toastCopy": "We received your document. Our team will check it.",
+    "redirectPath": "/vendor/onboarding/upload?sent=1",
+    "downstreamEffects": [
+      "The document moves to Received while the company checks it, then Accepted or Rejected.",
+      "Once all documents are accepted and the company approves your account, your status becomes Approved.",
+      "Your top bar then opens RFQs, Purchase orders, Bills, Deliveries, and Account."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not change a document while my status says Documents being checked?",
+      "answer": "The company is checking your documents and cannot accept changes right now. Wait for the company to tell you if anything else is needed."
+    },
+    {
+      "question": "Why was my document refused after my details changed?",
+      "answer": "The company updated your company details, so older files cannot be used. Upload every requested document again."
+    },
+    {
+      "question": "Why does the page say my account cannot send documents right now?",
+      "answer": "Your account status may not allow sending documents, for example if it is closed or archived. Contact the person you work with at the company."
+    },
+    {
+      "question": "What file types are accepted?",
+      "answer": "A PDF or a picture (PNG, JPEG, or WebP), up to 25 MB. Empty files, unsupported types, and files over 25 MB are refused."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See your vendor account status and the onboarding checklist.",
+      "Send a requested company document as a PDF or picture up to 25 MB.",
+      "Add a valid-until date for period-valid documents such as a tax clearance certificate.",
+      "Track each document from Not uploaded or Rejected to Received and Accepted."
+    ],
+    "staysInternal": [
+      "How the company checks and accepts your documents.",
+      "Internal verification notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/onboarding-kyc",
+      "title": "Vendor Onboarding and Document Checklist",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Overview of statuses, document types, and rules."
+    },
+    {
+      "slug": "portal/vendor/account",
+      "title": "Vendor Account, Company Papers and Bank Account",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Use Account and the Bank account tab."
+    },
+    {
+      "slug": "portal/customer/portal-user-provisioning",
+      "title": "From invitation to managing colleagues",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "How a vendor contact receives portal access."
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/overview",
+    "title": "Bill Inbox & Vendor Bills",
+    "shortTitle": "Bills",
+    "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "finance",
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/payables/bills",
+    "sidebarPath": "Purchasing → Bills",
+    "permissions": [
+      "payables.bill.enter",
+      "payables.bill.read",
+      "approvals.requests.act",
+      "payables.payment.request"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "bill",
+      "vendor bill",
+      "bill inbox",
+      "3-way match",
+      "3-way matching",
+      "variance",
+      "match exception",
+      "VAT",
+      "TDS"
+    ],
+    "order": 70
+  },
+  "atAGlance": {
+    "where": "Purchasing → Bills with tabs Bill inbox and Bills; invoice submissions come from the Vendor Portal.",
+    "who": "Accountants with payables.bill.enter key in, match, submit, void or discard bills and triage the inbox. Finance and Accountant roles read bills with payables.bill.read. Approvers with approvals.requests.act decide bills, match exceptions and bill changes in Work → Inbox and cannot approve a bill they keyed in.",
+    "connectsTo": "Vendor Portal submissions, Purchase Orders, Receiving, Payment Requests, Inbox and the Purchase VAT Register."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Keyed in and editable until matched and submitted; can be discarded."
+    },
+    {
+      "label": "Matching",
+      "tone": "info",
+      "branch": "main",
+      "note": "PO-linked bill being compared with the order and confirmed receipts."
+    },
+    {
+      "label": "Matched",
+      "tone": "info",
+      "branch": "main",
+      "note": "Within tolerance; ready to submit for approval."
+    },
+    {
+      "label": "Outside tolerance",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Variance blocks submission; match again or request an exception."
+    },
+    {
+      "label": "Exception pending",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Finance decides the match exception in Inbox."
+    },
+    {
+      "label": "Awaiting approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted; cannot be matched or edited while waiting."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Creates a payable item eligible for a payment request."
+    },
+    {
+      "label": "Partly paid",
+      "tone": "info",
+      "branch": "main",
+      "note": "Some payout is confirmed against the bill."
+    },
+    {
+      "label": "Paid",
+      "tone": "success",
+      "branch": "main",
+      "note": "Settled by confirmed payouts."
+    },
+    {
+      "label": "Voided",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Approved bill cancelled by a vendor debit note; excluded from the VAT register."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Draft discarded; invoice number becomes reusable."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Bill rejected in approval or an inbox submission rejected with a reason."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Default payables.bill.enter and read; approves in Inbox when not the keyer."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Default payables.bill.read; decides match exceptions in Inbox."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full bill access and approval."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": true,
+      "note": "Approves bills through Inbox with approvals.requests.act."
+    }
+  ],
+  "makerCheckerNote": "Whoever keys in a bill cannot approve it; approval happens in Work → Inbox by another approver. Match exceptions go to Finance for a decision, and a bill stays blocked until Finance approves. Payment requests also exclude the requester, bill enterers and bill approvers from approving.",
+  "keyRules": [
+    {
+      "title": "3-way match compares quantity, price and VAT",
+      "body": "A PO-linked bill is matched against the purchase order and confirmed receipts using tolerances from Settings → Sales and purchasing → Purchasing → Bill matching tolerance (procurement.match.qty_pct, price_pct, price_npr, tax_npr). A variance blocks submission with BILL_NOT_MATCHED. Match again is allowed on draft, matching or variance status."
+    },
+    {
+      "title": "Match exceptions need a reason and go to Finance",
+      "body": "Request match exception only appears when the bill is Outside tolerance and can.exception is not false. Reason is required (1 to 1000 characters) with optional evidence file. The bill becomes Exception pending until Finance approves (Exception approved) or rejects."
+    },
+    {
+      "title": "Invoice file must scan clean before submit",
+      "body": "The invoice file is uploaded before Create bill (up to 25 MB; PDF, image, Office document or CSV). It must pass its virus scan before the bill can be submitted (BILL_DOCUMENT_NOT_CLEAN). A draft with a failed scan can get a replacement file while keyed lines stay intact."
+    },
+    {
+      "title": "Invoice date cannot be in the future and duplicates are refused",
+      "body": "Invoice date (AD: Gregorian calendar date) cannot be after today (BILL_DATE_IN_FUTURE). A duplicate invoice number shows an advisory warning; creating the same vendor and invoice number in the same fiscal year is refused with DUPLICATE_BILL. Discarding a draft releases the number."
+    },
+    {
+      "title": "Lines carry VAT, expense account and optional TDS",
+      "body": "A bill takes 1 to 200 lines. Every line needs an active expense account and a VAT (Value Added Tax) treatment; Withholding (TDS: Tax Deducted at Source) is optional. The platform computes net, VAT, TDS and totals — they are never typed. On a PO-backed bill rows are fixed to PO lines."
+    },
+    {
+      "title": "Void only when nothing is allocated or requested",
+      "body": "Void bill only works on Approved bills and is refused when a payment is allocated (BILL_HAS_ALLOCATIONS) or a payment request is open (BILL_HAS_PAYMENT_REQUEST). Voiding needs a reason and creates a vendor debit note in the payables ledger."
+    },
+    {
+      "title": "Bill Inbox gating and advisory duplicates",
+      "body": "A portal submission becomes a bill only when its file scan is clean and vendor, vendor invoice number and invoice date are present (SUBMISSION_FILE_NOT_CLEAN, SUBMISSION_HAS_NO_VENDOR, SUBMISSION_INCOMPLETE). Duplicate invoice numbers in the inbox are a warning, not a block. Blockers read \"The file failed its scan. Reject this submission\", \"Waiting for the file scan to pass\", \"The vendor is not named\" or \"The invoice details are missing\"."
+    },
+    {
+      "title": "NPR bills only, and no credit-note entry UI",
+      "body": "Bill entry is hardcoded to kind bill and currency NPR (\"Only NPR bills can be keyed in for now.\"). Vendor credit-note rows display with a Credit note marker if present, but there is no screen or action in this workspace to create a vendor credit note."
+    }
+  ],
+  "bodyMarkdown": "## What bills cover\n\nCapture vendor invoices typed by staff or submitted through the Vendor Portal, book each line to an expense account with VAT and optional TDS withholding, upload the invoice file, 3-way match against the PO and confirmed receipts, resolve out-of-tolerance variances by exception, submit for approval, then hand approved bills to payment requests.\n\n## Screen map\n\n- `/payables/inbox` — Bill inbox tab, oldest first, showing Vendor, Invoice, Invoice date, Amount, Order, File scan status, Received and Actions (Create bill or Reject). Header link **Open the bills**.\n- `/payables/bills` — Bills list with stat cards All bills, Outside tolerance, Awaiting approval, Approved to pay and Paid; status filter; Request payment appears only with payables.payment.request.\n- `/payables/bills/new` — New bill with optional `?po=` or `?submission=`, Vendor invoice panel, Invoice lines and platform-calculated totals.\n- `/payables/bills/[id]` — detail with Totals (Net, VAT, Withholding, Payable), Approval history, Lines, Match against the order and receipts, Invoice file and actions Match again, Submit for approval, Request match exception, Void bill or Discard draft.\n\n## Match statuses\n\nMatch status uses not_required (No order), pending (Unmatched), matched (Matched), variance (Outside tolerance) and exception_approved (Exception approved).",
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/triage-bill-inbox",
+      "title": "How do I turn a bill inbox submission into a bill (or reject it)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Check a Vendor Portal invoice submission in Bill inbox, then create a bill from it or reject it with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/request-match-exception",
+      "title": "How do I request a match exception for an out-of-tolerance bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Explain an out-of-tolerance variance and optionally upload evidence so Finance can approve or reject a match exception."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/replace-invoice-file",
+      "title": "How do I replace an invoice file that failed its scan?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Upload a replacement invoice file on a draft bill whose file failed its virus scan while keeping keyed lines intact."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/void-or-discard-bill",
+      "title": "How do I void an approved bill or discard a draft bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Void an approved bill with a vendor debit note when no payment blocks it, or discard a draft and free its invoice number."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker."
+    }
+  ]
+}

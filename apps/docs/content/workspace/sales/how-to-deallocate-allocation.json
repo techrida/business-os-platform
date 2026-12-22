@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-deallocate-allocation",
+    "title": "How to deallocate (reverse) an allocation",
+    "shortTitle": "Deallocate an allocation",
+    "description": "Reverse one live allocation on a verified payment with a reason, reopening the invoice balance and returning the credit to the payment.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/payments/[id]",
+    "sidebarPath": "Finance → Payments → Customer receipts",
+    "permissions": ["payment.allocate"],
+    "prerequisites": [
+      "A verified payment has a live allocation that is not itself a reversal and has not already been reversed.",
+      "You hold payment.allocate (Accountant or Finance; Founder all)."
+    ],
+    "keywords": ["deallocate", "reverse allocation", "allocation history", "reversal row", "invoice balance", "advance"],
+    "lastVerified": "2026-12-21",
+    "order": 45,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-live-allocation",
+      "title": "Find the live allocation row",
+      "summary": "On the payment at /payments/[id], open the Allocations table. Locate a live row with a positive amount and no Reversed note, then click Deallocate {invoice} in the Action column.",
+      "uiTargets": ["Allocations", "Deallocate {invoice}"]
+    },
+    {
+      "id": "enter-deallocate-reason",
+      "title": "Type the reason for deallocating",
+      "summary": "The Deallocate {label} dialog explains that the invoice balance will increase, the credit returns to this payment, and the reversal and reason will appear in the allocation history. Enter Reason for deallocating (required, up to 1000 characters).",
+      "uiTargets": ["Deallocate {label}", "Reason for deallocating"]
+    },
+    {
+      "id": "confirm-deallocate",
+      "title": "Click Deallocate",
+      "summary": "Select Deallocate in the footer; the destructive dialog starts focused on Cancel.",
+      "uiTargets": ["Deallocate", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Live allocation reversed with a new negative row in Allocations",
+    "toastCopy": "Allocation reversed",
+    "downstreamEffects": [
+      "A new negative row appears with the note Reversed: {reason}, and the original row's Deallocate button disappears.",
+      "The invoice balance increases and its settlement is recalculated.",
+      "The payment's Left to allocate grows by the reversed amount."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the reason refused?",
+      "answer": "A reason is required and must be under 1000 characters. Empty gives Say why. The reason is kept with the allocation."
+    },
+    {
+      "question": "Why is there no Deallocate button on a row?",
+      "answer": "Only live allocations can be reversed. Reversal rows and allocations that were already reversed have no button; reload the page if another user reversed it."
+    },
+    {
+      "question": "Does deallocating delete the allocation?",
+      "answer": "No. The history is append-only: deallocation adds a negative reversal row and keeps the original allocation in place."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-allocate-payment",
+      "title": "How to allocate a verified payment across invoices",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/how-to-verify-or-reject-payment",
+      "title": "How to verify or reject a submitted payment",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/payments",
+      "title": "Customer payments (receipts)",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

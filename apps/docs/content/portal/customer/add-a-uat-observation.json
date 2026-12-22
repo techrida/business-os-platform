@@ -1,0 +1,141 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/add-a-uat-observation",
+    "title": "How do I add an observation to a UAT package?",
+    "shortTitle": "Add a UAT observation",
+    "description": "Record a UAT observation in the Customer Portal with a severity, optional test case, description, and optional evidence files.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects -> UAT",
+    "permissions": [],
+    "prerequisites": [
+      "Your account is enabled to comment on projects.",
+      "The project is not completed and the UAT package has been sent to you."
+    ],
+    "keywords": [
+      "UAT observation",
+      "test case",
+      "severity",
+      "evidence",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 260,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-uat-tab",
+      "title": "Open Projects and the UAT tab",
+      "summary": "Select Projects in the top bar, open your project, and choose the UAT tab.",
+      "uiTargets": [
+        "Projects",
+        "UAT"
+      ]
+    },
+    {
+      "id": "select-add-observation",
+      "title": "Select Add observation",
+      "summary": "On the sent package, select Add observation.",
+      "uiTargets": [
+        "Add observation"
+      ]
+    },
+    {
+      "id": "fill-observation",
+      "title": "Describe the observation",
+      "summary": "Choose Severity (Critical, Major, or Minor), optionally choose a Test case, and write the Description.",
+      "uiTargets": [
+        "Severity",
+        "Test case",
+        "Description"
+      ]
+    },
+    {
+      "id": "attach-evidence",
+      "title": "Attach evidence if useful",
+      "summary": "Optionally add screenshots or documents under Evidence files. You can attach up to 20 files.",
+      "uiTargets": [
+        "Evidence files"
+      ]
+    },
+    {
+      "id": "save-observation",
+      "title": "Select Save observation",
+      "summary": "Select Save observation. The button shows Saving... while the observation is saved.",
+      "uiTargets": [
+        "Save observation"
+      ]
+    },
+    {
+      "id": "check-observation",
+      "title": "Check the observation list",
+      "summary": "A toast says Observation added. The observation appears under Observations with a severity badge and Open status.",
+      "uiTargets": [
+        "Observation added.",
+        "Observations",
+        "Open"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New observation: Open",
+    "toastCopy": "Observation added.",
+    "redirectPath": "/projects/[id]",
+    "downstreamEffects": [
+      "The observation is attached to the UAT package for the company team to review.",
+      "The observation appears in the package with its severity badge and Open status.",
+      "You can add more observations or record your UAT decision afterwards."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it ask me to describe each observation?",
+      "answer": "A description is required for every observation. Enter what you observed and select Save observation again."
+    },
+    {
+      "question": "What if the list did not reload after saving?",
+      "answer": "The toast says the observation was saved but the list could not be reloaded. Reload the page to see the new observation; it was saved."
+    },
+    {
+      "question": "Why was my evidence file rejected?",
+      "answer": "A file that fails the check cannot be used. Remove it and upload a clean copy."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Add an observation to a sent UAT package with a severity, optional test case, and description.",
+      "Attach optional evidence files, up to 20.",
+      "See the observation appear under Observations while you decide on the package."
+    ],
+    "staysInternal": [
+      "How the company reviews, fixes, waives, or closes observations.",
+      "Internal review notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/review-a-uat-package",
+      "title": "Review a UAT package",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Record your UAT decision after reviewing observations."
+    },
+    {
+      "slug": "portal/customer/projects-detail",
+      "title": "Project Detail and Tabs",
+      "type": "portal",
+      "estimatedMinutes": 5,
+      "description": "Understand the project tabs."
+    }
+  ]
+}

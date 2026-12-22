@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/how-to-check-and-clear-notifications",
+    "title": "How to check and clear notifications",
+    "shortTitle": "Check notifications",
+    "description": "Open the Notifications panel from the header bell, open a notification to mark it read, and use Mark all read to clear unread markers.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 1,
+    "appRoute": "/",
+    "sidebarPath": "Workspace header → Notifications bell",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Workspace."
+    ],
+    "keywords": ["notifications", "bell", "unread dot", "mark all read", "notifications panel"],
+    "lastVerified": "2026-12-21",
+    "order": 462,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-bell",
+      "title": "Click the bell in the header",
+      "summary": "The Notifications bell sits in the top header. An unread dot means there are unread notifications, and the bell's label reads Notifications, {n} unread when a count is known.",
+      "uiTargets": ["Notifications", "Notifications, {n} unread"]
+    },
+    {
+      "id": "open-a-notification",
+      "title": "Click a notification to open its record",
+      "summary": "In the Notifications panel review each row's title, body, and time; unread rows are marked Unread:. Clicking an unread notification marks it read immediately and opens its record. Opening the panel alone never marks anything read.",
+      "uiTargets": ["Notifications", "Unread:"],
+      "callout": {
+        "tone": "info",
+        "title": "Opening the bell is safe",
+        "body": "Notifications stay unread until you click one or choose Mark all read, so you can peek without losing your unread markers."
+      }
+    },
+    {
+      "id": "mark-all-read",
+      "title": "Optionally click Mark all read",
+      "summary": "Click Mark all read to clear every unread notification in the panel. The button is disabled when there are no unread notifications, and the bell dot and count drop to zero.",
+      "uiTargets": ["Mark all read"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Unread notifications → Read",
+    "redirectPath": "/",
+    "downstreamEffects": [
+      "The unread dot and unread count on the bell clear as notifications are marked read.",
+      "Clicking a notification opens its related record.",
+      "The bell rings only on pointer open when the count rises."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the panel say Notifications did not load?",
+      "answer": "The list failed to fetch. Click Try again inside the panel to retry."
+    },
+    {
+      "question": "Why is there no dot on the bell?",
+      "answer": "The dot appears only when the unread count is greater than zero. An unknown count shows no badge rather than zero."
+    },
+    {
+      "question": "I was signed out while the bell was open. What happened?",
+      "answer": "If the shell detects the session ended, the bell redirects you to sign in with a return path so you come back to where you were."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/workspace-shell-overview",
+      "title": "Workspace shell overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand the header, bell, search, and live counts."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-search-records-and-pages",
+      "title": "How to find a record or a page quickly",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Jump to pages and records with global search."
+    }
+  ]
+}

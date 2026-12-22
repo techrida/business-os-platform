@@ -1,0 +1,187 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/inbox",
+    "title": "Inbox & Approvals",
+    "description": "Your personal approval queue: review pending requests, open the frozen snapshot and route timeline, and approve, return, or reject with a recorded reason.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "work",
+    "roles": [
+      "all-staff",
+      "management",
+      "finance",
+      "founder"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Inbox",
+    "estimatedMinutes": 4,
+    "appRoute": "/inbox",
+    "sidebarPath": "Work → Inbox",
+    "permissions": [
+      "approvals.requests.read",
+      "approvals.requests.act"
+    ],
+    "prerequisites": [
+      "You have at least one approval assignment, or an approver grant that lets you act on requests."
+    ],
+    "keywords": [
+      "inbox",
+      "approvals",
+      "approve",
+      "return",
+      "reject",
+      "maker-checker",
+      "SoD",
+      "NPR",
+      "Kathmandu"
+    ]
+  },
+  "bodyMarkdown": "## What the Inbox shows\n\nThe Inbox lists only pending requests whose active step you may decide. It covers quotations, invoices, purchases, bills, payments, memos, projects, timesheets, contracts, and ledger changes. Approved, Returned, and Rejected requests leave your queue and can be reached from notifications or their subject document.\n\n## Reviewing a request\n\nOpen **/inbox/[id]** to read the **Approval route** timeline, the **Submitted details** snapshot, any historical memo attachments, and the **History** log. The snapshot is frozen at submission, so later edits to the live document do not change it.\n\n## Decisions and notifications\n\n**Approve** records your step and moves the request to the next approver or to Approved. **Return for changes** and **Reject** both require a reason. Approvers and requesters receive notifications and email; every decision is written to the audit trail.\n\n## Types you may see\n\nThe Inbox knows quotation versions, tax invoices, credit and debit notes, purchase requests, commitments, PO amendments, vendor changes, emergency reviews, match exceptions, vendor bills, payment requests, memos, project budgets, change requests, UAT waivers, cancellations, timesheet entries, contract versions, and GL configuration changes. Expense claims and leave requests have no Inbox type in this build.",
+  "atAGlance": {
+    "where": "Work → Inbox (/inbox) and /inbox/[id]",
+    "who": "All staff can open Inbox; only assigned approvers or holders of approvals.requests.act can decide.",
+    "connectsTo": "Quotations, invoices, purchases, vendor bills, payment requests, memos, projects, timesheets, contracts, and ledger changes."
+  },
+  "stateFlow": [
+    {
+      "label": "Pending",
+      "tone": "warning",
+      "branch": "main",
+      "note": "The active step waits for an eligible approver."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "The final step approved; the subject document updates."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The requester can edit and resubmit."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Approval ends; the reason stays in the audit trail."
+    },
+    {
+      "label": "Blocked",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The next step has nobody who may decide it."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The subject module withdrew the request."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Sees requests assigned as role member, group member, named person, department head, fact user, fallback, or delegate."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves steps assigned by route or fallback."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Approves finance-assigned steps such as payment requests and vendor bills."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Founder-role steps require a recent sign-in (step-up)."
+    }
+  ],
+  "makerCheckerNote": "Separation of Duties (SoD: one person prepares, another approves) is enforced by the Approvals engine. Requesters, editors, submitters, and attachment uploaders never approve their own document. With distinct approvers on, one person cannot approve two steps of the same request.",
+  "keyRules": [
+    {
+      "title": "Assignment decides the queue",
+      "body": "GET /v1/approvals/inbox returns only pending requests whose active step you may decide. No assignment returns 403 You have no approval assignment."
+    },
+    {
+      "title": "Return and reject need a reason",
+      "body": "Both decisions require a non-empty comment of at most 2,000 characters. Approve takes an optional comment."
+    },
+    {
+      "title": "Stale views are refused",
+      "body": "Every action sends expectedVersion and an Idempotency-Key. A stale page returns 409 and asks you to reload the request."
+    },
+    {
+      "title": "Founder steps need recent sign-in",
+      "body": "Deciding a Founder-role step requires a recent sign-in; otherwise Business OS takes you to sign in again and returns you to the request."
+    },
+    {
+      "title": "Expenses and leave have no inbox type",
+      "body": "Expense claims and leave requests are not routed through Inbox in this build. Expenses stay at Submitted with no approval request."
+    },
+    {
+      "title": "Snapshot and history are frozen",
+      "body": "Submitted details show the frozen snapshot taken at submission. History lists submitted, approved, returned, rejected, escalated, reminded, blocked, and route recalculated events."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-review-inbox",
+      "title": "How to review and filter your Inbox",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Use chips, search, and the document type filter."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-request",
+      "title": "How to approve a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Record an approval with an optional comment."
+    },
+    {
+      "slug": "workspace/work/how-to-return-request",
+      "title": "How to return a request for changes",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a request back with a required reason."
+    },
+    {
+      "slug": "workspace/work/how-to-reject-request",
+      "title": "How to reject a request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "End an approval with a recorded reason."
+    },
+    {
+      "slug": "workspace/work/how-to-approve-timesheets",
+      "title": "How to approve, return or reject timesheets in bulk",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Decide waiting timesheet entries from the Timesheets Approvals tab."
+    },
+    {
+      "slug": "workspace/work/memos",
+      "title": "Memos overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Understand memo sign-off and approval routes."
+    }
+  ]
+}

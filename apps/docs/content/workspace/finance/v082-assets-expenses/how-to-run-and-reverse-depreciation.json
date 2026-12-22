@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-run-and-reverse-depreciation",
+    "title": "How to run and reverse depreciation",
+    "shortTitle": "Run or reverse depreciation",
+    "description": "Create a depreciation run for an open fiscal period, submit it for approval, review its asset lines and reverse a posted run.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/assets/depreciation/[id]",
+    "sidebarPath": "Finance → Assets → Depreciation",
+    "permissions": ["asset.read", "asset.depreciate"],
+    "prerequisites": [
+      "You hold the live asset read grant.",
+      "To start, submit or reverse a run you hold the live asset depreciate grant.",
+      "At least one fiscal period is open (not hard-closed) and active assets need depreciation."
+    ],
+    "keywords": ["depreciation run", "fiscal period", "submit", "approval", "reverse", "reason", "NPR", "posted"],
+    "lastVerified": "2026-12-22",
+    "order": 615,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-depreciation",
+      "title": "Open Finance → Assets → Depreciation",
+      "summary": "The page lists existing runs and, with the asset depreciate grant, shows the Period and Run form in the header.",
+      "uiTargets": ["Finance → Assets → Depreciation", "Period", "Run"]
+    },
+    {
+      "id": "start-a-run",
+      "title": "Choose a Period and click Run",
+      "summary": "Select an open fiscal period and click Run (it shows Starting while creating). The new Draft run opens at /assets/depreciation/{id}.",
+      "uiTargets": ["Period", "Run"],
+      "callout": {
+        "tone": "info",
+        "title": "What the period controls",
+        "body": "The run calculates depreciation for the assets due in that period. Hard-closed periods are not offered."
+      }
+    },
+    {
+      "id": "review-the-draft",
+      "title": "Review the run details and asset lines",
+      "summary": "Run details show Status, Trial run, Total in NPR, asset count and Posted on. The Assets in this run table lists each asset's opening value, depreciation and closing value; click an asset to open it.",
+      "uiTargets": ["Run details", "Assets in this run", "Opening value", "Depreciation", "Closing value"]
+    },
+    {
+      "id": "submit-for-approval",
+      "title": "Click Submit and complete approval",
+      "summary": "On a Draft run, click Submit. After the approval panel appears, an eligible approver records the decision. A posted run shows Status Posted and its Posted on date.",
+      "uiTargets": ["Submit", "Approval"]
+    },
+    {
+      "id": "reverse-a-posted-run",
+      "title": "Reverse a posted run with a reason",
+      "summary": "On a Posted run, click Reverse. Enter a Reason up to 500 characters and click Reverse run. The dialog confirms the reversal is recorded in the books and the run cannot be changed again; the status becomes Reversed.",
+      "uiTargets": ["Reverse", "Reason", "Reverse run"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No run → Draft → Waiting for approval → Posted → Reversed",
+    "toastCopy": "Run reversed.",
+    "redirectPath": "/assets/depreciation/[id]",
+    "downstreamEffects": [
+      "The new run appears in the Depreciation list with its period, status, asset count, total in NPR and prepared date.",
+      "Posted depreciation appears on each asset's Depreciation schedule and reduces its net value.",
+      "A reversed run stays visible as Reversed and can no longer be submitted or reversed again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Run button disabled or the period list empty?",
+      "answer": "There is no open fiscal period to depreciate, or your account lacks the asset depreciate grant. Ask Finance or an administrator to open a period or grant access."
+    },
+    {
+      "question": "Why do I get \"Your roles do not let you run depreciation.\" or \"Your roles do not let you submit this run.\"?",
+      "answer": "Those actions check the live asset depreciate grant. Ask a Founder to grant it if you need to run depreciation."
+    },
+    {
+      "question": "Why is there no Submit or Reverse button?",
+      "answer": "Submit appears only on a Draft run with asset depreciate. Reverse appears only on a Posted run with asset depreciate. Reversed runs and runs waiting for approval show neither."
+    },
+    {
+      "question": "Why did reversing or submitting refuse with an API message?",
+      "answer": "The run may have changed since the page loaded, or an approval or period rule blocked the action. Reload the run page to see its current status and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/depreciation-overview",
+      "title": "Depreciation",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/fixed-assets-overview",
+      "title": "Fixed assets",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-edit-assign-or-dispose-an-asset",
+      "title": "How to edit, assign or dispose of an asset",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

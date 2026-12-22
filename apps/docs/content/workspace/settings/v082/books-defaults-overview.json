@@ -1,0 +1,127 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/books-defaults-overview",
+    "title": "Chart and periods defaults",
+    "shortTitle": "Chart & period defaults",
+    "description": "Set what happens when a document is dated in a closed month and how many days after month end Finance gets a daily close reminder.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/books-defaults",
+    "sidebarPath": "Settings → Finance → Chart and periods defaults",
+    "permissions": ["gl.period.close"],
+    "prerequisites": [
+      "You are signed in with permission to close accounting periods."
+    ],
+    "keywords": [
+      "books defaults",
+      "closed period",
+      "closed month",
+      "late date policy",
+      "close reminder",
+      "period close",
+      "chart and periods"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 470,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Chart and periods defaults (/settings/books-defaults)",
+    "who": "Finance, Accountant and Founder staff who can close accounting periods.",
+    "connectsTo": "Period close, documents dated in closed months, and the audit trail."
+  },
+  "stateFlow": [
+    {
+      "label": "Closed-month document",
+      "tone": "warning",
+      "branch": "main",
+      "note": "A document is dated in a month that is already closed."
+    },
+    {
+      "label": "Move to first open month",
+      "tone": "info",
+      "branch": "main",
+      "note": "The date moves to the first day of the earliest open month."
+    },
+    {
+      "label": "Refuse the date",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The document is refused and a date in an open month is requested."
+    },
+    {
+      "label": "Close reminder on",
+      "tone": "success",
+      "branch": "main",
+      "note": "Finance gets a daily reminder after the chosen days if the month is not hard closed."
+    },
+    {
+      "label": "Close reminder off",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Setting the number of days to 0 turns the reminder off."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can view and save both defaults with period-close access."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains closed-month handling and close reminders."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can adjust the defaults when period-close access is granted."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Two separate panels",
+      "body": "The page has a \"Documents dated in a closed month\" panel and a \"Close reminders\" panel. Each panel saves on its own."
+    },
+    {
+      "title": "Closed-month choices",
+      "body": "Choose \"Move it to the first day of the earliest open month\" or \"Refuse it, and ask for a date in an open month\" under When a document is dated in a closed month, then click Save."
+    },
+    {
+      "title": "Close reminder days",
+      "body": "Enter a whole number from 0 to 60 in Days after the month ends. Finance gets a daily reminder for a month that is not hard closed this many days after it ends. 0 turns the reminder off."
+    },
+    {
+      "title": "Applies to the whole organisation",
+      "body": "Both defaults change how documents and period closing work for everyone, and every change is recorded in the audit trail."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page opens with the title **Chart and periods defaults** and the description \"What happens to a document dated in a closed period.\" The first panel controls date handling for closed months; the second controls close reminders. A successful save shows **Saved** beside the Save button.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-set-closed-period-policy-and-close-reminders",
+      "title": "How to set the closed-period policy and close reminders",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose how closed-month documents are handled and set reminder days."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See the accounts documents post to."
+    }
+  ]
+}

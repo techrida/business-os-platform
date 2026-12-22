@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-read-aging",
+    "title": "How to read the receivables aging report",
+    "shortTitle": "Read receivables aging",
+    "description": "Filter receivables aging by grouping, as-of date, customer or currency and read the days-past-due buckets, holds and promise notes.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/receivables/aging",
+    "sidebarPath": "Sales → Receivables → Aging",
+    "permissions": ["ar.read"],
+    "prerequisites": [
+      "Issued invoices with an unpaid or partly paid balance exist.",
+      "You hold ar.read (Accountant, Finance, Management; Founder all)."
+    ],
+    "keywords": ["receivables aging", "aging report", "days past due", "overdue", "group by", "disputed", "promise to pay"],
+    "lastVerified": "2026-12-21",
+    "order": 51,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "set-grouping",
+      "title": "Choose Group by",
+      "summary": "Open Sales → Receivables (Aging tab, /receivables/aging). Set Group by to Customer (default), Project to see project rows, or Currency for a currency-first grouping.",
+      "uiTargets": ["Sales → Receivables", "Group by"]
+    },
+    {
+      "id": "set-filters",
+      "title": "Optionally set As of, Customer, Currency or search",
+      "summary": "As of defaults to today and cannot be in the future. Narrow the table by Customer, Currency or the Search aging box. Filters update the URL instantly with no Apply button.",
+      "uiTargets": ["As of", "Customer", "Currency", "Search aging"]
+    },
+    {
+      "id": "read-bucket-cards",
+      "title": "Read the per-currency bucket cards",
+      "summary": "The cards show Total open and six age buckets for each currency: Current, 1-15 days, 16-30 days, 31-60 days, 61-90 days and Over 90 days. Older buckets use warning and error tones.",
+      "uiTargets": ["Total open", "Current", "1-15 days", "16-30 days", "31-60 days", "61-90 days", "Over 90 days"],
+      "callout": {
+        "tone": "info",
+        "title": "Currencies are never added together",
+        "body": "Each currency is shown and totalled separately, and the server computes every number. Zero amounts are drawn quietly."
+      }
+    },
+    {
+      "id": "drill-into-rows",
+      "title": "Follow rows to the statement or an invoice",
+      "summary": "In the table look for the amber Disputed / on hold badge and for promise notes under the customer name (Missed promise to pay or Promised to pay by). Click a customer name to open its statement; click an invoice number (with invoice.read) to open the invoice.",
+      "uiTargets": ["Disputed / on hold", "Customer", "Invoice"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only — no balances change",
+    "downstreamEffects": [
+      "Filters persist in the URL and survive back and forward navigation; invalid URL values are silently dropped.",
+      "Clicking a customer opens the customer statement; clicking an invoice opens the invoice when you can read it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see a notice that my roles do not include receivables?",
+      "answer": "Receivables are for the accounts and finance team (and Management). Access needs ar.read; ask an administrator if you need access."
+    },
+    {
+      "question": "Why does the page say the aging report did not load?",
+      "answer": "The server request failed. Use Reload the aging report; if it keeps failing, check that your session is still valid."
+    },
+    {
+      "question": "Why does the report show No open receivables?",
+      "answer": "Nothing was owed as of the chosen As of date. An invoice appears once it is issued and not yet fully paid or credited."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-open-customer-statement",
+      "title": "How to open a customer's statement of open items",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/receivables-aging",
+      "title": "Receivables aging & customer statement",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/sales/how-to-record-promise-to-pay",
+      "title": "How to record a customer's promise to pay",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

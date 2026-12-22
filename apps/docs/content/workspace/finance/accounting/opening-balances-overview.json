@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/opening-balances-overview",
+    "title": "Opening balances",
+    "shortTitle": "Opening balances",
+    "description": "Load the opening trial balance on the day before the books start and import open receivables and payables that were never entered in Business OS.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/opening",
+    "sidebarPath": "Finance → Ledger → Books → Opening balances",
+    "permissions": ["gl.journal.prepare", "gl.account.read"],
+    "prerequisites": [],
+    "keywords": ["opening balances", "opening trial balance", "opening journal", "receivables", "payables", "advances", "CSV import", "books start date", "NPR", "BS"],
+    "lastVerified": "2026-12-22",
+    "order": 140,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Ledger → Books → Opening balances (/accounting/opening). The page is linked from the Books page once you have opening stages to prepare.",
+    "who": "Finance and Accountant staff with gl.journal.prepare permission. The opening journal is approved like any manual journal by another Finance person.",
+    "connectsTo": "Books settings supplies the books start date; the opening date is the day before it. Customer and vendor records supply party codes for the open items CSV, and the resulting balances feed the trial balance and statements."
+  },
+  "stateFlow": [
+    {
+      "label": "No start date",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The page asks you to set the books start date on the Books page first."
+    },
+    {
+      "label": "Opening journal draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Enter debit and credit balances for accounts other than stock, receivables and payables."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitting the opening journal sends it for Finance approval."
+    },
+    {
+      "label": "Posted",
+      "tone": "success",
+      "branch": "main",
+      "note": "The opening journal posts on the opening date once the books are in trial."
+    },
+    {
+      "label": "Open items preview",
+      "tone": "info",
+      "branch": "main",
+      "note": "CSV rows are checked and shown as Ready, Duplicate or Problem for 7 days."
+    },
+    {
+      "label": "Open items committed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Open receivables and payables are created and existing documents are carried in."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Enters or imports opening balances and approves another person's opening journal."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares the opening journal and imports open items when granted journal prepare."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access for resolving approver gaps."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Not part of the opening balances workflow."
+    }
+  ],
+  "makerCheckerNote": "Submitting the opening journal sends it for approval like any manual journal; another Finance person approves it. Opening balances cannot change once the books are live (\"The books are open, so opening balances cannot change.\").",
+  "keyRules": [
+    {
+      "title": "What goes in the opening journal",
+      "body": "Enter the balance of every account on the opening date except stock, receivables and payables. Receivables and payables come from the open items import. Control accounts are not offered in the journal form."
+    },
+    {
+      "title": "Start panel figures",
+      "body": "The page shows Books start date, Opening date, Receivables and Payables at the start, Customer and Vendor advances at the start, and Receivables/Payables not yet in the books in NPR."
+    },
+    {
+      "title": "Documents not yet in the books",
+      "body": "If a control difference is not 0.00, a warning says documents are not yet in the books. Commit an import (a file with only the header row is enough) to bring those documents in."
+    },
+    {
+      "title": "Opening items CSV",
+      "body": "Header row: side,party_code,document_number,document_date,due_date,currency,amount,fx_rate. Use receivable for invoices and payable for bills never entered in Business OS, with the customer or vendor code. Documents already in Business OS are carried in automatically."
+    },
+    {
+      "title": "Preview expires after 7 days",
+      "body": "An open items preview can be committed only while fresh and error-free. Maximum 2,000 rows and 2 MB per file; save as CSV (UTF-8)."
+    }
+  ],
+  "bodyMarkdown": "## Example\n\nHimalayan Traders Pvt. Ltd. starts books on 1 Shrawan 2083 (17 July 2026 AD); the opening date is the day before. The opening journal carries cash, bank, fixed assets and capital in NPR, for example Bank at Standard Chartered NPR 10,00,000.00 debit balanced by Opening balances equity. Open invoices and bills from before the start are imported with the customer or vendor code and PAN-registered party records.\n\n## Journal status\n\nOnce saved, the panel shows the opening journal number or Draft, its status (Draft, Waiting for approval or Posted), total in NPR and an Open the journal link. A draft offers Submit the opening journal.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-set-up-opening-balances",
+      "title": "How to set up opening balances",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/books-overview",
+      "title": "Books and posting exceptions",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

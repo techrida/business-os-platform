@@ -1,0 +1,105 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-release-delivery-hold",
+    "title": "How to release a delivery hold before the advance is paid",
+    "shortTitle": "Release delivery hold",
+    "description": "Release a confirmed order's delivery hold with an audited reason when Finance, Management or the Founder is allowed to release at that order amount.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "management", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/sales-orders/[id]",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["sales_order.delivery_release"],
+    "prerequisites": [
+      "The sales order is confirmed and its Delivery fact shows Not released.",
+      "You hold Finance, Management or Founder access with sales_order.delivery_release, and the money rule allows your role at this order's amount.",
+      "You did not create the order, unless you are the only eligible releaser who must give a reason."
+    ],
+    "keywords": ["delivery hold", "release delivery", "advance invoice", "credit limit", "audited reason", "sales order"],
+    "lastVerified": "2026-12-21",
+    "order": 16,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "check-delivery-fact",
+      "title": "Check the Delivery fact shows Not released",
+      "summary": "On the sales order page, open Order overview and find the Delivery fact. It shows the Not released badge with the helper Released once the advance invoice has nothing left to pay.",
+      "uiTargets": ["Order overview", "Delivery", "Not released"]
+    },
+    {
+      "id": "open-release-dialog",
+      "title": "Click Release delivery",
+      "summary": "Select Release delivery beside the Delivery fact. If the rule blocks you, the button is disabled next to its reason, such as You created this order, so someone else must release it.",
+      "uiTargets": ["Release delivery"],
+      "callout": {
+        "tone": "info",
+        "title": "Who can release at this amount",
+        "body": "Finance can release up to the amount set in Sales settings, Management above it, and the Founder at any amount. The order's creator is excluded unless they are the only eligible releaser."
+      }
+    },
+    {
+      "id": "read-and-enter-reason",
+      "title": "Read the dialog and enter a reason",
+      "summary": "The Release this delivery? dialog explains that the delivery can go ahead before the advance is paid and that a release is final and the reason is kept on the order. Enter Reason (required, up to 1000 characters); the hint reads Why the delivery should go ahead now.",
+      "uiTargets": ["Release this delivery?", "Reason"]
+    },
+    {
+      "id": "confirm-release",
+      "title": "Click Release delivery in the footer",
+      "summary": "Select Release delivery to save the audited release. Cancel closes the dialog without releasing the hold.",
+      "uiTargets": ["Release delivery", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Delivery Not released → Released",
+    "toastCopy": "Delivery released",
+    "downstreamEffects": [
+      "The Delivery fact flips to Released and shows Released by {name} on {date}: {reason}.",
+      "The Release delivery button disappears and focus moves to the page heading.",
+      "Delivery dispatch checks in Supply read the same gate and now allow dispatch."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Release delivery disabled for me?",
+      "answer": "Two rules disable it with a visible reason: you created this order, so someone else must release it; or at this order's amount only Finance, Management or the Founder can release it. Hover or read the helper text beside the button."
+    },
+    {
+      "question": "What do the 403 refusal messages mean?",
+      "answer": "requester_cannot_release means the creator cannot release; role_cannot_release_amount means your role cannot release an order of this amount (reload to see who can); no_permission means only Finance, Management or the Founder can release; out_of_scope means your release access does not reach this order."
+    },
+    {
+      "question": "Why is a reason required even though I am the only releaser?",
+      "answer": "When you are the only person who can release this delivery (sole_eligible_reason_required), you must still say why it is released now. The hint adds that a reason is required."
+    },
+    {
+      "question": "Why does the page say the delivery was already released or the order is not open?",
+      "answer": "Another user may have released it (reload to see who released it), or the order is no longer confirmed, so its delivery cannot be released."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-mark-step-billable",
+      "title": "How to mark a billing milestone as billable",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-start-handover",
+      "title": "How to start a Sales to delivery handover",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

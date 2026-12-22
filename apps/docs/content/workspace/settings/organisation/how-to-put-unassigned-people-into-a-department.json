@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-put-unassigned-people-into-a-department",
+    "title": "How to put unassigned people into a department",
+    "shortTitle": "Assign unassigned people",
+    "description": "Use the No department page to find active colleagues without a department and add each person to a department with review.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/departments/unassigned",
+    "sidebarPath": "Settings → Organisation → Departments",
+    "permissions": [
+      "admin.roles.write"
+    ],
+    "prerequisites": [
+      "Your roles include the live access write permission.",
+      "At least one active person has no department."
+    ],
+    "keywords": [
+      "unassigned",
+      "no department",
+      "add to department",
+      "people",
+      "department"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 22,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-unassigned",
+      "title": "Open the No department page",
+      "summary": "On Departments click the No department row, shown when unassigned people exist (or open /settings/departments/unassigned directly). The page lists active people who are not in any department yet.",
+      "uiTargets": [
+        "No department"
+      ]
+    },
+    {
+      "id": "find-person",
+      "title": "Find the person with Search people",
+      "summary": "Use Search people (placeholder Search name or email) to locate the colleague's card, then click Add to department.",
+      "uiTargets": [
+        "Search people",
+        "Add to department"
+      ]
+    },
+    {
+      "id": "choose-department",
+      "title": "Pick a Department and confirm the review",
+      "summary": "In the Department select choose a department from the prompt Choose a department, review the access changes dialog, and save. If access changed meanwhile, reload using the stale notice.",
+      "uiTargets": [
+        "Department",
+        "Choose a department"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Review before saving",
+        "body": "Adding someone to a department can change what they can see. The access review dialog shows the effect before you save."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Person moves from No department into the chosen department",
+    "redirectPath": "/settings/departments/unassigned",
+    "downstreamEffects": [
+      "The person disappears from the unassigned list and appears in the department's People panel.",
+      "Their access visibility follows the new department and their level."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I see the No department row?",
+      "answer": "The row appears only when at least one active person has no department. If everyone is placed, the page shows \"Everyone is in a department.\""
+    },
+    {
+      "question": "Why did saving stop with \"Access was changed by someone else. Reload to see the latest.\"?",
+      "answer": "Another administrator changed access while you were reviewing. Reload to see the latest state, then place the person again."
+    },
+    {
+      "question": "Why is Add to department missing?",
+      "answer": "It needs the live access write permission. Without it you can view the list but not change departments."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/departments-overview",
+      "title": "Departments",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand departments, levels, unassigned people and access effects."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-create-and-manage-a-department",
+      "title": "How to create and manage a department",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a department, manage people and levels, rename, retire or restore."
+    }
+  ]
+}

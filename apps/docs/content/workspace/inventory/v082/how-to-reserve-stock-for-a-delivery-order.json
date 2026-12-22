@@ -1,0 +1,118 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-reserve-stock-for-a-delivery-order",
+    "title": "How do I reserve stock for a delivery order?",
+    "shortTitle": "Reserve delivery stock",
+    "description": "Set aside the exact locations, batches and serial numbers for a draft delivery order and issue its DO number.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse", "pmo", "operations_officer"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/deliveries/[id]",
+    "sidebarPath": "Inventory → Delivery orders",
+    "permissions": ["inventory.delivery.prepare"],
+    "prerequisites": [
+      "The delivery order is in Draft status and you hold inventory.delivery.prepare.",
+      "Enough stock is available in storage locations of the order's warehouse.",
+      "Batch-tracked items have batches in stock and serial-tracked items have in-stock serials."
+    ],
+    "keywords": [
+      "reserve stock",
+      "delivery order",
+      "location",
+      "batch",
+      "serial numbers",
+      "DO number"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 300,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What reserving does\n\nReserve sets aside the chosen quantities in storage locations only. Stock on hand stays the same while the **Reserved** column rises and **Available** falls in Stock on Hand. The first successful reservation issues the DO number and moves the order from Draft to Reserved. Lines keep their chosen location, batch and serials on the order.",
+  "steps": [
+    {
+      "id": "open-draft-delivery",
+      "title": "Open the draft delivery order",
+      "summary": "In Inventory → Delivery orders click the Draft row. The Reserve stock panel is visible only while the order is Draft and you hold inventory.delivery.prepare.",
+      "uiTargets": ["Inventory → Delivery orders", "Draft", "Reserve stock"]
+    },
+    {
+      "id": "pick-location-per-line",
+      "title": "Choose a storage Location for each line",
+      "summary": "Each line fieldset shows its item, quantity and a Location picker limited to storage locations of the order's warehouse. Pick the shelf holding the goods.",
+      "uiTargets": ["Location"]
+    },
+    {
+      "id": "choose-batch-or-serials",
+      "title": "Pick the batch or serial numbers where tracked",
+      "summary": "Batch-tracked lines show a Batch select from the batches in stock; if none exist it reads \"No batch in stock\". Serial-tracked lines show Serial numbers with a count equal to the line quantity (whole units).",
+      "uiTargets": ["Batch", "Serial numbers"],
+      "callout": {
+        "tone": "warning",
+        "title": "One serial per unit",
+        "body": "Enter exactly one serial number per unit, without duplicates. Errors read \"Choose N serial numbers.\" or \"Serial X is listed twice.\""
+      }
+    },
+    {
+      "id": "click-reserve",
+      "title": "Click Reserve",
+      "summary": "Select Reserve and wait through Reserving…. On success the toast reads \"Reserved. Delivery order {number}.\" The status becomes Reserved, the DO number appears, and the Reserve stock panel is replaced by dispatch and release actions.",
+      "uiTargets": ["Reserve", "Reserving…"],
+      "callout": {
+        "tone": "info",
+        "title": "Retry safety",
+        "body": "If the connection drops after the server reserved the order, submitting the exact same choices again replays the original reservation instead of reserving twice."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Reserved",
+    "toastCopy": "Reserved. Delivery order {number}.",
+    "redirectPath": "/inventory/deliveries/[id]",
+    "downstreamEffects": [
+      "The DO number is issued and the order status badge changes to Reserved.",
+      "Reserved quantity increases and available quantity decreases for the chosen locations, batches and serials.",
+      "The order can now be dispatched (subject to the delivery hold), released back to Draft, or cancelled."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does reserving say the stock is insufficient or a serial is not available?",
+      "answer": "The chosen location does not hold enough unreserved quantity of the item, or a chosen serial is not in stock at that location. Pick another location or serial, or check Stock on Hand for what is available."
+    },
+    {
+      "question": "Why can't I choose a quarantine or in-transit location?",
+      "answer": "Delivery orders reserve only from storage locations. The API refuses others with \"Stock can be set aside only from a storage location.\""
+    },
+    {
+      "question": "Why does the page say \"This delivery order changed since you opened it. Reload and try again.\"?",
+      "answer": "Someone else changed the order or your form no longer matches the persisted reservation. Reload to see its current status before trying again."
+    },
+    {
+      "question": "Why does a batch line say \"Choose a batch.\" or show \"No batch in stock\"?",
+      "answer": "A batch-tracked line needs a batch that exists in stock. If the select shows \"No batch in stock\", receive the item or choose a warehouse and location that holds a batch."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/delivery-orders",
+      "title": "Delivery Orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-dispatch-a-delivery-order",
+      "title": "How do I dispatch a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-release-or-cancel-a-delivery-order",
+      "title": "How do I release or cancel a delivery order?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

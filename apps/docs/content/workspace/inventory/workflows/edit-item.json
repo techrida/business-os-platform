@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/edit-item",
+    "title": "How do I edit an existing item?",
+    "shortTitle": "Edit an item",
+    "description": "Change an item's details from its detail page while keeping its code fixed, with optimistic locking protecting concurrent edits.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant",
+      "procurement"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/inventory/items/[id]/edit",
+    "sidebarPath": "Inventory → Items → Edit item",
+    "permissions": [
+      "catalogue.write"
+    ],
+    "prerequisites": [
+      "The item exists in your catalogue.",
+      "You hold catalogue write access."
+    ],
+    "keywords": [
+      "edit item",
+      "update item",
+      "item code read-only",
+      "optimistic lock",
+      "tracking",
+      "standard cost"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 150,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-item",
+      "title": "Open the item from the Items list",
+      "summary": "Go to Inventory → Items and click the item code or row to open its detail page.",
+      "uiTargets": [
+        "Inventory → Items",
+        "Item code"
+      ]
+    },
+    {
+      "id": "click-edit",
+      "title": "Click Edit in the header actions",
+      "summary": "The Edit button appears only when the API returns can.edit for this item.",
+      "uiTargets": [
+        "Edit"
+      ]
+    },
+    {
+      "id": "change-fields",
+      "title": "Change the fields you need; Code stays read-only",
+      "summary": "Update name, description, type, tracking, unit, category, codes, brand, model, warranty, Sold or Purchased, and standard cost if shown. Clearing an optional field sends null so the value is cleared.",
+      "uiTargets": [
+        "Code (read-only)",
+        "Name",
+        "Type",
+        "Tracking"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Leaving stock type",
+        "body": "Changing the item type off stock forces tracking to none and clears standard cost if that field was visible."
+      }
+    },
+    {
+      "id": "save-changes",
+      "title": "Click Save changes",
+      "summary": "Save sends expectedVersion for optimistic locking and redirects to the item detail page. Cancel returns to the item without saving.",
+      "uiTargets": [
+        "Save changes",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Item updated in place with a version check",
+    "redirectPath": "/inventory/items/[id]",
+    "downstreamEffects": [
+      "The item detail page shows the updated values and new documents use them.",
+      "If someone saved first, the form marks itself stale so you can reload the latest values."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Edit button missing?",
+      "answer": "The API did not return can.edit, usually because your roles lack catalogue write access. Ask an administrator for the grant."
+    },
+    {
+      "question": "Why does the page say \"Your roles do not include changing items.\"?",
+      "answer": "Opening the edit URL needs catalogue write access. Use Back to the item to return."
+    },
+    {
+      "question": "Why did Save changes say the item changed elsewhere?",
+      "answer": "Another editor saved a newer version. Reload the item to see the latest values, then reapply your changes."
+    },
+    {
+      "question": "Why did my tracking or standard cost disappear?",
+      "answer": "Switching the item type away from Stock item forces tracking to none and clears standard cost when that field was shown."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/items-catalogue",
+      "title": "Items Catalogue",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/inventory/workflows/create-item",
+      "title": "How do I add a stock item, non-stock item or service?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/workflows/add-item-price",
+      "title": "How do I add a dated sale price to an item?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/workflows/retire-or-restore-item",
+      "title": "How do I retire or restore an item?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/company/how-to-create-and-publish-a-template",
+    "title": "How to create and publish a quotation or contract template",
+    "shortTitle": "Create a template",
+    "description": "Create a draft template, edit its blocks and merge fields, preview it, save the draft and publish it for use on quotations or contracts.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "sales"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/documents/templates",
+    "sidebarPath": "Settings → Company → Templates",
+    "permissions": [
+      "templates.manage"
+    ],
+    "prerequisites": [
+      "Your roles include managing templates.",
+      "You know which document type and wording you need; contract templates also need a contract Type."
+    ],
+    "keywords": [
+      "new template",
+      "publish template",
+      "quotation template",
+      "contract template",
+      "blocks",
+      "merge fields",
+      "signature block",
+      "draft"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 26,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-templates",
+      "title": "Open Settings → Company → Templates",
+      "summary": "In the Company settings group select Templates. The page lists existing quotation and contract templates with their status and last change.",
+      "uiTargets": [
+        "Settings → Company → Templates",
+        "Templates"
+      ]
+    },
+    {
+      "id": "start-new-template",
+      "title": "Pick the Quotation or Contract tab and click New template",
+      "summary": "Choose the tab for the document type. For a contract, the editor adds a Type field. Click New template to open a draft copied from the default published template (named Copy of …) or built from built-in blocks.",
+      "uiTargets": [
+        "Quotation",
+        "Contract",
+        "New template"
+      ]
+    },
+    {
+      "id": "edit-blocks",
+      "title": "Enter Name, edit Blocks and configure the Signature block",
+      "summary": "Type a Name (up to 120 characters). In Blocks, edit each block's Title and Body, use Insert field for merge fields, move blocks up or down, remove blocks, or choose a Block to add. Fixed blocks line_table, totals and signature show notes. Then set the Company signatory label, Customer acceptance label, Show a date line and Show a stamp box.",
+      "uiTargets": [
+        "Name",
+        "Type",
+        "Blocks",
+        "Title",
+        "Body",
+        "Insert field",
+        "Block to add",
+        "Signature block",
+        "Show a date line",
+        "Show a stamp box"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Merge fields must exist",
+        "body": "Only known merge fields work. Saving an unknown placeholder fails with \"These fields do not exist: {{x}}.\""
+      }
+    },
+    {
+      "id": "preview-template",
+      "title": "Click Preview to check the result",
+      "summary": "Open Preview to read the template as it will render, then close the preview and return to editing.",
+      "uiTargets": [
+        "Preview"
+      ]
+    },
+    {
+      "id": "save-draft",
+      "title": "Click Save draft",
+      "summary": "Save the working copy. The page reports \"Draft saved.\" and the Publish button becomes available.",
+      "uiTargets": [
+        "Save draft"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Leaving with unsaved edits",
+        "body": "Leaving the editor with unsaved changes asks \"Leave without saving?\" with Leave and Keep editing."
+      }
+    },
+    {
+      "id": "publish-template",
+      "title": "Click Publish",
+      "summary": "Select Publish and confirm if prompted. The template status changes to Published and success reports \"Template published.\" If Publish is disabled, the reason reads \"Save the draft before publishing.\"",
+      "uiTargets": [
+        "Publish"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Published",
+    "toastCopy": "Template published.",
+    "redirectPath": "/settings/documents/templates",
+    "downstreamEffects": [
+      "The published template is available for new quotations or contracts.",
+      "Optionally click Set as default (\"This template is now the default.\").",
+      "Published and retired templates become read-only. Retire asks \"Retire this template?\" and is blocked while the template is default."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Publish disabled?",
+      "answer": "The draft has unsaved changes. Click Save draft first; the reason beside the disabled button reads \"Save the draft before publishing.\""
+    },
+    {
+      "question": "Why can't I edit a template after publishing?",
+      "answer": "Published and retired templates are read-only so issued wording stays fixed. Start a new template to change the wording."
+    },
+    {
+      "question": "Why can't I retire this template?",
+      "answer": "It is the default template. Set another template as default first; the error is \"Set another template as default before retiring this one.\""
+    },
+    {
+      "question": "Why did saving fail with an unknown merge field or stale error?",
+      "answer": "\"These fields do not exist: {{x}}.\" means a placeholder is not supported; remove or replace it. \"Someone else changed this template. Reload to see their changes.\" means reload before editing again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/company/document-templates-overview",
+      "title": "Templates",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand template statuses, blocks, merge fields and guards."
+    },
+    {
+      "slug": "workspace/settings/company/document-style-overview",
+      "title": "Document style and virus scanning",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Choose quotation layout and colour on the separate Document templates page."
+    }
+  ]
+}

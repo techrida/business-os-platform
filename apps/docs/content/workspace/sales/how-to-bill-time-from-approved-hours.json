@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-bill-time-from-approved-hours",
+    "title": "How to bill approved time on a time-and-materials order",
+    "shortTitle": "Bill approved time",
+    "description": "Draft a tax invoice from approved billable hours on a confirmed time-and-materials sales order, within its time budget.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/sales-orders/[id]",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["invoice.draft"],
+    "prerequisites": [
+      "The sales order is confirmed with billing mode time_material and its linked project was found.",
+      "Approved billable hours exist for the customer's project, which is linked to this sales order.",
+      "Billing rates are set for the people whose hours will be billed."
+    ],
+    "keywords": ["time and materials", "bill time", "approved hours", "time budget", "billing rate", "draft invoice"],
+    "lastVerified": "2026-12-21",
+    "order": 18,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-time-budget",
+      "title": "Review the Time budget card",
+      "summary": "On the confirmed order, check Time budget: Budget, Billed and Left. This shows how much billable time remains before the order is over budget.",
+      "uiTargets": ["Time budget", "Budget", "Billed", "Left"]
+    },
+    {
+      "id": "open-bill-time-dialog",
+      "title": "Click Bill time and choose the period end",
+      "summary": "Select Bill time to open the Bill time dialog: Select approved billable hours for this invoice. Set Period end (cannot be after today in Kathmandu time).",
+      "uiTargets": ["Bill time", "Period end"]
+    },
+    {
+      "id": "select-approved-hours",
+      "title": "Review and untick hours to exclude",
+      "summary": "Wait for Loading approved hours and review the table of Person, Hours, Rate and Amount. Untick entries you do not want to bill; entries with Cannot bill rows such as No billing rate or Rate is in another currency are excluded.",
+      "uiTargets": ["Loading approved hours", "Person", "Hours", "Rate", "Amount"],
+      "callout": {
+        "tone": "warning",
+        "title": "Check the budget line before creating",
+        "body": "If the selected hours exceed the budget, the dialog warns that this invoice is over the budget and asks you to raise a change request first. Create draft invoice stays disabled."
+      }
+    },
+    {
+      "id": "create-draft-invoice",
+      "title": "Click Create draft invoice",
+      "summary": "Confirm the estimate line Budget left after this invoice, optionally refresh with Load hours again, then select Create draft invoice. The button is disabled when nothing is selected, the budget is exceeded, hours are loading, or more than 500 entries are excluded.",
+      "uiTargets": ["Load hours again", "Create draft invoice"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Approved hours → Draft tax invoice created from selected time",
+    "downstreamEffects": [
+      "A draft invoice is created from the selected approved hours through the time-drafting endpoint.",
+      "The Time budget Billed total grows by the invoiced time and Left decreases.",
+      "The new draft invoice follows the normal submit, approve and issue workflow."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say there is no time to bill?",
+      "answer": "No approved billable hours exist for the chosen period on the linked project. Check that the project is linked to this sales order, the hours are approved and the period end covers them."
+    },
+    {
+      "question": "Why is the invoice over budget?",
+      "answer": "The selected hours would bill more than the order's time budget. Raise a change request first, or untick some entries so the invoice fits within the budget left."
+    },
+    {
+      "question": "Why can't some entries be billed?",
+      "answer": "Cannot bill rows show No billing rate when no rate is set for that person on the project, or Rate is in another currency when the rate currency differs from the order currency."
+    },
+    {
+      "question": "Why is Create draft invoice refusing more than 500 excluded entries?",
+      "answer": "If you exclude too many entries the dialog asks you to select a shorter period; at most 500 entries can be excluded in one invoice."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

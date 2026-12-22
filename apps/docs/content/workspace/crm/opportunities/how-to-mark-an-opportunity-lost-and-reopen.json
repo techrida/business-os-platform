@@ -1,0 +1,88 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/opportunities/how-to-mark-an-opportunity-lost-and-reopen",
+    "title": "How do I mark an opportunity lost and reopen it?",
+    "shortTitle": "Mark lost and reopen a deal",
+    "description": "Close an open opportunity as Lost with a reason and note, cancelling open quotations, or reopen it to Qualified when a manager restarts the deal.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/opportunities/[id]",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["crm.opportunity.write", "crm.opportunity.reopen"],
+    "prerequisites": [
+      "Marking lost needs edit access to an open opportunity.",
+      "Reopening needs reopen access plus Manager/Head level or Founder."
+    ],
+    "keywords": ["opportunity", "lost", "reopen", "cancel quotations", "lost reason", "close"],
+    "lastVerified": "2026-12-21",
+    "order": 53,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-mark-lost-dialog",
+      "title": "Click Mark lost on the opportunity",
+      "summary": "Open the deal from CRM → Opportunities and click **Mark lost** in the header. The destructive dialog **Mark this opportunity lost?** warns that open quotations on this deal will be cancelled.",
+      "uiTargets": ["CRM → Opportunities", "Mark lost", "Mark this opportunity lost?"]
+    },
+    {
+      "id": "choose-reason-and-note",
+      "title": "Choose a reason and add a note",
+      "summary": "Pick a **Reason** from the list or type a new one (up to 60 characters) and fill **Note** (required, up to 2,000 characters). For example, choose 'Price' if the customer selected a lower quote.",
+      "uiTargets": ["Reason", "Note"]
+    },
+    {
+      "id": "confirm-lost",
+      "title": "Click Mark lost",
+      "summary": "Click **Mark lost**. Every live quotation on the deal is cancelled by the API, the timeline appends **Lost** with the reason and note, and the stage becomes terminal.",
+      "uiTargets": ["Mark lost"]
+    },
+    {
+      "id": "reopen-opportunity",
+      "title": "Reopen the opportunity if the deal restarts",
+      "summary": "Click **Reopen** and confirm **Reopen this opportunity?** with **Reopen opportunity**. The deal moves from Lost back to Qualified.",
+      "uiTargets": ["Reopen", "Reopen this opportunity?", "Reopen opportunity"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open stage → Lost (open quotations cancelled) → Qualified on reopen",
+    "toastCopy": "Moved to Lost. / Moved to Qualified.",
+    "redirectPath": "/opportunities/[id]",
+    "downstreamEffects": [
+      "Sales order creation is blocked while the deal is Lost, and customers can no longer accept its cancelled quotations.",
+      "Reopening restores the deal at Qualified so a fresh quotation can be prepared."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Which quotations get cancelled when I mark the deal lost?",
+      "answer": "Every live quotation on the deal is cancelled by the API, including Draft, Returned, Submitted, Approved, and Sent quotations."
+    },
+    {
+      "question": "Why is the Reopen button missing?",
+      "answer": "Reopening needs reopen access plus Manager/Head level or Founder. Without it the stage message reads 'This opportunity is lost. Reopening needs reopen access.'"
+    },
+    {
+      "question": "Why did reopening fail?",
+      "answer": "The opportunity may have changed on the server or you lost reopen access. Reload the page and check the current stage; Business OS reports 'The opportunity could not be reopened.' on failure."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/opportunities/how-to-progress-an-opportunity-stage",
+      "title": "How do I move an opportunity through its pipeline stages?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-put-an-opportunity-on-hold-and-resume",
+      "title": "How do I put an opportunity on hold and resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-add-an-exchange-rate",
+    "title": "How to add an exchange rate",
+    "shortTitle": "Add an exchange rate",
+    "description": "Record how much NPR one unit of a foreign currency is worth from a chosen applies-from date, with an optional source note, without changing old documents.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/currencies",
+    "sidebarPath": "Settings → Finance → Currencies and exchange rates",
+    "permissions": [
+      "settings.fx_rate.write",
+      "admin.settings.write"
+    ],
+    "prerequisites": [
+      "Your roles include the exchange-rate write permission or settings write permission.",
+      "You know the NPR value of one unit of the foreign currency and the date it applies from."
+    ],
+    "keywords": [
+      "add exchange rate",
+      "FX rate",
+      "NPR",
+      "INR",
+      "USD",
+      "applies from",
+      "recent rates",
+      "effective date"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 12,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-exchange-rates",
+      "title": "Open Settings → Finance → Currencies and exchange rates",
+      "summary": "In the Finance settings group choose Currencies and exchange rates and scroll to the Exchange rates panel.",
+      "uiTargets": [
+        "Settings → Finance → Currencies and exchange rates",
+        "Exchange rates"
+      ]
+    },
+    {
+      "id": "fill-and-add-rate",
+      "title": "Fill Currency, Rate, Applies from and Source, then click Add rate",
+      "summary": "Choose the Currency, enter Rate (NPR for 1 unit) such as 132.45, set Applies from, and optionally enter a Source such as manual. Click Add rate. The rate appears in Recent rates with its applies-from date and source (Not recorded when blank).",
+      "uiTargets": [
+        "Currency",
+        "Rate (NPR for 1 unit)",
+        "Applies from",
+        "Source",
+        "Add rate"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Old documents keep their rate",
+        "body": "A document keeps the rate in force when it was written, so adding a rate never changes documents already issued."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New effective-dated exchange rate added",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/currencies",
+    "downstreamEffects": [
+      "The new rate is used for documents whose Applies from date falls within its effective period.",
+      "Recent rates shows the new row; existing documents keep the rate they were written with.",
+      "Every rate is recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I add a rate?",
+      "answer": "Adding rates needs the exchange-rate write permission or the settings write permission. Ask a Founder to grant it."
+    },
+    {
+      "question": "Why didn't my old document change after I added a new rate?",
+      "answer": "Documents keep the rate that was in force when they were written. A new rate applies only from its Applies from date to documents written under it."
+    },
+    {
+      "question": "Why does the Source column say \"Not recorded\"?",
+      "answer": "The Source field is optional; when left blank the Recent rates table shows \"Not recorded\"."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/currencies-overview",
+      "title": "Currencies and exchange rates",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand the Currencies card, rate age and recent rates."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-enable-currencies-and-set-rate-age",
+      "title": "How to enable currencies and set rate age",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Choose currencies in use and the oldest allowed exchange rate."
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/integrations/how-to-revoke-api-client",
+    "title": "How to revoke an API client",
+    "shortTitle": "Revoke API client",
+    "description": "Permanently revoke an active API (Application Programming Interface) client so every request using its token is refused from then on.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/integrations/api-clients",
+    "sidebarPath": "Settings → Integrations → API clients",
+    "permissions": ["integrations.api_clients.write"],
+    "prerequisites": [
+      "You are signed in with permission to manage API clients (Founder).",
+      "The client you want to stop shows status Active."
+    ],
+    "keywords": ["revoke API client", "disable integration", "token refused", "API client status", "revoked"],
+    "lastVerified": "2026-12-21",
+    "order": 452,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-active-client",
+      "title": "Find the active client and click Revoke",
+      "summary": "On Settings → Integrations → API clients, locate the client row with status Active and click Revoke {name}. The Revoke action is offered on active clients only.",
+      "uiTargets": ["Settings → Integrations → API clients", "Revoke"]
+    },
+    {
+      "id": "confirm-revoke",
+      "title": "Confirm Revoke API client",
+      "summary": "Read the confirmation and click Revoke API client. It explains that systems using the token are refused from then on and that this cannot be undone; create a new client if access is needed again.",
+      "uiTargets": ["Revoke API client"],
+      "callout": {
+        "tone": "warning",
+        "title": "This cannot be undone",
+        "body": "Revoking is permanent. If you need the integration again later, create a new API client and copy its new token."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Active → Revoked",
+    "redirectPath": "/settings/integrations/api-clients",
+    "downstreamEffects": [
+      "The client's status becomes Revoked and shows the revoked time.",
+      "Every request using that client's token is refused from then on.",
+      "The revoked client no longer offers the Revoke action."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Can I undo a revocation?",
+      "answer": "No. Revocation cannot be undone. Create a new API client and copy its new token if you need the integration again."
+    },
+    {
+      "question": "Why is Revoke not shown on a client row?",
+      "answer": "Revoke is offered for active clients only. Expired or already revoked clients do not show the action."
+    },
+    {
+      "question": "What if revoking fails?",
+      "answer": "The page shows the toast Could not revoke the API client. The client remains active, so try again or check that you still have permission to change API clients."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/integrations/api-clients-overview",
+      "title": "API clients overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand client statuses, scopes, and token security."
+    },
+    {
+      "slug": "workspace/settings/integrations/how-to-create-api-client",
+      "title": "How to create an API client and copy its token",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a replacement client if access is needed again."
+    }
+  ]
+}

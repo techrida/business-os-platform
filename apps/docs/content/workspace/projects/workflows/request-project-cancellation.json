@@ -1,0 +1,116 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/request-project-cancellation",
+    "title": "How do I request cancellation of a project?",
+    "shortTitle": "Request cancellation",
+    "description": "Raise a project cancellation approval with a required reason; the project keeps its current status until the workflow approves it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects → Project → Overview",
+    "permissions": [
+      "project.hold"
+    ],
+    "prerequisites": [
+      "The project is in Draft, Planned, Active, On Hold or Awaiting Customer status.",
+      "You hold project.hold access and know the cancellation reason."
+    ],
+    "keywords": [
+      "cancel project",
+      "request cancellation",
+      "project cancellation",
+      "project_cancellation",
+      "approval",
+      "cancel reason"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 200,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-request-cancellation",
+      "title": "Click Request Cancellation",
+      "summary": "On the project Overview action bar click Request Cancellation. The button appears only in statuses that allow a cancellation request and for users with hold access.",
+      "uiTargets": [
+        "Request Cancellation"
+      ]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the cancellation reason",
+      "summary": "The dialog is titled Request Cancellation and explains \"The project will be cancelled only after approval.\" Enter a required Reason of up to 2,000 characters.",
+      "uiTargets": [
+        "Reason"
+      ]
+    },
+    {
+      "id": "submit-request",
+      "title": "Click Request Cancellation to submit",
+      "summary": "Confirm the dialog. The toast says \"Cancellation requested for approval\" and an approval request of type project_cancellation is raised.",
+      "uiTargets": [
+        "Request Cancellation"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Status stays unchanged",
+        "body": "The project keeps its current status until the approval is granted. Once approved it becomes Cancelled with a cancelled timestamp and reason."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Project status unchanged; project_cancellation approval requested",
+    "toastCopy": "Cancellation requested for approval",
+    "downstreamEffects": [
+      "Approvers see the cancellation request in the approvals inbox workflow.",
+      "If approved, the project becomes Cancelled, a terminal status with cancelledAt and cancelReason."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"Enter a reason.\"?",
+      "answer": "A cancellation request needs a reason so approvers can judge it. Fill the Reason field and submit again."
+    },
+    {
+      "question": "Why is Request Cancellation missing?",
+      "answer": "It is shown only for users with project.hold access and allowed statuses (Draft, Planned, Active, On Hold or Awaiting Customer). UAT, Completed and Cancelled projects do not allow it."
+    },
+    {
+      "question": "Why did the project stay in its old status after I submitted?",
+      "answer": "Request Cancellation only raises an approval. The project changes to Cancelled only after the project_cancellation approval is granted."
+    },
+    {
+      "question": "How do I avoid a duplicate request?",
+      "answer": "The dialog guards duplicate submission with an idempotency key. If the API returns an error, read the inline message before retrying."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/hold-and-resume-project",
+      "title": "How do I put a project on hold, wait for a customer, or resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/project-closure",
+      "title": "Project Closure",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

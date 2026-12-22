@@ -1,0 +1,88 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/verification/how-to-review-individual-kyb-documents",
+    "title": "How do I approve or reject an individual KYB document?",
+    "shortTitle": "Review individual documents",
+    "description": "Approve or reject a single customer KYB (Know Your Business) checklist document that passed its scan and is awaiting review.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/verification/[id]",
+    "sidebarPath": "CRM → Customers → Verification",
+    "permissions": ["verification.review"],
+    "prerequisites": [
+      "You have verification review access and the customer case is Awaiting review with no review block.",
+      "The checklist item is Pending, the policy uses document review, and the file passed its scan and is unexpired."
+    ],
+    "keywords": ["KYB", "review document", "approve document", "reject document", "checklist", "rejection reason"],
+    "lastVerified": "2026-12-21",
+    "order": 73,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-document-review-column",
+      "title": "Open the case and check the file",
+      "summary": "Open the case at /verification/{id}. In the **Documents** table, use **View** to preview the file in the **File** column. Confirm the scan badge is **Checks passed** and, if the row has an expiry date, that it has not passed.",
+      "uiTargets": ["Documents", "File", "View", "Checks passed"]
+    },
+    {
+      "id": "approve-document",
+      "title": "Click Approve on a clean, unexpired file",
+      "summary": "In the **Review** column click **Approve**. The button is disabled with the tooltip **Approval requires a clean, unexpired file.** when the file is not clean or has expired. On success the item becomes **Accepted** and the progress count updates.",
+      "uiTargets": ["Review", "Approve", "Accepted"]
+    },
+    {
+      "id": "reject-document",
+      "title": "Reject with a reason when the file is wrong",
+      "summary": "Click **Reject**, fill **Rejection reason** (required, up to 2,000 characters), and click **Reject document**. The dialog warns that Sales will see your reason and can replace the file after the case is returned.",
+      "uiTargets": ["Reject", "Reject `<label>`?", "Rejection reason", "Reject document"],
+      "callout": {
+        "tone": "warning",
+        "title": "Rejected items block case approval",
+        "body": "A rejected document blocks case approval. Reject the case so Sales can replace the rejected documents; the case then reopens as Draft for the submitter."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Checklist item Pending → Accepted or Rejected",
+    "toastCopy": "Document approved / Document rejected",
+    "redirectPath": "/verification/[id]",
+    "downstreamEffects": [
+      "A review entry with decision, reviewer, time, and comment appears on the row and in Review history.",
+      "Progress updates as X of Y required accepted.",
+      "A rejected item adds a blocker to case approval until the file is replaced."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Approve disabled?",
+      "answer": "Approval requires a clean, unexpired file with a scan result of Checks passed. If the scan is pending, failed, or the expiry date has passed, reject the case so the submitter can replace the file."
+    },
+    {
+      "question": "Why is there no Review column on this case?",
+      "answer": "Vendor cases do not use individual document review, and legacy case-review policies hide item review. Only customer cases awaiting review under document review show the Review column."
+    },
+    {
+      "question": "Why did Reject refuse to save?",
+      "answer": "A rejection reason is required. Empty reasons show 'Enter a rejection reason' and return focus to the reason field. If the case changed on the server, reload and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+      "title": "How do I approve or reject a KYB verification case?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-upload-kyb-documents-and-submit-for-review",
+      "title": "How do I upload KYB documents and submit the case for review?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

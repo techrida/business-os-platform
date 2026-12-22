@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/edit-a-returned-quotation-and-resubmit",
+    "title": "How to edit a returned quotation and resubmit it",
+    "shortTitle": "Edit a returned quotation",
+    "description": "Open a quotation an approver returned, make the requested changes, save the draft, and resubmit it for approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]/edit",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.draft", "quotation.submit"],
+    "prerequisites": [
+      "You have quotation.draft and quotation.submit.",
+      "The current version is Returned and you can edit it (you own it or have the capability canEdit)."
+    ],
+    "keywords": ["quotation", "returned", "edit", "resubmit", "approval", "Inbox"],
+    "lastVerified": "2026-12-21",
+    "order": 38,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-returned-editor",
+      "title": "Open the returned quotation in the editor",
+      "summary": "Go to CRM → Quotations, find the quotation showing Returned, and click Edit (or follow the notification link) to open /quotations/{id}/edit. The header shows the Returned badge and the title {number} Rev {revisionNo}.",
+      "uiTargets": ["CRM → Quotations", "Edit", "Returned"]
+    },
+    {
+      "id": "make-changes",
+      "title": "Make the requested changes and save",
+      "summary": "Update line items, discount, payment terms, schedule, or terms as requested, then click Save draft and wait for Draft saved. The save span must read All changes saved before submitting.",
+      "uiTargets": ["Save draft", "All changes saved"]
+    },
+    {
+      "id": "resubmit",
+      "title": "Resubmit for approval",
+      "summary": "Click Submit for approval, review the Submit this quotation for approval? dialog, and click Submit quotation. The status returns to Awaiting approval and the Inbox request reappears for approvers.",
+      "uiTargets": ["Submit for approval", "Submit quotation"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Returned → Awaiting approval",
+    "toastCopy": "Submitted for approval.",
+    "redirectPath": "/quotations/{id}/edit?submitted=1",
+    "downstreamEffects": [
+      "Status history adds Resubmitted for approval.",
+      "Editing locks again with the Approval pending message.",
+      "Approvers see the request in Work → Inbox again."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say This version can no longer be edited?",
+      "answer": "The version moved on (for example it is now Approved or Sent). Only a draft or a returned quotation can be edited. To change this one, use Revise, which starts a new draft version."
+    },
+    {
+      "question": "Why does it say You can view this quotation but not edit it?",
+      "answer": "Only the quotation's owner, or someone whose role allows editing it, can change this draft. Ask the owner or an eligible role to make the change."
+    },
+    {
+      "question": "Why is resubmission refused after saving?",
+      "answer": "The same submit guards apply: at least one line, a valid 100% schedule, enabled currency with a fresh FX rate, and an eligible approval route. Fix the highlighted error and save before resubmitting."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/approve-return-or-reject-a-quotation-in-inbox",
+      "title": "How to approve, return, or reject a quotation approval request",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Understand the approver decision that returned the quotation."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Review the full submit checks and approval route."
+    },
+    {
+      "slug": "workspace/crm/quotations/revise-a-quotation",
+      "title": "How to revise a quotation into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Use Revise when the version can no longer be edited."
+    }
+  ]
+}

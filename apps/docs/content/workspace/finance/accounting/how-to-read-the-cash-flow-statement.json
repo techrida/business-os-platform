@@ -1,0 +1,103 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-read-the-cash-flow-statement",
+    "title": "How to read the cash flow statement",
+    "shortTitle": "Read cash flow",
+    "description": "Run the cash flow statement for a period or custom range, compare it with another period, expand cash accounts and export CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/reports/cash-flow",
+    "sidebarPath": "Finance → Ledger → Statements",
+    "permissions": ["gl.report.read"],
+    "prerequisites": [
+      "Your roles include report read permission.",
+      "An active cash flow layout exists under Settings → Report layouts.",
+      "Journals have been posted for the period you want to read."
+    ],
+    "keywords": ["cash flow", "cash in", "cash out", "operating", "investing", "financing", "period", "comparison", "export CSV", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 184,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-cash-flow",
+      "title": "Open Cash flow from Statements",
+      "summary": "Go to Finance → Ledger → Statements and click Cash flow, or open /accounting/reports/cash-flow. Without report read permission the page says \"Your roles do not include the statements.\"",
+      "uiTargets": ["Finance → Ledger → Statements", "Cash flow"]
+    },
+    {
+      "id": "choose-period-and-compare",
+      "title": "Choose Period and optional Compare with, then click Show",
+      "summary": "Select a fiscal period or Custom range as Period, and optionally choose Compare with another period to add a Comparison column. Click Show. The Cash flow page shows the period pickers and the Show button.",
+      "uiTargets": ["Period", "Custom range", "Compare with", "No comparison", "Show"]
+    },
+    {
+      "id": "check-notices",
+      "title": "Read any banners and layout warnings",
+      "summary": "Trial books warn that figures can still change, unposted documents link to Posting exceptions, unreviewed configuration shows \"Not reviewed by an accountant\", and unmapped accounts warn that some accounts are on no line of the layout.",
+      "uiTargets": ["Posting exceptions", "Not reviewed by an accountant"]
+    },
+    {
+      "id": "read-cash-flow",
+      "title": "Read the cash in and cash out lines",
+      "summary": "Rows show the layout labels and Amount in NPR, with Comparison when compared. Subtotal and formula rows are bold. Expand Accounts on account lines to see each account code and amount, and click an account to open its ledger for the period.",
+      "uiTargets": ["Line", "Amount", "Comparison", "Accounts"]
+    },
+    {
+      "id": "export-csv",
+      "title": "Click Export CSV",
+      "summary": "Export CSV downloads the cash flow statement for the selected period with its comparison and any trial or unreviewed notes.",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Cash flow statement calculated for the selected period",
+    "toastCopy": "No toast; the statement loads and CSV downloads",
+    "redirectPath": "/accounting/reports/cash-flow",
+    "downstreamEffects": [
+      "Figures reflect posted cash movements classified by the cash-flow class on each chart of accounts account.",
+      "Opening and closing cash balances agree with the Cash-class accounts in the trial balance and balance sheet.",
+      "Export CSV matches the on-screen lines for review with the accountant."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the Cash flow page say \"This report has no active layout yet.\"?",
+      "answer": "No active cash flow layout is configured. A user with settings finance write can open Set up report layouts under Settings → Report layouts."
+    },
+    {
+      "question": "Why are some bank or cash movements missing from the cash flow lines?",
+      "answer": "A chart of accounts account needs a cash-flow class (Operating, Investing, Financing or Cash) and must be placed on a layout line. Check the unmapped warning and Settings → Report layouts."
+    },
+    {
+      "question": "Why does the statement differ from what I expected for a USD bank account?",
+      "answer": "Foreign-currency balances are translated to NPR with exchange differences posted through FX revaluation. Review the revaluation run and its reversal for the period."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-balance-sheet",
+      "title": "How to read the balance sheet",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-profit-and-loss",
+      "title": "How to read the profit and loss",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

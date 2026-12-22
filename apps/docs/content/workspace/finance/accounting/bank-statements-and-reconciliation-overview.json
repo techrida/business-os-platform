@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/bank-statements-and-reconciliation-overview",
+    "title": "Bank statements and reconciliation",
+    "shortTitle": "Statements and reconciliation",
+    "description": "Import CSV bank statements, review preview rows, and reconcile statement lines against book lines until the difference reaches 0.00.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/bank/statements",
+    "sidebarPath": "Finance → Bank → Statement import",
+    "permissions": ["bank.read", "bank.statement.import", "bank.reconcile"],
+    "prerequisites": [],
+    "keywords": ["bank statement", "CSV import", "column mapping", "reconciliation", "match board", "statement balance", "book balance", "difference", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 120,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Statement import is at Finance → Bank → Statement import (/accounting/bank/statements). Reconciliation is at Finance → Bank → Reconciliation (/accounting/bank/reconciliations).",
+    "who": "Finance or Accountant staff with bank statement import permission import files; staff with bank reconcile permission prepare and submit reconciliations. Another Finance person approves; bank entry confirm permission is needed to reopen an approved reconciliation.",
+    "connectsTo": "Statement lines come from the bank's CSV and are matched to posted book lines from bank entries, payments, receipts and journals. Each reconciliation compares the statement balance and book balance on a statement date."
+  },
+  "stateFlow": [
+    {
+      "label": "Preview",
+      "tone": "info",
+      "branch": "main",
+      "note": "Uploaded CSV rows are marked New, Duplicate or Error before import."
+    },
+    {
+      "label": "Imported",
+      "tone": "success",
+      "branch": "main",
+      "note": "Lines enter the bank statement list, with duplicates skipped."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "A preview that expires must be uploaded again."
+    },
+    {
+      "label": "Reconciliation in progress",
+      "tone": "info",
+      "branch": "main",
+      "note": "Statement lines and book lines are matched or excluded with a reason."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted only when the difference is 0.00."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "The latest approved reconciliation can be reopened with a reason."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Imports statements, starts and submits reconciliations, approves another person's submission and can reopen."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Imports and reconciles when granted the import and reconcile permissions."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Has full access and can resolve access gaps."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only when granted bank read access."
+    }
+  ],
+  "makerCheckerNote": "A reconciliation submitted by the preparer waits under Waiting for approval for another Finance person. The submit button is blocked until the difference is 0.00. Only the latest reconciliation of an account can be reopened, and the person needs bank entry confirm permission with a reason.",
+  "keyRules": [
+    {
+      "title": "Statement CSV limits",
+      "body": "Upload a CSV (Comma-Separated Values) file up to 5 MB. Other file types show \"Upload a CSV file.\" and a larger file shows \"The file is larger than 5 MB.\""
+    },
+    {
+      "title": "Column mapping is saved per account",
+      "body": "Header rows default to 1. Date formats are YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY and DD-MMM-YYYY. Amounts use either money-out and money-in columns or one signed amount column with minus for money out. Columns are numbered from 1."
+    },
+    {
+      "title": "Preview marks rows",
+      "body": "Every preview row is marked New, Duplicate or Error. Duplicate rows are skipped on import. Fix lines with errors in the file and upload again; a preview has Opening balance and Closing balance fields when the file did not supply them."
+    },
+    {
+      "title": "One open reconciliation per account",
+      "body": "Starting a second reconciliation while one is in progress is refused. The statement date must be after the account's last reconciliation date, and matched statement and book lines must total the same amount."
+    }
+  ],
+  "bodyMarkdown": "## Statement import list\n\nThe Statement import page shows a **Bank account** picker with **Import statement**, then a table of past files with Account, File, From, To, Lines, Duplicates and Status (Preview, Imported, Discarded or Expired). Click a preview filename to reopen it.\n\n## Match board\n\nThe reconciliation page shows **Reconciliation details** with Statement balance, Book balance and Difference (highlighted when not 0.00). The **Reconciliation match board** has **Statement lines** and **Book lines** columns. Compare selected totals, then click **Match**. Suggested matches offer **Accept**; matched groups can be removed with **Unmatch**; unmatched statement lines can be excluded with a reason.\n\n## Example\n\nIf the bank statement for Himalayan Traders Pvt. Ltd. shows NPR 1,25,000.00 and the book balance is NPR 1,24,500.00, the difference is NPR 500.00 and Submit stays disabled until the missing bank charge of NPR 500.00 is recorded and matched or the line is explained.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-import-a-bank-statement",
+      "title": "How to import a bank statement",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-reconcile-a-bank-account",
+      "title": "How to reconcile a bank account",
+      "type": "how-to",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/finance/accounting/bank-and-cash-overview",
+      "title": "Bank and cash",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

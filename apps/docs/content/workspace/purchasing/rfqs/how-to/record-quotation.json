@@ -1,0 +1,153 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/how-to/record-quotation",
+    "title": "How do I enter or revise a vendor's quotation?",
+    "shortTitle": "Enter or revise a quotation",
+    "description": "Record a vendor quotation with its document and line items, or revise a non-recommended quotation while the RFQ is open.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/procurement/rfqs/[id]/quotations/new",
+    "sidebarPath": "Purchasing → RFQs → Enter a quotation",
+    "permissions": [
+      "procurement.sourcing"
+    ],
+    "prerequisites": [
+      "You hold procurement.sourcing.",
+      "The RFQ is Open and its deadline has not passed.",
+      "The vendor is invited and at least one tax code is configured."
+    ],
+    "keywords": [
+      "quotation",
+      "enter quotation",
+      "revise quotation",
+      "line items",
+      "tax code",
+      "VAT",
+      "Revision N",
+      "NPR total"
+    ],
+    "order": 42
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-enter-quotation",
+      "title": "Click Enter a quotation",
+      "summary": "On the open RFQ click Enter a quotation in the header (or Record a revision on a non-recommended quotation row).",
+      "uiTargets": [
+        "Enter a quotation",
+        "Record a revision"
+      ]
+    },
+    {
+      "id": "fill-quotation-details",
+      "title": "Choose the vendor and upload the quotation document",
+      "summary": "In Quotation details pick a Vendor (search among invited vendors only) and upload the Quotation document (wait for upload and virus scan). Optionally fill Vendor's reference (placeholder QT-2083-114), Currency, Valid until, Delivery time (days), Warranty and Terms.",
+      "uiTargets": [
+        "Vendor",
+        "Quotation document",
+        "Currency",
+        "Valid until",
+        "Delivery time (days)",
+        "Warranty",
+        "Terms"
+      ]
+    },
+    {
+      "id": "fill-line-items",
+      "title": "Tick quoted lines and set quantity, unit price, tax code and description",
+      "summary": "In Line items tick each purchase request line the vendor quoted, adjust Quantity, Unit price, Tax code and Description (prefilled from the request), and untick lines not quoted.",
+      "uiTargets": [
+        "Line items",
+        "Quantity",
+        "Unit price",
+        "Tax code",
+        "Description"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "VAT and NPR conversion",
+        "body": "Defaults to 13% VAT (Value Added Tax) codes when configured. The Quotations table shows the vendor total and the NPR total at the quotation's exchange rate (FX)."
+      }
+    },
+    {
+      "id": "record-quotation",
+      "title": "Click Record quotation",
+      "summary": "Click Record quotation (or Convert to quotation in convert mode). Redirect to /procurement/rfqs/{id}?quoted=1 with \"The quotation was recorded.\" For a revision the notice is \"The revised quotation was recorded. The earlier one is kept, read-only.\"",
+      "uiTargets": [
+        "Record quotation",
+        "Convert to quotation"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Quotation added (or revision created with Revision N badge)",
+    "toastCopy": "The quotation was recorded. / The revised quotation was recorded. The earlier one is kept, read-only.",
+    "redirectPath": "/procurement/rfqs/{id}?quoted=1",
+    "downstreamEffects": [
+      "The Quotations table lists the vendor, total, NPR total, delivery days and average score.",
+      "Revisions keep earlier versions read-only with a Revision N badge and show the revision history panel.",
+      "The quotation becomes available for Compare lines, scoring and recommendation."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say the RFQ takes no more quotations?",
+      "answer": "Quotations are only accepted while the RFQ is Open and the quotation deadline in Kathmandu time has not passed. Extend the deadline on the RFQ first, or check whether it is already Recommended."
+    },
+    {
+      "question": "Why can I not revise this quotation?",
+      "answer": "Only the newest quotation of a non-recommended vendor can be revised while the RFQ is open. A recommended quotation cannot be revised or replaced (quotation_recommended: \"This quotation is already recommended\"): \"That quotation cannot be revised\"."
+    },
+    {
+      "question": "Why is Record quotation disabled or refused?",
+      "answer": "If no tax codes exist the page says \"No tax codes are available\" (or \"Your roles do not include tax codes\"). An infected upload is refused, and any field error shows \"The quotation was not recorded\" with the details."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/open-rfq",
+      "title": "How do I open an RFQ from an approved purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start an RFQ from a department-approved purchase request, set the Kathmandu deadline and invite approved vendors."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/convert-vendor-submission",
+      "title": "How do I convert a vendor portal submission into a quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Convert a clean, on-time Vendor Portal submission from the Vendor submissions panel into a quotation."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/compare-quotations",
+      "title": "How do I compare quotations line by line?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read the Compare lines matrix of unit prices, line totals in NPR, variances against estimate and lowest price."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    }
+  ]
+}

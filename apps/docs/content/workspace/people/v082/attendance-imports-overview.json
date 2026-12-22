@@ -1,0 +1,161 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/attendance-imports-overview",
+    "title": "Attendance imports",
+    "shortTitle": "Attendance imports",
+    "description": "Upload attendance device files into a preview, review new, duplicate, and invalid punches, commit only the new rows, and resolve unreadable lines.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "hr",
+      "founder",
+      "management"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/attendance/imports",
+    "sidebarPath": "Work → Attendance → All → Imports",
+    "permissions": [
+      "attendance.raw.read",
+      "attendance.import",
+      "attendance.config.manage"
+    ],
+    "prerequisites": [
+      "You hold attendance.raw.read; uploading and every import decision also need attendance.import.",
+      "At least one active device exists in Settings → People → Attendance for the upload panel to appear."
+    ],
+    "keywords": [
+      "attendance import",
+      "device file",
+      "ZKTeco",
+      "attlog",
+      "CSV",
+      "preview",
+      "commit",
+      "digest",
+      "error queue",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 100,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Upload and imports list\n\n**/attendance/imports** shows an **Upload file** panel to viewers who hold attendance.import and attendance.raw.read, followed by the **Imports** table. The upload takes a Device (active devices only), a File format (ZKTeco attendance log (.dat) or CSV (device_user_id, punched_at)), and a File up to 2 MB. Choosing or dropping a file starts the upload immediately; the workspace keeps no file on disk or in a bucket. The route sends the bytes to the API, which checks the encoding, format, every line, the device, and the grant, then stores a preview and redirects to /attendance/imports/[id].\n\n## Import states and counts\n\nThe Imports table lists File, Device, Uploaded, New, Duplicate, Invalid, and Status. Statuses are **Previewed** (waiting for a decision), **Committed** (new punches added), **Expired** (preview timed out), and **Discarded** (preview cleared without adding rows). A row with no file name is shown as Push.\n\n## Preview, commit, and error queue\n\nEach import page shows the device and format, who uploaded it and when, the three counts, and a preview of the first 200 read lines plus the unreadable lines. While the batch is Previewed and you hold attendance.import, **Commit** adds only the New punches, skips duplicates, and queues invalid lines for the error queue; **Discard** clears the preview. A committed import shows its commit time and a Digest of the added rows, or says it added no new punches. The Error queue lists each unreadable line with its problem, status (Open, Resolved, or Ignored), and the note recorded by HR.",
+  "atAGlance": {
+    "where": "Work → Attendance → All → Imports (/attendance/imports), with each batch at /attendance/imports/[id]",
+    "who": "HR or admins with attendance.raw.read to view imports; attendance.import to upload, commit, discard, and resolve or ignore error lines",
+    "connectsTo": "Devices and device user mappings in Settings → People → Attendance, raw device punches, attendance day calculation, and attendance exceptions"
+  },
+  "stateFlow": [
+    {
+      "label": "Previewed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Parsed rows are counted and shown; nothing is added to attendance yet."
+    },
+    {
+      "label": "Committed",
+      "tone": "success",
+      "branch": "main",
+      "note": "New punches are added, duplicates skipped, invalid lines queued."
+    },
+    {
+      "label": "Expired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The preview is too old to commit; upload the file again."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "The preview was cleared and added nothing."
+    },
+    {
+      "label": "Error line open",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "An unreadable line waits for Resolve or Ignore with a note."
+    },
+    {
+      "label": "Error line resolved or ignored",
+      "tone": "success",
+      "branch": "main",
+      "note": "The handled line is final and shows its note."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Proposed holder of attendance.raw.read and attendance.import at scope all; without those grants the page is 404 or read-only."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds every attendance permission by default."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No admin grant by default; uploads and error queue are handled by HR."
+    },
+    {
+      "role": "all-staff",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No access to imports."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Upload creates a preview only",
+      "body": "Nothing enters attendance until a viewer with attendance.import clicks Commit on the preview. Closing the page before committing leaves the batch Previewed."
+    },
+    {
+      "title": "2 MB file limit",
+      "body": "Larger files are refused with The file is larger than 2 MB. Split it and upload the parts one by one. Empty files are refused as Choose a file to upload."
+    },
+    {
+      "title": "Active device required",
+      "body": "Only Active devices appear in the Device list. With no active device the upload panel says Add a device in Settings → People → Attendance first."
+    },
+    {
+      "title": "Commit is safe to retry",
+      "body": "Commit locks the batch, adds only new punches, and keeps the same idempotency key on a double submit. Duplicates are reported, never inserted twice."
+    },
+    {
+      "title": "Error queue notes are required",
+      "body": "Resolve and Ignore each require a note of up to 1,000 characters. Once handled, an error line is final and shows its note."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-upload-and-commit-an-attendance-import",
+      "title": "How to upload, commit, and clean up an attendance import",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Upload a device file, check the preview, commit new punches, and resolve invalid lines."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-attendance-exceptions",
+      "title": "How to review attendance exceptions",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-attendance-register",
+      "title": "How to use the company attendance register",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/attendance-settings-overview",
+    "title": "Attendance settings",
+    "shortTitle": "Attendance settings",
+    "description": "Register attendance devices, map device user IDs to employees, set the web check-in consent text, and choose whether check-ins ask for a photo or location.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/attendance",
+    "sidebarPath": "Settings → People → Attendance",
+    "permissions": ["attendance.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage attendance configuration."
+    ],
+    "keywords": [
+      "attendance settings",
+      "devices",
+      "device users",
+      "consent text",
+      "web check-in",
+      "photo",
+      "location",
+      "check-in rules"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 479,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → People → Attendance (/settings/people/attendance)",
+    "who": "Founder or HR staff who can manage attendance configuration.",
+    "connectsTo": "Attendance imports, employees, Retention settings, and the Attendance module."
+  },
+  "stateFlow": [
+    {
+      "label": "Device Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Device can receive file imports."
+    },
+    {
+      "label": "Device Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Device can no longer receive imports; its punches stay."
+    },
+    {
+      "label": "Mapping open",
+      "tone": "info",
+      "branch": "main",
+      "note": "Device user ID is linked to an employee until an optional To date."
+    },
+    {
+      "label": "Web check-in on",
+      "tone": "success",
+      "branch": "main",
+      "note": "Consent text is saved and shown before the first web check-in."
+    },
+    {
+      "label": "Web check-in off",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Consent text is empty."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can manage devices, mappings and check-in settings."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Configures attendance with attendance configuration permission."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Requires attendance configuration permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Four panels",
+      "body": "The page has Devices, Device users, Consent text, and Check-in rules panels. Each panel loads and reports errors separately, so a refused section does not hide the others."
+    },
+    {
+      "title": "Devices are file-import devices",
+      "body": "Add each device with Name, Serial number (printed on the device), optional Model and Location. The table shows Name, Serial number, Location, Last import (or Never), and Status. A duplicate serial is refused: A device with this serial number is already registered."
+    },
+    {
+      "title": "Edit, retire and reactivate devices",
+      "body": "Click Edit to open Edit {name} and save changes. Click Retire on an Active device to confirm Retire this device?; it can no longer receive imports while its punches stay. Click Make active on a Retired device to use it again."
+    },
+    {
+      "title": "Map device users to employees",
+      "body": "Click Map user or Map on an unmapped row. Choose Device (All devices or one active device), enter Device user id, choose Employee, From, and optional To. Blank To leaves the mapping open. Overlapping dates for the same device user are refused. Edit changes Employee, From and To."
+    },
+    {
+      "title": "Consent text controls web check-in",
+      "body": "The Consent text is shown before a person's first web check-in. Leave it empty to keep web check-in off (the page shows Web check-in is off). Changing the text asks everyone to agree again."
+    },
+    {
+      "title": "Check-in rules and retention",
+      "body": "Check-in rules have Ask for a photo and Ask for the location checkboxes. Until saved, the panel shows Default, please confirm. A photo or location is only collected once its retention period is set in Settings → People → Retention."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Attendance** with the description \"Devices, device users and web check-in rules.\" **Devices** and **Device users** panels come first, followed by **Consent text** and **Check-in rules**. Save buttons sit under each editable card.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-manage-attendance-devices-users-and-check-in-settings",
+      "title": "How to manage attendance devices, users and check-in settings",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Register devices, map users, edit consent and check-in rules."
+    },
+    {
+      "slug": "workspace/settings/people/retention-overview",
+      "title": "Retention",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Set retention before collecting photos or locations."
+    },
+    {
+      "slug": "workspace/settings/people/shifts-overview",
+      "title": "Shifts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Manage working hours and shift assignments."
+    }
+  ]
+}

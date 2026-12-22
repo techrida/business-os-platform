@@ -1,0 +1,103 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-read-the-balance-sheet",
+    "title": "How to read the balance sheet",
+    "shortTitle": "Read balance sheet",
+    "description": "View assets, liabilities and equity as of a chosen date, compare with another date, expand account details, drill into ledgers and export CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/reports/balance-sheet",
+    "sidebarPath": "Finance → Ledger → Statements",
+    "permissions": ["gl.report.read"],
+    "prerequisites": [
+      "Your roles include report read permission.",
+      "An active balance sheet layout exists under Settings → Report layouts.",
+      "Journals have been posted up to the chosen date."
+    ],
+    "keywords": ["balance sheet", "assets", "liabilities", "equity", "as of", "compare", "export CSV", "NPR", "BS date"],
+    "lastVerified": "2026-12-22",
+    "order": 183,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-balance-sheet",
+      "title": "Open Balance sheet from Statements",
+      "summary": "Go to Finance → Ledger → Statements and click Balance sheet, or open /accounting/reports/balance-sheet. Without report read permission the page says \"Your roles do not include the statements.\"",
+      "uiTargets": ["Finance → Ledger → Statements", "Balance sheet"]
+    },
+    {
+      "id": "choose-as-of-and-compare",
+      "title": "Enter As of and optional Compare with, then click Show",
+      "summary": "As of defaults to today's Kathmandu date (for example 2026-07-31, which is 15 Shrawan 2083). Optionally enter a Compare with date to add a Comparison column. Click Show.",
+      "uiTargets": ["As of", "Compare with", "Show"]
+    },
+    {
+      "id": "check-notices",
+      "title": "Read any banners and layout warnings",
+      "summary": "Trial books warn that figures can still change, unposted documents link to Posting exceptions, unreviewed configuration shows \"Not reviewed by an accountant\", and unmapped account codes warn that some accounts are on no line of the layout.",
+      "uiTargets": ["Posting exceptions", "Not reviewed by an accountant"]
+    },
+    {
+      "id": "read-balance-sheet",
+      "title": "Read assets, liabilities and equity lines",
+      "summary": "Rows show each line label and its Amount in NPR, with a Comparison column when you compared dates. Subtotal and formula rows are bold. Open Accounts on account lines to see individual account codes and amounts, and click an account to open its ledger up to the As of date.",
+      "uiTargets": ["Line", "Amount", "Comparison", "Accounts"]
+    },
+    {
+      "id": "export-csv",
+      "title": "Click Export CSV",
+      "summary": "The Export CSV link downloads the balance sheet as of the selected date, including the comparison and any trial or unreviewed notes.",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Balance sheet calculated as of the chosen date with optional comparison",
+    "toastCopy": "No toast; the statement loads and CSV downloads from the link",
+    "redirectPath": "/accounting/reports/balance-sheet",
+    "downstreamEffects": [
+      "Figures include all posted journals up to and including the As of date, including revaluations and closing entries.",
+      "Account drill-down opens the ledger for the period range shown by the statement.",
+      "Export CSV matches the on-screen statement for sharing with the accountant or auditors."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"This report has no active layout yet.\"?",
+      "answer": "No active balance sheet layout exists. A person with settings finance write can set it up under Settings → Report layouts via the Set up report layouts link."
+    },
+    {
+      "question": "Why does the date I entered not apply?",
+      "answer": "As of must be a valid ISO date from the date picker; an invalid value falls back to today's Kathmandu date. Pick the date again and click Show."
+    },
+    {
+      "question": "Why does the balance sheet not balance?",
+      "answer": "Check for unposted documents or posting exceptions shown in the banner, and ensure income and expenses for the period are closed or included in the layout. Fix the postings, rebuild the books if needed and reload."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-profit-and-loss",
+      "title": "How to read the profit and loss",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-cash-flow-statement",
+      "title": "How to read the cash flow statement",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

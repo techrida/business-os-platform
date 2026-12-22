@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-edit-assign-or-dispose-an-asset",
+    "title": "How to edit, assign or dispose of an asset",
+    "shortTitle": "Edit, assign or dispose",
+    "description": "Put an asset into use, edit its details, record a holder and send a disposal for approval from the asset page.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "operations_officer"],
+    "estimatedMinutes": 4,
+    "appRoute": "/assets/[id]",
+    "sidebarPath": "Finance → Assets → Asset",
+    "permissions": ["asset.read", "asset.write", "asset.depreciate"],
+    "prerequisites": [
+      "The asset exists and you hold the live asset read grant.",
+      "The asset write grant allows Put into use, Edit asset and Assign.",
+      "The asset depreciate grant allows Dispose of an asset."
+    ],
+    "keywords": ["asset detail", "put into use", "in use since", "assign holder", "employee", "department", "location", "dispose", "scrap", "sale", "proceeds"],
+    "lastVerified": "2026-12-22",
+    "order": 613,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-the-asset",
+      "title": "Open the asset from the register or after adding it",
+      "summary": "Click the asset number in Finance → Assets. The page shows Details, Source, Holders and the depreciation schedule. Actions are hidden for disposed assets or without write permission.",
+      "uiTargets": ["Details", "Source", "Holders", "Depreciation schedule"]
+    },
+    {
+      "id": "put-the-asset-into-use",
+      "title": "Open Put into use and save the in-use date",
+      "summary": "Expand Put into use, choose In use since (defaults to today) and click Put into use. The status changes from Draft to In use and In use since is saved.",
+      "uiTargets": ["Put into use", "In use since"]
+    },
+    {
+      "id": "edit-asset-details",
+      "title": "Use Edit asset to change name, serial or location",
+      "summary": "Expand Edit asset. For any asset you can change Name, Serial number and Location. For a Draft you can also change Date acquired, Cost and Depreciation already taken. Click Save.",
+      "uiTargets": ["Edit asset", "Name", "Serial number", "Location", "Date acquired", "Cost", "Depreciation", "Save"]
+    },
+    {
+      "id": "assign-a-holder",
+      "title": "Record who holds the asset",
+      "summary": "Expand Assign and choose Holder kind: Person, Department or Place. Pick the active person or department, or type a place name, set From (defaults to today), add an optional Note and click Assign. The Holders table keeps the history and shows Now for the current holder.",
+      "uiTargets": ["Assign", "Holder kind", "Person", "Department", "Place", "From", "Note", "Assign"]
+    },
+    {
+      "id": "dispose-of-the-asset",
+      "title": "Send an active asset for disposal approval",
+      "summary": "With the asset depreciate grant and an Active asset that has no open disposal, click Dispose. Choose Date (not after today), Type (Sale, Scrap or Loss) and, for Sale, Proceeds and optionally the bank account Received into. Click Send for approval. The asset stays In use until approved; the Disposal panel shows its status and gain or loss once posted.",
+      "uiTargets": ["Dispose", "Date", "Type", "Sale", "Scrap", "Loss", "Proceeds", "Received into", "Send for approval", "Disposal", "Approval"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → In use; holder history updated; disposal moves to Waiting for approval and later Disposed",
+    "redirectPath": "/assets/[id]",
+    "downstreamEffects": [
+      "Putting the asset into use records the in-use date used by depreciation.",
+      "The Holders table shows the new assignment and closes the previous holder period with a To date.",
+      "An approved disposal posts the gain or loss and sets the asset status to Disposed, removing further edit and assign actions.",
+      "If a disposal is rejected, Dispose appears again so it can be submitted anew."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does editing an in-use asset say cost, class and acquired date cannot change?",
+      "answer": "Those fields lock once the asset is in use: \"The cost, class, date acquired and links of an asset in use cannot change.\" Only a Draft can change them."
+    },
+    {
+      "question": "Why is there no Dispose button?",
+      "answer": "Dispose requires the asset depreciate grant, an Active asset, and no disposal currently waiting for approval or already posted. A rejected disposal allows submitting a new one."
+    },
+    {
+      "question": "Why does assigning say \"Choose an active person, an active department or a place.\"?",
+      "answer": "The chosen holder is not active or the place name is missing. Choose an active person or department, or type a place and try again."
+    },
+    {
+      "question": "Why does the page say \"Someone else changed this asset. Reload the page and try again.\"?",
+      "answer": "The asset was updated elsewhere after the page loaded. Reload the page to get the latest version, then repeat the change."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/fixed-assets-overview",
+      "title": "Fixed assets",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-add-a-fixed-asset",
+      "title": "How to add a fixed asset",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/depreciation-overview",
+      "title": "Depreciation",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

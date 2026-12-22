@@ -1,0 +1,169 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/attendance-overview",
+    "title": "Attendance",
+    "shortTitle": "Attendance overview",
+    "description": "Track your daily attendance, check in and out on the web, review team and company registers, and request or approve corrections.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "management",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/attendance",
+    "sidebarPath": "Work → Attendance",
+    "permissions": [
+      "attendance.read",
+      "attendance.checkin",
+      "attendance.correct",
+      "attendance.raw.read",
+      "attendance.period.lock"
+    ],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with attendance.read.",
+      "HR has created your employee record before your own days, month grid, or check-in can appear."
+    ],
+    "keywords": [
+      "attendance",
+      "check in",
+      "check out",
+      "web check-in",
+      "month grid",
+      "register",
+      "corrections",
+      "exceptions",
+      "imports",
+      "periods",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Tabs and scope\n\nThe Attendance hub opens at **/attendance** from **Work → Attendance**. It draws only the tabs your grants and reporting line allow: **Mine** at /attendance, **Team** at /attendance/team when you have at least one direct report, **All** at /attendance/admin with attendance.read at scope all, and **Corrections** at /attendance/corrections. With fewer than two visible tabs, no tab bar is drawn.\n\n## Mine: today and this month\n\n**Mine** shows a **Today** panel when you hold attendance.checkin. It reads **Not checked in**, **Checked in at HH:mm**, or **Checked out at HH:mm** in Kathmandu time. The header button switches between **Check in** and **Check out** and opens /attendance/check-in.\n\n**This month** renders a Bikram Sambat (BS: Nepali calendar) month grid with one status badge per day: Present, Half day, Absent, On leave, Holiday, Weekend, or Incomplete. Each day links to its detail page. Use the previous and next arrows to change month. When rights and attendance.correct are both held, **My corrections** lists your latest five correction requests and links to all of them; the header shows **Request correction**.\n\n## Admin pages\n\nEmployees with attendance.raw.read see an admin tab strip across the register, exceptions, imports, and periods pages. Register (/attendance/admin) shows one row per employee and one cell per day in the chosen BS month. **Recalculate** is offered to holders of attendance.config.manage. Day detail pages open from any register cell.",
+  "atAGlance": {
+    "where": "Work → Attendance (/attendance) with Mine, Team, All, and Corrections tabs; admin sub-tabs for Register, Exceptions, Imports, and Periods",
+    "who": "Any staff member for their own attendance; managers for direct reports; HR and admins with scope all or attendance.raw.read for company registers and controls",
+    "connectsTo": "Employee records, web check-in consent and devices in Settings → People → Attendance, leave balances, payroll inputs, and the Inbox approval queue"
+  },
+  "stateFlow": [
+    {
+      "label": "Not checked in",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Today panel shows no check-in yet."
+    },
+    {
+      "label": "Checked in",
+      "tone": "info",
+      "branch": "main",
+      "note": "Header button changes to Check out."
+    },
+    {
+      "label": "Checked out",
+      "tone": "success",
+      "branch": "main",
+      "note": "Both times are recorded for the Kathmandu day."
+    },
+    {
+      "label": "No employee record",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Mine shows HR has not created your employee record yet."
+    },
+    {
+      "label": "Day in locked period",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Corrections also need Management approval and are sent to payroll as adjustments."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope attendance.read, attendance.checkin, and attendance.correct by default; sees Mine and Corrections."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Sees direct reports in Team when attendance.read reaches them by the reporting line and approves correction steps assigned to them."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds attendance.config.manage by default; company-wide reads, imports, and period locking need the matching sensitive grants."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every attendance permission at scope all by default."
+    }
+  ],
+  "makerCheckerNote": "Attendance corrections use an approval request: the requester submits, a manager decides, HR decides next, and days inside a locked period also need Management approval. Nobody approves their own correction.",
+  "keyRules": [
+    {
+      "title": "Employee record required",
+      "body": "Without an employee record for you in this company, Mine shows No employee record yet and web check-in cannot start. Ask HR to create the record."
+    },
+    {
+      "title": "Tabs follow grants and team size",
+      "body": "Team appears only with at least one direct report, All and the admin pages only with attendance.read at scope all, and admin sub-tabs only when their own grants are held."
+    },
+    {
+      "title": "Kathmandu day and BS months",
+      "body": "Today, times, and month boundaries use Nepal time (UTC+05:45). Month selectors and grids are labelled with Bikram Sambat (BS: Nepali calendar) months."
+    },
+    {
+      "title": "Scope all is required for admin",
+      "body": "/attendance/admin and /attendance/periods return 404 without attendance.read at scope all. Exceptions and imports require attendance.raw.read at any scope."
+    },
+    {
+      "title": "Locked periods stop recalculation",
+      "body": "Recalculating a range that touches a locked period is refused. Ask to reopen the period first."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-check-in-and-out",
+      "title": "How to check in and check out on the web",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Agree to the consent text, capture location and selfie when required, and record a check-in or check-out."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-view-team-attendance",
+      "title": "How to view your team's attendance for a day",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Pick a day and compare statuses and times for direct reports."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-attendance-register",
+      "title": "How to use the company attendance register",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Filter by BS month and employee, read the register codes, open a day, and queue a recalculation."
+    },
+    {
+      "slug": "workspace/people/v082/attendance-corrections-overview",
+      "title": "Attendance corrections",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "How correction requests move through manager and HR approval."
+    }
+  ]
+}

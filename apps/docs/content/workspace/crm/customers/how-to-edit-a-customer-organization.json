@@ -1,0 +1,97 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-edit-a-customer-organization",
+    "title": "How do I edit a customer organization?",
+    "shortTitle": "Edit a customer",
+    "description": "Update a customer's company details, address, default currency, or PAN/VAT number while respecting verified identity locks.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/customers/[id]/edit",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write"],
+    "prerequisites": [
+      "You have edit access to this customer and it has not been merged into another record.",
+      "If the customer's KYB (Know Your Business) verification is approved, legal name, PAN (Permanent Account Number), and country are locked."
+    ],
+    "keywords": ["edit customer", "update customer", "verified lock", "PAN", "VAT", "conflict"],
+    "lastVerified": "2026-12-21",
+    "order": 12,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-edit-organization",
+      "title": "Open the customer and click Edit Details",
+      "summary": "Go to CRM → Customers, open the customer, and click **Edit Details** on the profile card. You can also use the row's **Actions for …** menu and choose **Edit**. The page is titled Edit Organization and shows the customer number.",
+      "uiTargets": ["CRM → Customers", "Edit Details", "Edit"]
+    },
+    {
+      "id": "change-customer-fields",
+      "title": "Change the fields you need",
+      "summary": "Update **Basic Company Information**, **Business Address**, and **Commercial & Compliance** (default currency and PAN or VAT number). Fields locked by an approved verification are read-only and show a Locked hint.",
+      "uiTargets": ["Basic Company Information", "Business Address", "Commercial & Compliance"],
+      "callout": {
+        "tone": "info",
+        "title": "Verified identity lock",
+        "body": "A verified customer's legal name, PAN (Permanent Account Number), and country cannot be edited here. If you leave everything unchanged, Business OS shows a Nothing changed notice."
+      }
+    },
+    {
+      "id": "save-changes",
+      "title": "Click Save changes",
+      "summary": "Click **Save changes** at the top or bottom of the form. If someone else saved the customer first, click **Reload this organization** to see their changes, then reapply your edit.",
+      "uiTargets": ["Save changes", "Reload this organization"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Customer details updated on the same record",
+    "toastCopy": "Changes saved",
+    "redirectPath": "/customers/[id]?saved=1",
+    "downstreamEffects": [
+      "The customer list and profile show the updated details immediately.",
+      "The record version advances so stale tabs can detect a conflict."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why are the legal name, PAN, or country fields locked?",
+      "answer": "The customer's KYB (Know Your Business) verification is approved. Verified identity fields stay read-only to keep the verified record consistent."
+    },
+    {
+      "question": "Why do I see 'Someone else changed this customer after you opened it'?",
+      "answer": "Another person saved a newer version of the customer. Click Reload this organization to load their changes, then make your edit again."
+    },
+    {
+      "question": "Why is the edit form blocked with a merged notice?",
+      "answer": "This record was merged into another customer. Use Open that organization to edit the surviving record instead; merged records are read-only."
+    },
+    {
+      "question": "Why does it say 'You cannot edit this organization'?",
+      "answer": "Either your role does not include customer edit access or this customer is outside your record scope. Ask an administrator for the right access."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-manage-customer-contacts",
+      "title": "How do I add, edit, or remove a customer's contacts?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-set-customer-payment-terms-and-credit-limit",
+      "title": "How do I set a customer's payment terms and credit limit?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-create-a-customer-organization",
+      "title": "How do I create a customer organization?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

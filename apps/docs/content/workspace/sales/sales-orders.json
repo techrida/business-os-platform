@@ -1,0 +1,258 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/sales-orders",
+    "title": "Sales orders",
+    "shortTitle": "Sales orders",
+    "description": "Track confirmed sales orders, their billing schedules, delivery holds, recurring billing and approved time in Business OS.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "sales",
+    "roles": [
+      "accountant",
+      "finance",
+      "management",
+      "sales",
+      "founder"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/sales-orders",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": [
+      "sales_order.read",
+      "sales_order.confirm",
+      "sales_order.mark_billable",
+      "sales_order.delivery_release",
+      "credit.override",
+      "invoice.draft"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "sales order",
+      "billing schedule",
+      "milestone",
+      "advance",
+      "delivery hold",
+      "credit hold",
+      "recurrence",
+      "time and materials",
+      "NPR snapshot"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "full-media"
+  },
+  "atAGlance": {
+    "where": "Sales → Sales orders (/sales-orders and /sales-orders/[id])",
+    "who": "Accountant and Finance confirm orders, mark billing steps billable and draft invoices; Finance, Management and the Founder handle credit overrides and delivery releases.",
+    "connectsTo": "Accepted quotations, Invoices, Projects and Handovers, and the customer's credit limit."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Unnumbered; created from an accepted quotation revision and cannot be billed until confirmed."
+    },
+    {
+      "label": "Confirmed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Gets its order number, fiscal year and billing schedule; the advance line becomes billable at once."
+    },
+    {
+      "label": "Completed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Appears as a contract state, filter option and badge only — no workspace control completes an order yet."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Appears as a contract state, filter option and badge only — no workspace cancel control exists yet."
+    },
+    {
+      "label": "Credit hold refusal",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Confirm returns 409 credit_hold; someone with credit.override records a reason for one quotation version at one order value."
+    },
+    {
+      "label": "Delivery held",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Stays held until a manual release, no advance line, a paid advance invoice, or open credit terms inside the credit limit."
+    },
+    {
+      "label": "Delivery released",
+      "tone": "success",
+      "branch": "main",
+      "note": "Audited release with a reason; the release is final and dispatch checks the same gate."
+    },
+    {
+      "label": "Recurrence ended",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Final; cancels unbilled periods, keeps invoiced periods and shows Ended with the reason."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Confirms orders, marks billing steps billable and drafts invoices from billable steps."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Confirms orders, marks billable, drafts invoices, overrides credit holds and releases delivery holds up to the Sales settings threshold."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads every order; overrides credit holds and releases delivery holds above the Finance threshold."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads orders for its own deals (own scope) and starts handovers from Projects."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission at all scopes, including credit override and delivery release at any amount."
+    }
+  ],
+  "makerCheckerNote": "Confirmation is restricted to Accountant, Finance and the Founder. Delivery release is never allowed for the person who created the order, and the money rule lets Finance release only up to the amount set in Sales settings while Management and the Founder can release above it. Credit hold overrides require a reason that is recorded with the user's name on the deal and in the audit log.",
+  "keyRules": [
+    {
+      "title": "Confirmation needs an accepted quotation",
+      "body": "Only accepted quotations without a confirmed or completed order can be picked. The quotation's lines, totals, credit period and billing schedule carry over, and the customer's evidence policy must be satisfied or an evidence file uploaded."
+    },
+    {
+      "title": "Billing schedule triggers",
+      "body": "Advance is billable on confirmation. Milestone, UAT, delivery, date and manual steps start as Planned and are marked billable with an evidence document. Time steps are billed from approved hours with the Bill time dialog up to the time budget."
+    },
+    {
+      "title": "Delivery hold money rule",
+      "body": "Delivery stays held until one of these applies, in order: an audited manual release with a reason, no advance line on the order, a paid advance invoice with zero open amount, or open credit terms (credit period above zero) while the customer is inside their credit limit."
+    },
+    {
+      "title": "Credit hold override is narrow",
+      "body": "An override covers one quotation version at one order value only, requires a reason of up to 500 characters, and does not release the delivery hold."
+    },
+    {
+      "title": "NPR snapshot at confirmation",
+      "body": "Foreign-currency orders freeze the total in NPR (Nepalese Rupee), the exchange rate, its source and rate date when confirmed, shown in the Nepali rupee snapshot panel."
+    },
+    {
+      "title": "No cancel or complete button yet",
+      "body": "The workspace only wires Draft → Confirmed. Completed and Cancelled exist in the contract, badges and filter options, but there is no cancel or complete control on the list or detail page."
+    }
+  ],
+  "bodyMarkdown": "## What a sales order carries\n\nA sales order is created by confirming an accepted quotation. It keeps the quotation's lines, totals, tax, fiscal year, credit period and billing schedule, and becomes the source for invoice drafts, delivery holds and recurring billing.\n\n### Billing schedule triggers\n\n- **Advance** — billable on confirmation.\n- **Milestone** — when a milestone is reached.\n- **UAT** — after user acceptance.\n- **Delivery** — on delivery.\n- **Date** — on a set date.\n- **Manual** — when Accounts decides.\n- **Time** — from approved hours, up to the budget.\n\n### What is not in the workspace yet\n\nThere is no cancel or complete control on the sales order pages, and handovers are not started from the order page. To start a handover, go to Projects → Handovers → New handover and paste the confirmed order ID.",
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-confirm-from-quotation",
+      "title": "How to confirm an accepted quotation into a sales order",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Create a draft order and its billing schedule from an accepted quotation."
+    },
+    {
+      "slug": "workspace/sales/how-to-confirm-draft-order",
+      "title": "How to confirm a draft sales order from its page",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Promote an existing draft order and start its billing schedule."
+    },
+    {
+      "slug": "workspace/sales/how-to-override-credit-hold",
+      "title": "How to override a credit hold and confirm the order",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record an audited credit override for one quotation version at one order value."
+    },
+    {
+      "slug": "workspace/sales/invoices",
+      "title": "Invoices, credit notes & debit notes",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "See how drafted schedule lines move through approval and issue."
+    }
+  ],
+  "anatomyShot": {
+    "id": "sales-orders-anatomy",
+    "src": "/api/docs-media/workspace/sales/sales-orders/sales-orders-anatomy.webp",
+    "alt": "Business OS Sales orders overview showing sidebar, filters, and billing schedule list",
+    "caption": "Confirmed orders carry billing schedules, delivery holds, and NPR totals.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "sales-orders-nav",
+        "stepNumber": 1,
+        "label": "Sales orders in sidebar",
+        "xPct": 0.94,
+        "yPct": 55.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "sales-orders-heading",
+        "stepNumber": 2,
+        "label": "Sales orders page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 9.92,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sales-orders-filters",
+        "stepNumber": 3,
+        "label": "Status, customer, and date filters",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  },
+  "demo": {
+    "webmSrc": "/api/docs-media/workspace/sales/sales-orders/sales-orders-f19b40ab.webm",
+    "mp4Src": "/api/docs-media/workspace/sales/sales-orders/sales-orders-f19b40ab.mp4",
+    "posterSrc": "/api/docs-media/workspace/sales/sales-orders/sales-orders-f19b40ab-poster.webp",
+    "durationSec": 1.6,
+    "caption": "Sales orders overview in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Sales orders",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Open a record",
+        "startSec": 0.61
+      }
+    ]
+  }
+}

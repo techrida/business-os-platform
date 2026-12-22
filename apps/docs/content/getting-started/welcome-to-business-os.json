@@ -1,0 +1,84 @@
+{
+  "frontmatter": {
+    "slug": "getting-started/welcome-to-business-os",
+    "title": "Welcome to Business OS",
+    "shortTitle": "Welcome",
+    "description": "Start here: what Business OS is, the Workspace, Customer Portal and Vendor Portal, how sign-in and MFA work, and which quickstart matches your role.",
+    "type": "overview",
+    "app": "shared",
+    "module": "getting-started",
+    "roles": ["all-staff", "founder", "management", "finance", "accountant", "sales", "marketing", "pmo", "operations_head", "operations_officer", "procurement", "warehouse", "hr", "customer_admin", "customer_user", "vendor_user"],
+    "estimatedMinutes": 4,
+    "appRoute": "/",
+    "sidebarPath": "Overview → Overview",
+    "permissions": [],
+    "prerequisites": [],
+    "keywords": ["welcome", "getting started", "workspace", "customer portal", "vendor portal", "sign in", "MFA", "role", "onboarding"],
+    "lastVerified": "2026-12-21",
+    "order": 1,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Staff land on Overview → Overview in the Workspace. Customers use the Customer Portal at / and vendors use the Vendor Portal at /vendor. Each area has its own sign-in door and menus.",
+    "who": "All staff, customers and vendors. Everyone sees only the menus, records and actions their live grants or linked company allow.",
+    "connectsTo": "The identity provider sign-in with mandatory MFA (Multi-Factor Authentication: a password plus a second code), the staff Workspace, the Customer Portal, the Vendor Portal, and the shared records behind them."
+  },
+  "stateFlow": [
+    { "label": "Sign in with password + TOTP", "tone": "info", "branch": "main", "note": "ZITADEL sign-in with a 6-digit authenticator code (TOTP: Time-based One-Time Password)." },
+    { "label": "Role and party check", "tone": "neutral", "branch": "main", "note": "Staff need at least one role; portal users need an active invite linked to a verified party." },
+    { "label": "Workspace", "tone": "success", "branch": "main", "note": "Staff app: Overview, Work, CRM, Sales, Purchasing, Inventory, Projects, Finance, Insights, System (Settings)." },
+    { "label": "Customer or Vendor Portal", "tone": "success", "branch": "main", "note": "External counterparties work only in their own portal." },
+    { "label": "No access yet", "tone": "warning", "branch": "exception", "note": "/no-access: the account is signed in but has no role yet." },
+    { "label": "This is the staff workspace", "tone": "error", "branch": "exception", "note": "/staff-only: a customer or vendor account tried to open the staff area." }
+  ],
+  "keyRules": [
+    {
+      "title": "Use the right front door",
+      "body": "Staff work in the Workspace. Customers sign in to the Customer Portal and vendors sign in to the Vendor Portal. A customer or vendor account cannot open the staff Workspace, and staff accounts do not use the portals."
+    },
+    {
+      "title": "MFA is mandatory for everyone",
+      "body": "Every sign-in needs a second step. Keep your authenticator app or passkey available; never share codes or approve a sign-in you did not start yourself."
+    },
+    {
+      "title": "Menus follow live grants",
+      "body": "What a person may read is what they see. Sidebar groups and page actions are filtered by live access granted in Settings → Organisation → Access, not by a fixed role poster. Ask an administrator if a page you need is missing."
+    },
+    {
+      "title": "Portal access is invite-only",
+      "body": "A customer or vendor record created in a workflow does not create a portal login by itself. The invited person must finish the identity-provider invite, and their account must be linked to a verified party."
+    }
+  ],
+  "bodyMarkdown": "## Three front doors, one platform\n\nBusiness OS is one platform with three separate entry points. Each one shows only the work that belongs there.\n\n### Workspace (for staff)\n\nThe staff app is the Workspace. Depending on your live grants, the sidebar can include **Overview**, **Work** (Inbox, Memos, Timesheets, Expenses, My record), **CRM** (Customers, Leads, Opportunities, Quotations, Contracts, Activities), **Sales** (Sales orders, Invoices, Receivables), **Purchasing** (Purchase requests, RFQs, Purchase orders, Bills, Vendors), **Inventory** (Stock, Items, Receiving), **Projects** (Handovers, Projects), **Finance** (Payments, Tax, Ledger), **Insights** (Reports) and **System** (Settings).\n\nOnly features that are shipped and that your grants allow appear in the menu. Every action is still checked again on the server.\n\n### Customer Portal (for customers)\n\nThe Customer Portal at `/` is for invited customer users and customer admins. It includes **Home**, **Quotations**, **Projects**, and **Billing** (Invoices, Payments), plus **Users** for a customer admin. Customers can accept or reject quotations, view and download issued invoices, upload payment proof, view projects and milestones, submit change requests, and a customer admin signs off user acceptance testing (UAT: User Acceptance Testing). Internal costs, margins, approval comments and other customers' data never appear there.\n\n### Vendor Portal (for vendors)\n\nThe Vendor Portal at `/vendor` is for invited vendor users. Its top bar has **Home**, **RFQs** (Request for Quotations), **Purchase orders**, **Bills**, **Deliveries**, and **Account** (with **Company papers** and **Bank account** tabs). What a vendor can open depends on their company's status: onboarding only, full access, read-only, or no access.\n\n## How sign-in and sign-out work\n\n1. Open the app. With no session you are sent to sign in through the identity provider (ZITADEL), and you return to the page you originally asked for.\n2. Enter your password and complete the second step with your authenticator code or passkey.\n3. To end your session, click **Sign out** in the top-right header. Signing out ends the session and clears site data; the next sign-in asks for your password again even if the identity provider session lingers.\n\nYour account card at the bottom of the sidebar opens **Your profile**, where you can change your picture or name and manage **Password**, **Authenticator app**, **Passkeys** and **Security keys** under Sign-in and security. Your organisation may require a second step, so remove one method only after adding another.\n\n### Access, error and offline screens\n\n- **You don't have access yet** (`/no-access`): you are signed in but have no role. Ask an administrator to grant one.\n- **This is the staff workspace** (`/staff-only`): you signed in with a customer or vendor account and opened a staff page. Use the portal instead, or contact your account manager.\n- **We could not sign you in** (`/auth/error`): note the error code badge and click **Try again**.\n- **You are offline** (`/offline`): wait for the connection; the page retries when the network returns.\n- **Session check temporarily unavailable**: click **Retry**; you remain signed in.\n\n## Where to start by role\n\n| Your role | Start with |\n| --- | --- |\n| Sales | [Sales role quickstart](/docs/roles/sales) |\n| Finance and Accountant | [Finance and accounting quickstart](/docs/roles/finance-and-accounting) |\n| Procurement, Warehouse, Operations Officer, Operations Head, Vendor user | [Procurement and warehouse quickstart](/docs/roles/procurement-and-warehouse) |\n| PMO, Operations Head, Marketing, Customer admin, Customer user | [Projects and operations quickstart](/docs/roles/projects-and-operations) |\n| Founder, Management, HR | [Founder and admin quickstart](/docs/roles/founder-and-admin) |\n| Everyone | [Navigation and search](/docs/getting-started/navigation-and-search), [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained), [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide) |\n\nA person can hold several roles. The visible menu is the union of their live grants, so a combined role sees more without giving up separation of duties (SoD: one person prepares, another confirms).\n\n## Small habits that save time\n\n- Primary actions that still need fields open a **Still needed** popover listing what is missing instead of submitting. Fill those fields and the action completes.\n- Most forms send the version you opened. If someone changed the page first, save returns a \"page is out of date\" message; reload before editing again.\n- No email carries documents as attachments. People click a sign-in link and open documents inside the app.\n- If a menu item or action is missing, it is usually a grant issue, not a bug. Check with an administrator using **Settings → Organisation → Access → Check a person**.\n\n## Start with the three core guides\n\nRead [Navigation and search](/docs/getting-started/navigation-and-search) to find records fast, [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide) for local money and date conventions, and [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained) before you submit your first document for approval.",
+  "related": [
+    {
+      "slug": "getting-started/navigation-and-search",
+      "title": "Navigation and search",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Find your way around the sidebar, header search, notifications bell and list filters."
+    },
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Who prepares, who approves, and why one person can never do both."
+    },
+    {
+      "slug": "getting-started/nepal-fiscal-year-pan-vat-guide",
+      "title": "Nepal fiscal year, PAN, VAT and TDS guide",
+      "type": "reference",
+      "estimatedMinutes": 6,
+      "description": "Bikram Sambat dates, NPR formatting, 13% VAT, TDS codes and FX freeze rules."
+    },
+    {
+      "slug": "roles/sales",
+      "title": "Sales role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 5,
+      "description": "First-day CRM checklist and handoffs for Sales."
+    }
+  ]
+}

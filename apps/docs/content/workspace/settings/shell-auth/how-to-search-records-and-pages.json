@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/how-to-search-records-and-pages",
+    "title": "How to find a record or a page quickly",
+    "shortTitle": "Find a record or page",
+    "description": "Use the header Search box or the / and Ctrl+K (Cmd+K) shortcuts to filter the sidebar menu and jump straight to matching records.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 1,
+    "appRoute": "/",
+    "sidebarPath": "Workspace header",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Workspace."
+    ],
+    "keywords": ["global search", "Ctrl+K", "Cmd+K", "slash shortcut", "find record", "search results", "keyboard navigation"],
+    "lastVerified": "2026-12-21",
+    "order": 461,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-search",
+      "title": "Focus global search",
+      "summary": "Press / while you are not typing in a text field, or press Ctrl+K (Cmd+K on Mac). You can also click the Search box in the header.",
+      "uiTargets": ["Search", "Ctrl+K", "Cmd+K", "/"],
+      "callout": {
+        "tone": "info",
+        "title": "Slash needs a clear focus",
+        "body": "The / shortcut is ignored while your cursor is inside a text field, so typing a slash in a form stays normal typing."
+      }
+    },
+    {
+      "id": "type-to-filter",
+      "title": "Type a name and review results",
+      "summary": "As you type, the sidebar menu filters to matching pages and a results panel lists matching records grouped by type. Record results start appearing from two characters after the panel first opens.",
+      "uiTargets": ["Search", "Results panel"]
+    },
+    {
+      "id": "open-a-hit",
+      "title": "Open the first hit or pick another result",
+      "summary": "Press Enter to open the first hit, click any result, or press ArrowDown to move into the results and Enter to open the highlighted one. Press Escape or click outside to close the results panel without clearing the text; the sidebar filter clears after you navigate.",
+      "uiTargets": ["Enter", "ArrowDown", "Escape"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Search closed → Record or page opened",
+    "redirectPath": "/<matching record or page>",
+    "downstreamEffects": [
+      "Workspace navigates to the selected record or page.",
+      "The sidebar filter clears after navigation.",
+      "Escape closes the panel but keeps the text so you can adjust the search."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why didn't pressing / open search?",
+      "answer": "The slash shortcut works only when focus is not inside a text field. Click somewhere outside inputs or use Ctrl+K (Cmd+K on Mac) instead."
+    },
+    {
+      "question": "Why do no record results appear after one character?",
+      "answer": "Record results appear from two characters after the panel first opens. Keep typing at least two characters to see matching records."
+    },
+    {
+      "question": "How do I close the results without deleting what I typed?",
+      "answer": "Press Escape or click outside the panel. It closes and keeps your text; press Enter or click a result to navigate."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/workspace-shell-overview",
+      "title": "Workspace shell overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See how search, sidebar, counts, and notifications work together."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-check-and-clear-notifications",
+      "title": "How to check and clear notifications",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open notifications from the header bell and mark them read."
+    }
+  ]
+}

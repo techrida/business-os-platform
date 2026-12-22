@@ -1,0 +1,149 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/how-to-search-memos",
+    "title": "How to search and filter memos",
+    "description": "Find memos by number, title, or owner, filter by status, page through results, and clear filters when nothing matches.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "work",
+    "roles": [
+      "all-staff",
+      "management",
+      "founder",
+      "hr"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 140,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Search memos",
+    "estimatedMinutes": 1,
+    "appRoute": "/memos",
+    "sidebarPath": "Work → Memos",
+    "permissions": [
+      "memo.read"
+    ],
+    "prerequisites": [
+      "Your role grants memo.read."
+    ],
+    "keywords": [
+      "memo",
+      "search",
+      "filter",
+      "status",
+      "KPI",
+      "pagination"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-memos",
+      "title": "Open Work → Memos",
+      "summary": "The Memos page shows KPI cards (All memos, Drafts, Waiting for approval, Returned, Approved) and the memos you may open, newest first.",
+      "uiTargets": [
+        "Work → Memos",
+        "All memos",
+        "Drafts",
+        "Waiting for approval",
+        "Returned",
+        "Approved"
+      ]
+    },
+    {
+      "id": "search-memos",
+      "title": "Type in Search memos",
+      "summary": "Use the search box labelled Search memos (placeholder \"Search number, title or owner\") to narrow the list.",
+      "uiTargets": [
+        "Search memos"
+      ]
+    },
+    {
+      "id": "filter-status",
+      "title": "Filter by Status",
+      "summary": "Open the Status multi-select (All statuses) and tick any of Draft, Submitted, Returned, Approved, or Rejected.",
+      "uiTargets": [
+        "Status",
+        "All statuses",
+        "Draft",
+        "Submitted",
+        "Returned",
+        "Approved",
+        "Rejected"
+      ]
+    },
+    {
+      "id": "page-results",
+      "title": "Page through results",
+      "summary": "Use Older memos and Newest memos at the bottom to move through the cursor pager. Each page holds 20 memos and the count reads \"x of N memos\".",
+      "uiTargets": [
+        "Older memos",
+        "Newest memos"
+      ]
+    },
+    {
+      "id": "clear-filters",
+      "title": "Clear filters if nothing matches",
+      "summary": "When the empty state says \"No memos match\", click Clear filters to reset search and status.",
+      "uiTargets": [
+        "No memos match",
+        "Clear filters"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (URL query q, status, and cursor page update).",
+    "downstreamEffects": [
+      "KPI cards always count all openable memos per status, not the filtered rows.",
+      "The result count shows \"x of N memos\"."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"Your roles do not include reading memos\"?",
+      "answer": "Your role lacks memo.read. Ask an administrator for access if you need to read or prepare memos."
+    },
+    {
+      "question": "Why does \"That page of memos is no longer available\" appear?",
+      "answer": "The cursor points to a page that changed. Click Show the newest memos to return to the top of the list."
+    },
+    {
+      "question": "Why does \"The memos did not load\" appear?",
+      "answer": "The list request failed. Click Try again, and check your connection if it keeps failing."
+    },
+    {
+      "question": "Why do I see \"No memos yet\" instead of results?",
+      "answer": "You have no memos in your read scope yet, and no filters are active. Use New memo if your role grants memo.create."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-memo",
+      "title": "How to create and submit a memo",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Create a new memo."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-returned-memo",
+      "title": "How to edit a returned memo and resubmit",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Open a returned memo from your filtered list."
+    },
+    {
+      "slug": "workspace/work/how-to-download-print-memo-pdf",
+      "title": "How to download or print a memo as PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Export a memo you found."
+    },
+    {
+      "slug": "workspace/work/memos",
+      "title": "Memos overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read the list screen and rules."
+    }
+  ]
+}

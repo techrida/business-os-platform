@@ -1,0 +1,158 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/access-overview",
+    "title": "Access",
+    "shortTitle": "Access",
+    "description": "Decide who can see each part of the business, edit role permissions, check what a person can access and review access history.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/access",
+    "sidebarPath": "Settings → Organisation → Access",
+    "permissions": [
+      "admin.roles.read",
+      "admin.roles.write",
+      "audit.read"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "access",
+      "permissions",
+      "roles",
+      "by area",
+      "by role",
+      "check a person",
+      "access history",
+      "dry-run",
+      "hand-over"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Access (/settings/access), with /settings/access/roles, /settings/access/roles/[role], /settings/access/check and /settings/access/history",
+    "who": "The section opens for holders of access read or access write permission; only a Founder can change access. Access history also needs the live audit read grant.",
+    "connectsTo": "Users, Departments, role permissions across every module, approval groups and the audit log."
+  },
+  "stateFlow": [
+    {
+      "label": "Viewing area or role",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Area cards and role editors show the current grants."
+    },
+    {
+      "label": "Editing",
+      "tone": "info",
+      "branch": "main",
+      "note": "Reach selects, level toggles, assignment rules, hand-overs or role permissions change."
+    },
+    {
+      "label": "Review changes dry-run",
+      "tone": "warning",
+      "branch": "main",
+      "note": "The server previews what changes, who is affected and any warnings before saving."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Grants apply live and an audit event is recorded."
+    },
+    {
+      "label": "Stale revision",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Access was changed by someone else; reload before retrying."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Only Founders can change access; the Founder role itself always has full access."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can inspect access when granted access read permission."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can inspect access and departments when granted read permission."
+    }
+  ],
+  "makerCheckerNote": "Access edits are not a two-person approval. Instead, every save runs a server dry-run review dialog first, only a Founder can change access, and each saved change is written to the audit trail and Access history.",
+  "keyRules": [
+    {
+      "title": "Three tabs",
+      "body": "By area (/settings/access) lists area cards; By role (/settings/access/roles) edits every permission held by a role; Check a person (/settings/access/check) is a read-only report for one person. Access history lives at /settings/access/history."
+    },
+    {
+      "title": "Only a Founder can change access",
+      "body": "Writes use the role-based check for admin.roles.write. Without it the page shows \"Only a Founder can change access.\" History needs live audit.read, otherwise \"You don't have permission to view the access history.\""
+    },
+    {
+      "title": "Review changes before saving",
+      "body": "Review changes opens a dialog titled Review changes to {area} or Review changes to the {role} role. Save changes stays disabled until the server preview succeeds and any blocking warnings are acknowledged. You may add an optional note in Why are you changing this?"
+    },
+    {
+      "title": "Assignment rules and hand-overs",
+      "body": "Who can assign {area} has pickers Staff can assign to and Managers and heads can assign to plus hand-overs. The fixed rule reads \"Founders can assign to anyone. Nobody can assign to someone above their own level.\" With no hand-overs: \"No hand-overs. People assign only within their department.\""
+    },
+    {
+      "title": "Level toggles and separation of duties",
+      "body": "Level toggles (Managers and Heads lines) control reach within departments. On a role, separation-of-duty permissions show the note \"Cannot be the person who prepared it.\""
+    },
+    {
+      "title": "Stale revisions",
+      "body": "Saving sends the revision you loaded. If access changed meanwhile, the page shows \"Access was changed by someone else. Reload to see the latest.\" with a Reload action."
+    }
+  ],
+  "bodyMarkdown": "## By area\n\nEach area card summarises who can see it and shows an **Edited** badge when changed. Above the list, **Last changed {time} by {name} · View history** opens Access history when you hold audit read. Inside an expanded area, edit role reach, level toggles, **Who can assign {area}** and hand-overs, then use **Discard** or **Review changes**.\n\n## By role and Check a person\n\nThe role editor shows the selected role, its description, a people link, **Reset to defaults**, **Find a permission** search and the **Only show what this role can do** filter. **Check a person** lets you pick someone by name or email and read tables or mobile cards with Area, Can see, Can also, Can assign to, Why and a **Change this for {area}** link.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-change-who-can-see-an-area",
+      "title": "How to change who can see an area",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit area access, assignment rules and hand-overs through the review dialog."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-edit-role-permissions",
+      "title": "How to edit a role's permissions",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change what a role can do and reset it to defaults."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-check-what-a-person-can-access",
+      "title": "How to check what a person can access",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read a person's access report without changing anything."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-view-who-changed-access",
+      "title": "How to view who changed access",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Review the access change history."
+    }
+  ]
+}

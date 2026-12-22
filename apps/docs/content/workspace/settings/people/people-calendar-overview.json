@@ -1,0 +1,83 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/people-calendar-overview",
+    "title": "Calendar and holidays",
+    "shortTitle": "Calendar & holidays",
+    "description": "Set weekend days and half days, build each Bikram Sambat year's holiday list, publish the calendar, and preview holidays by month.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/calendar",
+    "sidebarPath": "Settings → People → Calendar and holidays",
+    "permissions": ["calendar.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage the people calendar (Founder or HR)."
+    ],
+    "keywords": ["calendar", "weekend days", "holidays", "Bikram Sambat", "BS year", "half day", "leave", "attendance"],
+    "lastVerified": "2026-12-21",
+    "order": 420,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Weekend days and holidays\n\nThe calendar page has two jobs: defining which weekdays are working days, weekends, or half days, and maintaining the holiday list for each Bikram Sambat (BS: Nepali calendar) year. Leave and attendance count working days from these two rules.\n\n## Publishing a year\n\nA holiday year stays in Draft while you add and edit entries. Publishing it records a revision and lets leave and attendance counts use the year without showing the calendar-not-published notice.",
+  "atAGlance": {
+    "where": "Settings → People → Calendar and holidays",
+    "who": "Founders or HR staff with calendar management permission configure weekends and holidays.",
+    "connectsTo": "Leave types and balances, attendance and shifts, and employee holiday views."
+  },
+  "stateFlow": [
+    { "label": "Default weekend rule", "tone": "warning", "branch": "main", "note": "Unconfirmed default shows Default, please confirm." },
+    { "label": "Weekend rule saved", "tone": "success", "branch": "main", "note": "Weekday choices take effect from Starts on." },
+    { "label": "Holiday year Draft", "tone": "info", "branch": "main", "note": "Add, edit, or delete holidays before publishing." },
+    { "label": "Holiday year Published", "tone": "success", "branch": "main", "note": "Revision recorded; leave and attendance counts can use the year." },
+    { "label": "Duplicate holiday", "tone": "error", "branch": "exception", "note": "The same date and people group cannot be added twice." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to weekend rules, holidays, and publishing." },
+    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Manages weekend days and publishes holiday years with calendar permission." },
+    { "role": "operations_head", "view": true, "create": false, "approve": false, "note": "Reads the calendar for team planning." }
+  ],
+  "keyRules": [
+    {
+      "title": "Company weekend choice",
+      "body": "Each weekday can be Working day, Weekend, or Half day, starting from a chosen date. The default rule shows a Default, please confirm badge until someone confirms it; the note reminds staff this is a company choice, not a legal statement."
+    },
+    {
+      "title": "Holiday list per BS year",
+      "body": "Add holidays with Name, optional Name in Nepali, BS month, and BS day; the form shows the computed AD date. Choose Kind (Public or Company), For (Everyone, Women, or Men), and Half day when relevant."
+    },
+    {
+      "title": "Duplicate and date guards",
+      "body": "Business OS rejects a second holiday on the same date for the same people group and rejects a BS day that does not exist in the selected month."
+    },
+    {
+      "title": "Publish year before counting",
+      "body": "Publish year is disabled until at least one holiday exists. Publishing records a revision and stops leave or attendance counts from showing calendar not published for that year."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/how-to-set-weekends-and-publish-holiday-calendar",
+      "title": "How to set weekends and publish the holiday calendar",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Configure weekday rules, add BS holidays, and publish the year."
+    },
+    {
+      "slug": "workspace/settings/people/leave-types-overview",
+      "title": "Leave types",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Define leave accrual rules and the leave year."
+    },
+    {
+      "slug": "workspace/settings/people/shifts-overview",
+      "title": "Shifts",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Create working-hour shifts and assign people."
+    }
+  ]
+}

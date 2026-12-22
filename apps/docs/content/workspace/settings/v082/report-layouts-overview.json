@@ -1,0 +1,127 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/report-layouts-overview",
+    "title": "Report layouts",
+    "shortTitle": "Report layouts",
+    "description": "Manage the line structure of the profit and loss, balance sheet and cash flow reports, editing draft layouts and activating the one you want to use.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/report-layouts",
+    "sidebarPath": "Settings → Finance → Report layouts",
+    "permissions": ["settings.finance.write", "gl.report.read"],
+    "prerequisites": [
+      "You are signed in with access to report layouts."
+    ],
+    "keywords": [
+      "report layouts",
+      "profit and loss",
+      "balance sheet",
+      "cash flow",
+      "layout lines",
+      "subtotal",
+      "formula",
+      "activate layout"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 474,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Report layouts (/settings/report-layouts)",
+    "who": "Finance and Accountant staff edit layouts with finance settings write; readers with report access can view them.",
+    "connectsTo": "The chart of accounts, the profit and loss, balance sheet and cash flow reports."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable copy created from the built-in template or an existing layout."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "The layout used by the report; it is read-only."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "An older layout kept for history and no longer active."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can create, edit, save and activate layouts when finance settings write is granted."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains report layouts and activates the current version."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Usually reads layouts; can edit when finance settings write is granted."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Three report groups",
+      "body": "The page lists separate panels for Profit and loss, Balance sheet, and Cash flow. Each table shows Name, Number, Status, and Reviewed; an Example badge marks a built-in example layout."
+    },
+    {
+      "title": "Starting a layout",
+      "body": "In a report group's New layout form enter a Name and choose Start from: Built-in template or an existing layout. Click New layout to create a draft and open it."
+    },
+    {
+      "title": "Only drafts can change",
+      "body": "A layout that is active or retired is read-only and shows \"Only a draft layout can be changed. Start a new layout from this one to change it.\" Start a new layout from the existing one to make changes."
+    },
+    {
+      "title": "Line kinds and selection",
+      "body": "Each line has a Label, Under line parent, Kind (Accounts, Subtotal or Formula), Selection and Sign (+ or −). Accounts lines pick account types (Asset, Liability, Equity, Income, Expense), optional code ranges or comma-separated codes, and a cash flow tag (operating, investing, financing, cash). Subtotal lines list line numbers; Formula lines use expressions such as L1 - L2."
+    },
+    {
+      "title": "Saving and activating",
+      "body": "Use Add line and Remove to shape the lines, then click Save and confirm the redirect. Click Activate on a draft to make it the active layout. Unmapped accounts are refused with the account codes listed; invalid lines are named by line number and problem."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Report layouts** with the description \"The lines of the profit and loss, balance sheet and cash flow.\" The layout lists come first, each with its New layout form for editors. Choosing a layout opens its editor panel with the line table, Save and Activate buttons.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-create-edit-and-activate-a-report-layout",
+      "title": "How to create, edit and activate a report layout",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Build a draft layout, set its lines and activate it."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See the account types and codes layouts select from."
+    },
+    {
+      "slug": "workspace/settings/v082/books-defaults-overview",
+      "title": "Chart and periods defaults",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Manage closed-month handling and close reminders."
+    }
+  ]
+}

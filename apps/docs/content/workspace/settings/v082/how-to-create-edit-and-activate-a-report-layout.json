@@ -1,0 +1,141 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-create-edit-and-activate-a-report-layout",
+    "title": "How to create, edit and activate a report layout",
+    "shortTitle": "Create a report layout",
+    "description": "Create a draft profit and loss, balance sheet or cash flow layout, edit its lines and account selection, save it, and activate it for the report.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/report-layouts",
+    "sidebarPath": "Settings → Finance → Report layouts",
+    "permissions": ["settings.finance.write", "gl.report.read"],
+    "prerequisites": [
+      "Your roles include finance settings write.",
+      "The chart of accounts is set up and every account belongs to a line of the layout."
+    ],
+    "keywords": [
+      "new layout",
+      "report layout lines",
+      "profit and loss layout",
+      "balance sheet layout",
+      "cash flow layout",
+      "activate layout",
+      "unmapped accounts"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 475,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-report-layouts",
+      "title": "Open Settings → Finance → Report layouts",
+      "summary": "In the sidebar go to Settings → Finance → Report layouts. The page shows separate Profit and loss, Balance sheet, and Cash flow panels with existing layouts and their status.",
+      "uiTargets": [
+        "Settings → Finance → Report layouts",
+        "Profit and loss",
+        "Balance sheet",
+        "Cash flow"
+      ]
+    },
+    {
+      "id": "create-a-layout",
+      "title": "Create a new layout from a starting point",
+      "summary": "In the report group you need, find the New layout form, enter a Name, and choose Start from: Built-in template or an existing layout. Click New layout. The new draft opens in the editor below the lists.",
+      "uiTargets": [
+        "Name",
+        "Start from",
+        "Built-in template",
+        "New layout"
+      ]
+    },
+    {
+      "id": "edit-layout-lines",
+      "title": "Edit the layout lines",
+      "summary": "In the editor change the layout Name. For each line edit Label, Under line, Kind (Accounts, Subtotal or Formula), the Selection fields, and Sign (+ or −). Use Add line or Remove to change the list of lines.",
+      "uiTargets": [
+        "Name",
+        "Label",
+        "Under line",
+        "Kind",
+        "Accounts",
+        "Subtotal",
+        "Formula",
+        "Sign",
+        "Add line",
+        "Remove"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Account selection",
+        "body": "Accounts lines can pick account types, Codes from and Codes to, comma-separated codes, or a cash flow tag. Subtotal lines list line numbers and Formula lines use references such as L1 - L2."
+      }
+    },
+    {
+      "id": "save-the-draft",
+      "title": "Click Save",
+      "summary": "Click Save. If the layout is invalid the error names the line and the problem; if any account is on no line the error lists the account codes. Fix the lines and save again.",
+      "uiTargets": [
+        "Save"
+      ]
+    },
+    {
+      "id": "activate-the-layout",
+      "title": "Click Activate",
+      "summary": "When the draft is complete, click Activate. The layout becomes Active and its editor turns read-only; to change it later, start a new layout from it.",
+      "uiTargets": [
+        "Activate",
+        "Active"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No layout or Draft → Active report layout",
+    "toastCopy": "Layout saved and active",
+    "redirectPath": "/settings/report-layouts?layout=[id]",
+    "downstreamEffects": [
+      "The new layout appears in its report group with status Active.",
+      "Profit and loss, balance sheet or cash flow reports use the active layout.",
+      "The active layout becomes read-only; copy it to a new layout for further changes."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I edit an existing layout?",
+      "answer": "Only a draft layout can be changed. Active and retired layouts are read-only. Create a new layout starting from the existing one to make changes."
+    },
+    {
+      "question": "Why does Save say some accounts are on no line?",
+      "answer": "Every account must be selected by at least one line. The message lists the unmapped account codes; add or widen a line to include them and save again."
+    },
+    {
+      "question": "Why does Save say the layout is not valid?",
+      "answer": "The message names the line number and the problem, such as a subtotal pointing at a line that is not above it or a formula that cannot be read. Fix that line and save again."
+    },
+    {
+      "question": "Why can't I create or change report layouts?",
+      "answer": "You don't have permission to change report layouts. Finance settings write is needed to create, edit, save or activate a layout."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/report-layouts-overview",
+      "title": "Report layouts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand report groups, line kinds and activation."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Check account types and codes before building layouts."
+    }
+  ]
+}

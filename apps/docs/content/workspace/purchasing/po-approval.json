@@ -1,0 +1,173 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/po-approval",
+    "title": "How to review and approve a purchase order",
+    "shortTitle": "Approve a PO",
+    "description": "Filter pending purchase orders by NPR approval band, check vendor PAN and 13% VAT totals, and approve orders above NPR 5,00,000 cleanly.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "roles": [
+      "operations_head",
+      "management",
+      "finance",
+      "founder",
+      "procurement"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/purchases/orders",
+    "sidebarPath": "Purchases → Purchase Orders",
+    "permissions": [
+      "purchase_orders.approve"
+    ],
+    "prerequisites": [
+      "You hold Operations Head, Management, or Founder approval authority for the relevant NPR band.",
+      "You did not create the purchase order yourself (maker-checker separation)."
+    ],
+    "keywords": [
+      "PO",
+      "purchase order",
+      "approval",
+      "lakh",
+      "5 lakh",
+      "PAN",
+      "TDS",
+      "VAT",
+      "3-way match",
+      "GRN"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 30,
+    "status": "published",
+    "mediaStatus": "full-media"
+  },
+  "demo": {
+    "posterSrc": "/api/docs-media/workspace/purchasing/po-approval/po-approval-5492386e-poster.webp",
+    "durationSec": 1.8,
+    "caption": "Purchase order approval in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Filter pending POs",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Verify PAN, VAT & TDS",
+        "startSec": 0.41
+      },
+      {
+        "step": 3,
+        "label": "Click Approve",
+        "startSec": 0.86
+      }
+    ],
+    "webmSrc": "/api/docs-media/workspace/purchasing/po-approval/po-approval-5492386e.webm",
+    "mp4Src": "/api/docs-media/workspace/purchasing/po-approval/po-approval-5492386e.mp4"
+  },
+  "steps": [
+    {
+      "id": "filter-pending-pos",
+      "title": "Filter by Awaiting Approval and your NPR band",
+      "summary": "Open Purchases → Purchase Orders and set Status: Awaiting Approval. For Operations Heads, narrow Band: ≥ 5 Lakh to focus on orders that require senior sign-off.",
+      "uiTargets": [
+        "Purchases → Purchase Orders",
+        "Status: Awaiting Approval",
+        "Band: ≥ 5 Lakh"
+      ],
+      "shot": {
+        "id": "filter-pending-pos",
+        "src": "/api/docs-media/workspace/purchasing/po-approval/filter-pending-pos.webp",
+        "alt": "Business OS Purchase orders list with status filters and an Approve button on a pending order",
+        "caption": "Filter to Awaiting Approval and narrow to your NPR approval band.",
+        "width": 520,
+        "height": 300,
+        "spotlightScrim": true,
+        "annotations": [
+          {
+            "id": "status-filter",
+            "stepNumber": 2,
+            "label": "Status filter",
+            "xPct": 38.08,
+            "yPct": 43,
+            "wPct": 23.8,
+            "hPct": 14,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "verify-and-approve",
+      "title": "Verify vendor PAN, 13% VAT, and click Approve",
+      "summary": "Check the highlighted row — for example, PO-2083-0419 for Birgunj Steel Works (PAN 302458912, TDS 1.5%, subtotal NPR 8,00,000 + VAT NPR 1,04,000 = NPR 9,04,000). Once verified, click Approve.",
+      "uiTargets": [
+        "Approve"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Check TDS classification before approving",
+        "body": "Service and subcontract orders require the correct TDS rate (for example, 1.5% for VAT-registered contract work) so Payables calculates the withholding accurately at bill entry."
+      },
+      "shot": {
+        "id": "verify-and-approve",
+        "src": "/api/docs-media/workspace/purchasing/po-approval/verify-and-approve.webp",
+        "alt": "Purchase order detail showing vendor PAN, 13% VAT total, TDS line, and the Approve action",
+        "caption": "Verify vendor PAN, 13% VAT, and TDS classification before approving.",
+        "width": 520,
+        "height": 300,
+        "spotlightScrim": true,
+        "annotations": [
+          {
+            "id": "po-heading",
+            "stepNumber": 1,
+            "label": "Purchase order header",
+            "xPct": 33.65,
+            "yPct": 29.67,
+            "wPct": 32.4,
+            "hPct": 10.67,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Pending → Approved",
+    "toastCopy": "Purchase order PO-2083-0419 approved",
+    "redirectPath": "/purchases/orders",
+    "downstreamEffects": [
+      "Locks line item quantities and unit rates for 3-way matching against Goods Receipt (GRN) and vendor bills.",
+      "Reduces the Work → Inbox pending badge count by 1.",
+      "Makes the PO visible for vendor dispatch and Warehouse receiving."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Approve disabled even though I am Management or Operations Head?",
+      "answer": "If you created or last revised the PO, maker-checker policy blocks self-approval. Ask another authorized approver in your band to review it."
+    },
+    {
+      "question": "Why does PO-2083-0424 show a red Returned badge?",
+      "answer": "A previous reviewer returned it for correction (for example, missing vendor PAN verification or mismatched quote quantity). Procurement must revise and resubmit it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Submitting RFQ quotes (Vendor Portal)",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See how vendors submit itemized NPR bids before a PO is drafted."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Compare how approval bands and maker-checker rules work on the sales side."
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-run-and-export-statutory-reports",
+    "title": "How to run and export statutory payroll reports",
+    "shortTitle": "Run statutory reports",
+    "description": "Open payroll reports for a locked run: the payroll register, net pay bank list, TDS on salaries, SSF, PF, and CIT contributions, then export any report to CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant",
+      "hr"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/payroll/reports",
+    "sidebarPath": "People → Payroll → Statutory reports",
+    "permissions": [
+      "payroll.report.read",
+      "payroll.run.read"
+    ],
+    "prerequisites": [
+      "Your account holds payroll.report.read; otherwise the reports page returns 404.",
+      "At least one locked payroll run exists. payroll.run.read is needed to list locked runs in the picker."
+    ],
+    "keywords": [
+      "statutory reports",
+      "TDS",
+      "SSF",
+      "PF",
+      "CIT",
+      "payroll register",
+      "net pay bank list",
+      "CSV",
+      "salary tax",
+      "Nepal",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 180,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## How TDS, SSF, PF, and CIT are calculated\n\nBusiness OS does not hard-code Nepal tax slabs or contribution rates. You configure them as **components** and **band tables**:\n\n- **TDS (Tax Deducted at Source)** comes from a deduction component tagged `tds`. A typical table component uses an annual `income_tax` band table, for example `round(band(income_tax, (BASIC + HRA) * 12) / 12, 2)`, which applies annual slabs to annualised pay and divides back into a monthly deduction.\n- **SSF (Social Security Fund)** comes from components tagged `ssf`. Usually an employee share is a deduction (`SSF_EE`, for example `BASIC * 11 / 100`) and an employer share is an employer contribution (`SSF_ER`, for example `BASIC * 20 / 100`).\n- **PF (Provident Fund)** comes from components tagged `pf`, typically employee deduction and employer contribution shares.\n- **CIT (Citizens' Investment Trust)** comes from components tagged `cit`, again usually employee and employer shares.\n\nThe numbers 11 and 20 above are illustrative formulas from the product's worked example, not built-in defaults. Use the rates, caps, and slabs your accountant signs off. Employer contributions are not deducted from net pay; they are reported alongside employee shares in the tagged report columns. Any component version or table still marked **Example** makes the report show the not-reviewed banner.",
+  "steps": [
+    {
+      "id": "open-statutory-reports",
+      "title": "Open People → Payroll → Statutory reports",
+      "summary": "Go to /payroll/reports. Without payroll.report.read the page returns 404. The page title is Statutory reports. The Report picker shows Report (six choices) and Run (locked runs up to 100, labelled Period (Regular or Off-cycle, version N); only listed if you also hold payroll.run.read).",
+      "uiTargets": [
+        "Statutory reports",
+        "Report",
+        "Run",
+        "Show"
+      ]
+    },
+    {
+      "id": "choose-report-and-run",
+      "title": "Choose a report and a locked run, then click Show",
+      "summary": "Pick a Report: Payroll register, Net pay bank list, TDS on salaries, Social security fund contributions, Provident fund contributions, or Citizen investment trust contributions (CIT). Pick a locked Run and click Show. With no run chosen the page says Choose a locked payroll run.; with no locked run the picker says No locked run and Open the outputs of a locked run to choose it.",
+      "uiTargets": [
+        "Payroll register",
+        "Net pay bank list",
+        "TDS on salaries",
+        "Social security fund contributions",
+        "Provident fund contributions",
+        "Citizen investment trust contributions",
+        "Show"
+      ]
+    },
+    {
+      "id": "read-the-report",
+      "title": "Read the report table and its totals",
+      "summary": "Payroll register lists Employee, Employee code, one column per component (component name), Gross, Deductions, and Net pay, with a totals row. Net pay bank list lists Employee, Employee code, Account (last 4), Net pay, and Paid by (payout number when paid), only for payslips with net above zero. TDS, SSF, PF, and CIT reports list Employee, Employee code, Gross, columns for every component carrying the matching tag (tds, ssf, pf, or cit) in component order, and Total; only employees with a non-zero tagged amount appear. If no one has an amount, the page says No employee has an amount in this report.",
+      "uiTargets": [
+        "Employee",
+        "Employee code",
+        "Account (last 4)",
+        "Gross",
+        "Deductions",
+        "Net pay",
+        "Paid by",
+        "Total"
+      ]
+    },
+    {
+      "id": "export-csv",
+      "title": "Click Export CSV to download the report",
+      "summary": "Click Export CSV in the report panel header. The file downloads as {key}-{runId}.csv, for example tds_on_salary-{runId}.csv, with UTF-8 CSV headers and the same columns and totals. Export needs payroll.report.read and records a payroll.report.exported audit event for the run with the report key and row count.",
+      "uiTargets": [
+        "Export CSV"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only report view; Export CSV appends an audit event only.",
+    "toastCopy": "",
+    "redirectPath": "/payroll/reports?key={reportKey}&runId={runId}",
+    "downstreamEffects": [
+      "Statutory report rows come only from payslips of locked runs; draft, calculated, or superseded runs are not available.",
+      "If any component version used on those payslips is still marked Example, the report shows the not-reviewed banner and is flagged example.",
+      "The net pay bank list shows Paid by once a payslip is linked to a paid payout; bank account values stay masked to last four digits.",
+      "TDS, SSF, PF, and CIT totals match the sum of payslip lines whose component tags match tds, ssf, pf, or cit."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does this run say \"This run is not locked yet.\"?",
+      "answer": "Statutory reports read only locked runs. Submit the run for approval and wait for it to lock, then choose it again. Pages return 404 without payroll.report.read."
+    },
+    {
+      "question": "Why is a TDS, SSF, PF, or CIT report empty or missing an employee?",
+      "answer": "A statutory report only displays payslip lines whose component tags include the matching tag (tds, ssf, pf, cit) and skips employees whose tagged lines are all zero. Add the tag to the component on Salary setup → Components, recalculate and submit a new run if the tag was missing, and confirm the employee has a salary in force."
+    },
+    {
+      "question": "Why does the report show \"not reviewed\" or an Example warning?",
+      "answer": "A payroll component version or band table in force on the locked run is still marked Example. Have the accountant/books administrator record the Payroll sign-off so the Example mark clears; until then treat the report as unreviewed."
+    },
+    {
+      "question": "Why does Report open to the wrong state or say \"This run was not found.\" or \"This report does not exist.\"?",
+      "answer": "Use the Show picker with a listed locked run, or open the report from the run's Outputs page under Reports. An unknown report key returns not found, and a deleted or other-company run returns This run was not found."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-configure-payroll-components",
+      "title": "How to configure payroll components and test a calculation",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Set the tags and formulas that feed TDS, SSF, PF, and CIT."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-manage-payroll-band-tables",
+      "title": "How to manage payroll band tables (income tax slabs)",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Maintain the income_tax slabs used for TDS."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-create-salary-payout-batches-and-upload-proof",
+      "title": "How to create salary payout batches and upload bank proof",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Pay salaries and populate Paid by on the bank list."
+    },
+    {
+      "slug": "workspace/people/payroll/payroll-runs-overview",
+      "title": "Payroll Runs & Approvals Overview",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Read how locking makes reports available."
+    }
+  ]
+}

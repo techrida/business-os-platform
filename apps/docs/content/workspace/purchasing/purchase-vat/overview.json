@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-vat/overview",
+    "title": "Purchase VAT Register",
+    "shortTitle": "Purchase VAT",
+    "description": "Review creditable input VAT on approved bills by invoice date with BS dates and export the same totals as CSV.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "finance",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/vat-register",
+    "sidebarPath": "Finance → Tax → Purchase VAT",
+    "permissions": [
+      "payables.vat_register.read"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "purchase VAT",
+      "VAT register",
+      "input VAT",
+      "creditable VAT",
+      "BS date",
+      "CSV export"
+    ],
+    "order": 90
+  },
+  "atAGlance": {
+    "where": "Finance → Tax → Purchase VAT tab.",
+    "who": "Accountants, Finance and Founder who hold payables.vat_register.read. Sales VAT lives in a separate register requiring vat.sales.read.",
+    "connectsTo": "Approved Vendor Bills (invoice date), the VAT return working papers and the TDS register in Finance → Tax."
+  },
+  "stateFlow": [
+    {
+      "label": "Choose a period",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Before any submission the page shows Choose a period."
+    },
+    {
+      "label": "Register shown",
+      "tone": "success",
+      "branch": "main",
+      "note": "Approved bills with creditable VAT in the AD date range, each row with its BS date."
+    },
+    {
+      "label": "No creditable VAT",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "No approved bills with VAT in the period; try another range."
+    },
+    {
+      "label": "CSV exported",
+      "tone": "info",
+      "branch": "main",
+      "note": "Downloads purchase-vat-{from}-{to}.csv using the same server totals."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Default payables.vat_register.read."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Default payables.vat_register.read."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Holds all grants by default."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Approved bills only, by invoice date",
+      "body": "The register lists creditable input VAT (Value Added Tax) on approved bills by invoice date. Draft, voided and discarded bills are excluded."
+    },
+    {
+      "title": "BS dates for filing",
+      "body": "Dates in the filter use the AD (Gregorian) calendar, while each result row includes its BS (Bikram Sambat: Nepali calendar) date for the VAT filing."
+    },
+    {
+      "title": "Both dates required, end on or after start",
+      "body": "Period validation requires both From (AD) and To (AD); missing start shows \"Choose the start date.\" and missing end \"Choose the end date.\" An invalid range shows \"Choose valid start and end dates, with the end on or after the start.\""
+    },
+    {
+      "title": "Submit button and CSV export are both present",
+      "body": "The filter is a GET form with a real Show register submit button. Export CSV links to /payables/vat-register/export?from=…&to=… and downloads columns PAN, Vendor, Invoice number, Invoice date (BS), Invoice date (AD), Taxable amount (NPR), VAT (NPR) plus a Total row."
+    },
+    {
+      "title": "Export protects against formula injection",
+      "body": "The CSV is UTF-8 with BOM, every cell is quoted and vendor text starting with =, +, - or @ is prefixed with an apostrophe so spreadsheets do not run it."
+    },
+    {
+      "title": "Same totals on screen and in CSV",
+      "body": "Rows, stat cards and the CSV export are computed from the same server totals. Without payables.vat_register.read the page says \"Your roles do not include the purchase VAT register.\" and the export returns 403."
+    }
+  ],
+  "bodyMarkdown": "## What the register is\n\nThe purchase-side VAT book for a chosen AD date range: creditable input VAT on approved bills by invoice date. Use it to review creditable VAT and export the same server totals as CSV for the VAT return.\n\n## Screen map\n\n- `/payables/vat-register` — Purchase VAT register with From (AD), To (AD), Show register, stat cards Taxable purchases and Creditable VAT, and the Purchase VAT table with columns Vendor / PAN (or Foreign vendor), Invoice, BS date, Taxable (NPR), VAT (NPR) and Total.\n- `/payables/vat-register/export?from=&to=` — CSV download named purchase-vat-{from}-{to}.csv.\n\n## Empty states\n\nBefore any submission the page shows \"Choose a period.\" If the chosen range has no approved VAT bills it shows \"No creditable VAT in this period.\" with the hint \"Choose another period to view approved bills.\"",
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-vat/how-to/view-export-register",
+      "title": "How do I view and export the Purchase VAT register?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Choose an AD date period, show the Purchase VAT register with BS dates and totals, and download the CSV export."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/void-or-discard-bill",
+      "title": "How do I void an approved bill or discard a draft bill?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Void an approved bill with a vendor debit note when no payment blocks it, or discard a draft and free its invoice number."
+    }
+  ]
+}

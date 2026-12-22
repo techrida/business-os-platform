@@ -1,0 +1,107 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-manage-party-roles-and-contacts",
+    "title": "How to manage party roles and contacts",
+    "shortTitle": "Manage party roles & contacts",
+    "description": "Attach another role, open the customer or vendor record, and add or edit shared contacts from the party page.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["sales", "procurement", "finance", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/parties/[id]",
+    "sidebarPath": "CRM → Parties → Party",
+    "permissions": ["customer.read", "vendor.read", "partners.read", "customer.write", "vendor.write", "partners.write"],
+    "prerequisites": [
+      "You can open the party with a live read grant.",
+      "To attach a role you hold the write grant for that role.",
+      "To add or edit shared contacts you hold the write grant for at least one role the party already holds."
+    ],
+    "keywords": ["party roles", "attach role", "shared contacts", "main contact", "billing", "procurement", "portal contact", "readiness"],
+    "lastVerified": "2026-12-22",
+    "order": 642,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Shared contacts\n\nContacts belong to the organization, not to one role: a customer, vendor and partner all see the same people and channels. Each contact row shows the full name, job title, readiness badge, flags (Main contact, Billing, Procurement, Portal) and every email and phone. Click **Edit {name}** to change a contact, or use **Add contact** to add another.\n\n## Contact editors\n\nThe contact form has Full name, Job title, Contact country, Email addresses (multiple rows with primary choice), Phone numbers (country-aware), and the checkboxes Receives billing, Receives procurement, Portal contact and Main contact.",
+  "steps": [
+    {
+      "id": "open-the-party",
+      "title": "Open the party from the Parties directory",
+      "summary": "Click the legal name in CRM → Parties. The header shows the legal name, role badges and party code, with any created confirmation, readiness warning and Open customer record / Open vendor record buttons.",
+      "uiTargets": ["CRM → Parties", "Open customer record", "Open vendor record"]
+    },
+    {
+      "id": "check-readiness-and-organization",
+      "title": "Review readiness warnings and organization facts",
+      "summary": "A warning at the top, \"Some actions are blocked until this profile is complete\", lists the missing details returned by the readiness check. The Organization panel shows Party code, Legacy codes, Legal name, Website, PAN/VAT, Industry, Legal form, VAT registered, Address, Country, Default currency and Updated.",
+      "uiTargets": ["Some actions are blocked until this profile is complete", "Organization"]
+    },
+    {
+      "id": "attach-a-role",
+      "title": "Attach another role from the Roles panel",
+      "summary": "The Roles panel lists every role the organization holds and shows an Attach role form for roles it does not hold yet that you may write. Choose the role and click Attach role. On success the notice reads \"{Role} role attached.\"",
+      "uiTargets": ["Roles", "Attach role", "Attach role"]
+    },
+    {
+      "id": "add-or-edit-a-shared-contact",
+      "title": "Add a contact or edit an existing one",
+      "summary": "In the Contacts panel use Add contact, or click Edit {name} on a contact row to open its editor. Fill in the fields, flags and channels, then click Add contact or Save contact. The page confirms \"Contact added.\" or \"Contact saved.\"",
+      "uiTargets": ["Contacts", "Add contact", "Edit", "Save contact", "Main contact", "Receives billing", "Receives procurement", "Portal contact"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Party gains a role or its shared contacts are added or updated",
+    "toastCopy": "Contact added. / Contact saved. / {Role} role attached.",
+    "redirectPath": "/parties/[id]",
+    "downstreamEffects": [
+      "A newly attached Customer or Vendor role exposes the matching Open customer record or Open vendor record button.",
+      "Added or edited contacts are shared by every role of the organization.",
+      "The Incomplete badge and readiness warning update as address, PAN/VAT and contact channels are filled in."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Attach role form missing?",
+      "answer": "Either the party already holds every role, or you lack the write grant for each role it does not hold. Only roles you may write appear in the selector."
+    },
+    {
+      "question": "Why can I not edit or add contacts?",
+      "answer": "Contact editing needs the write grant for at least one role the party already holds. Ask an administrator for the matching customer, vendor or partner write grant."
+    },
+    {
+      "question": "Why does a contact show \"No email\", \"No phone\" or \"No email or phone\"?",
+      "answer": "That contact is missing a reachable channel. Click Edit on the contact and add an email address or phone number, then Save contact."
+    },
+    {
+      "question": "Why does saving a contact say \"This form is incomplete. Reload the page and try again.\"?",
+      "answer": "The form was stale or the party or contact id was invalid. Reload the party page and repeat the change from the fresh form."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/parties-overview",
+      "title": "Parties",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-create-a-new-party",
+      "title": "How to create a new party",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-manage-customer-contacts",
+      "title": "How to manage customer contacts",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-vendor-contact",
+      "title": "How to add a vendor contact",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

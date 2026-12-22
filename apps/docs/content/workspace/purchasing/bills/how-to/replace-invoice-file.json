@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/replace-invoice-file",
+    "title": "How do I replace an invoice file that failed its scan?",
+    "shortTitle": "Replace invoice file",
+    "description": "Upload a replacement invoice file on a draft bill whose file failed its virus scan while keeping keyed lines intact.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/payables/bills/[id]",
+    "sidebarPath": "Purchasing → Bills → Invoice file",
+    "permissions": [
+      "payables.bill.enter"
+    ],
+    "prerequisites": [
+      "You hold payables.bill.enter.",
+      "The bill is Draft and its file status is not clean (for example Infected or Scan failed)."
+    ],
+    "keywords": [
+      "replace invoice",
+      "virus scan",
+      "infected file",
+      "draft bill",
+      "replacement file",
+      "scan status"
+    ],
+    "order": 76
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-replacement-file",
+      "title": "Choose the Replacement invoice file",
+      "summary": "On the draft bill's Invoice file panel (the description shows the scan status, e.g. Infected or Scan failed), choose Replacement invoice file. Hint: \"Up to 25 MB. This replaces the file on this draft bill; the invoice details and lines stay as keyed in.\"",
+      "uiTargets": [
+        "Invoice file",
+        "Replacement invoice file"
+      ]
+    },
+    {
+      "id": "upload-replacement",
+      "title": "Click Upload a replacement file",
+      "summary": "Click Upload a replacement file. Toast: \"Replacement invoice uploaded\". The panel changes to the alert \"Check the scan status\" with \"The new file must scan clean before this bill can be submitted. Reload the bill to check its scan status.\"",
+      "uiTargets": [
+        "Upload a replacement file",
+        "Check the scan status",
+        "Reload the bill"
+      ]
+    },
+    {
+      "id": "reload-until-clean",
+      "title": "Reload the bill until the scan is clean",
+      "summary": "Click Reload the bill until the file shows clean, then continue to matching or submitting for approval.",
+      "uiTargets": [
+        "Reload the bill"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft bill invoice file replaced; keyed details and lines unchanged",
+    "toastCopy": "Replacement invoice uploaded",
+    "redirectPath": "/payables/bills/[id]",
+    "downstreamEffects": [
+      "A new file version is stored on the same document.",
+      "The bill can be submitted once the new file scans clean."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my replacement file refused?",
+      "answer": "It must be a non-empty PDF, image, Office document or CSV up to 25 MB. Messages: \"Choose a non-empty replacement invoice file.\", \"The replacement invoice must be at most 25 MB.\", \"Choose a PDF, image, Office document or CSV invoice.\""
+    },
+    {
+      "question": "Why can the invoice no longer be replaced?",
+      "answer": "Replacement only works on a Draft bill whose file is not clean. Otherwise 409 says \"The invoice can no longer be replaced. Reload the bill to check its current status.\" and a permission change returns 403 \"Your roles no longer allow invoice replacement…\"."
+    },
+    {
+      "question": "Why did the replacement not finish?",
+      "answer": "The upload was interrupted (\"The replacement upload did not finish. Reload the bill to check its file before trying again.\"). Reload, confirm the file state, and upload again if needed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

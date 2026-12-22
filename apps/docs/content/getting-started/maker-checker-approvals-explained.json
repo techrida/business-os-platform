@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "getting-started/maker-checker-approvals-explained",
+    "title": "Maker-checker and approvals explained",
+    "shortTitle": "Maker-checker & approvals",
+    "description": "How separation of duties works in Business OS: who prepares, who approves in Inbox, approval routes and thresholds, delegations, and why an action waits for someone else.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "getting-started",
+    "roles": ["all-staff", "founder", "management", "finance", "accountant", "sales", "procurement", "warehouse", "pmo", "operations_head", "operations_officer", "hr"],
+    "estimatedMinutes": 5,
+    "appRoute": "/inbox",
+    "sidebarPath": "Work → Inbox",
+    "permissions": [],
+    "prerequisites": [],
+    "keywords": ["maker-checker", "approvals", "Inbox", "separation of duties", "SoD", "approve", "return", "reject", "delegation", "threshold"],
+    "lastVerified": "2026-12-21",
+    "order": 4,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Work → Inbox is your decision queue. Approval routes, groups and delegations are configured in Settings → Organisation → Approval workflows.",
+    "who": "Every staff member who prepares a document, and every approver assigned by role, group, named person, department head, fact user, fallback role or delegation.",
+    "connectsTo": "Quotations, purchase requests and commitments, vendor bills, payment requests, invoices, credit and debit notes, project budgets and change requests, UAT waivers, timesheets, contracts, memos and some ledger settings changes."
+  },
+  "stateFlow": [
+    { "label": "Prepared / Draft", "tone": "neutral", "branch": "main", "note": "The maker edits the document before submitting." },
+    { "label": "Submitted", "tone": "info", "branch": "main", "note": "Approval snapshot frozen; the route shows its steps in order." },
+    { "label": "Pending — active step", "tone": "warning", "branch": "main", "note": "Only the active approver can decide. Others see who it is waiting for." },
+    { "label": "Approved", "tone": "success", "branch": "main", "note": "Last step approved; the document moves to its next state (sent, payable, issued-ready, etc.)." },
+    { "label": "Returned for changes", "tone": "warning", "branch": "exception", "note": "Required reason; the maker edits and resubmits." },
+    { "label": "Rejected", "tone": "error", "branch": "exception", "note": "Required reason; approval ends and the reason stays in the audit trail." },
+    { "label": "Blocked — no eligible approver", "tone": "error", "branch": "exception", "note": "The route cannot proceed; admins are notified and a configured Founder reroute may apply." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission by default. Approves the highest band above NPR 10,00,000 and any amount where allowed." },
+    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves above NPR 1,00,000; seconds changed approval workflows before they publish." },
+    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Finance checker: issues invoices and notes, verifies payments and vendor bank accounts, confirms vendor payouts." },
+    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Prepares orders, invoices, bills, payments and allocations; routes still block approving your own work." },
+    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Drafts and submits quotations; cannot approve their own quotations." },
+    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Runs PR, RFQ and PO work and proposes vendor bank accounts; Finance verifies." },
+    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Records and confirms goods receipts; no default approval rights." },
+    { "role": "operations_head", "view": true, "create": true, "approve": true, "note": "Department-head approver for purchase requests; project and timesheet fallback approver." },
+    { "role": "pmo", "view": true, "create": true, "approve": true, "note": "Accepts handovers, manages projects, reviews customer and vendor verification cases." },
+    { "role": "hr", "view": true, "create": true, "approve": false, "note": "People configuration and self-service; sensitive grants are assigned by the Founder." }
+  ],
+  "makerCheckerNote": "The core rule: whoever prepares, edits or submits a document cannot approve it, and when a route requires distinct approvers one person cannot satisfy two steps. Approving is a workflow assignment, not just a role badge.",
+  "keyRules": [
+    {
+      "title": "Your own work never comes back to you",
+      "body": "A preparer, editor or submitter is blocked from approving that document even if they hold the approver role (message: \"You prepared this document, so you cannot approve it\"). Plan for a second eligible person in small teams."
+    },
+    {
+      "title": "Only the active step decides",
+      "body": "If a request is not at your step, Inbox shows \"This request is waiting for a different approver: step X of Y, …\" and no Approve button. Approve with an optional comment; Return for changes and Reject both require a reason."
+    },
+    {
+      "title": "Snapshots are frozen on submit",
+      "body": "Submitting freezes the document snapshot and the workflow version it started with. Changing a workflow later affects new requests only. Old quotation versions and decided requests stay read-only in history."
+    },
+    {
+      "title": "A blocked step stops the request",
+      "body": "If no one is eligible for a step, the route blocks (\"An approval step has no eligible approvers\") and administrators are notified. A Founder reroute is possible only where configured and records its reason."
+    }
+  ],
+  "bodyMarkdown": "## Maker-checker and SoD in one minute\n\n**Maker-checker** means one person makes a document and someone else confirms it. **SoD (Separation of Duties: one person prepares, another approves)** is the rule that keeps the same person from doing both.\n\n- The maker prepares, edits and submits.\n- The checker approves, returns for changes or rejects from **Work → Inbox**.\n- The preparer, any editor of the content, and the submitter are on the document's separation-of-duties list, so none of them can approve it.\n- When a route requires **distinct approvers**, one person cannot decide two steps of the same request (message: \"You already decided an earlier step of this request\").\n- Editing a draft can count as making it. Do not plan to approve a document you edited.\n\nSome actions pair a maker and a checker outside the Inbox route too: a staff member who records a customer payment cannot verify it; a Finance user who records a vendor payout cannot confirm it; Procurement proposes a vendor bank account and Finance verifies it; a workflow draft saved by one person must be published by another.\n\n## What happens when you submit\n\n1. Business OS builds the approval route from the document's workflow version and facts such as amount, discount, department or emergency flag.\n2. It freezes a snapshot of the document. Approvers review that snapshot, not later edits.\n3. The active step's approver gets a notification (`Approval needed: {documentNumber}`) and an email if email is enabled. The request appears in their **Work → Inbox**.\n4. When that approver decides, the next step becomes active and is notified. If it was the last step, the request is Approved and the document moves on.\n5. The requester is notified of the outcome (`{documentNumber} was approved|returned|rejected`) with any comment.\n\nFounder-role steps require a recent sign-in. If your sign-in is too old, Business OS sends you to sign in again and then back to the decision.\n\n## Working in Work → Inbox\n\n- **Inbox list** (`/inbox`): shows pending requests whose active step you may decide. Use **Search approvals** (title, number or reason), the **Document type** multi-select, or the type chips to narrow the list. Rows show the document title and number, approval reason, amount (or \"No amount\") and submission time.\n- **Request detail** (`/inbox/[id]`): read the frozen snapshot, **Approval route** timeline and **History**. **Your decision** shows one of three states:\n  - Not your step: \"This request is waiting for a different approver: step X of Y, …\"\n  - Already decided: \"This request has been decided.\"\n  - Your step: **Approve**, **Return for changes** and **Reject**.\n- **Approve**: optional **Comment** (up to 2000 characters). Toast: \"Your approval was recorded.\" If another step follows, the request stays Pending for the next approver.\n- **Return for changes**: required **Reason for return**. The requester can edit and resubmit; the document status becomes Returned. Toast: \"The request was returned to the person who prepared it.\"\n- **Reject**: required **Reason for rejection**. Rejection ends the approval and the reason is kept in the audit trail. Toast: \"The request was rejected.\"\n- Each decision returns you to the list with a feedback toast and records an audit event.\n\n### Why an action waits or will not submit\n\n- **\"This request is waiting for a different approver\"**: you opened a request before it reached your step, or someone else already owns that step. No action is needed from you.\n- **\"This request has been decided\"**: another approver already completed the route. Reload the list to refresh your queue.\n- **Blocked request**: the route has no eligible person for a step. Ask an administrator to fix the workflow or assign someone; do not create duplicate documents.\n- **\"Still needed\" popover on a form button**: the primary action is focusable but needs fields. Click it to see the missing list, fill them and submit again. It is not a broken button.\n- **Page out of date**: the record changed since you opened it (409). Reload and decide again from the current version.\n\n## Delegations and workflow changes\n\n- **Delegations** (Settings → Organisation → Approval workflows → Delegations) let one person act for another for a date-bound window, for example during leave. Times are Nepal time (UTC+05:45). You choose who hands over, who takes over, start and end, an optional document type and a reason. **Revoke** stops it; the record stays in the audit trail.\n- **Workflow changes are maker-checker too**: an editor saves a draft; a second person (Management or Founder) publishes it. The sole-eligible publisher path requires a **Reason for publishing** (up to 500 characters, audited).\n- **Restoring history** creates a new draft; it does not overwrite past versions. Existing open requests keep the workflow version they started with.\n- **SLA reminders and escalations** run per workflow spec; escalation is recorded in the request history.\n\n## Typical routes and thresholds\n\nThresholds use gross amount including VAT, NPR equivalent, before TDS, and compare strictly `>`. Defaults can be changed by the Founder.\n\n| Document | Typical approvers in order | Rule to remember |\n| --- | --- | --- |\n| Quotation | Accountant → Finance → Management / Founder | Management above NPR 1,00,000 or discount above 12%; Founder above NPR 10,00,000. Returned quotations reopen as draft/new version; earlier versions stay read-only. |\n| Purchase request | Department Head | Emergency requests need a reason, clean emergency evidence and two approvers (Department Head then Management). |\n| Commitment / Purchase order | Accountant → Finance → Management / Founder | Approving the commitment creates one draft PO; Procurement then issues it. |\n| Vendor bill | Accountant → Finance → Management / Founder | Three-way match runs first (qty over 0%, price 2% or NPR 500 per line whichever is lower, tax exact); exceptions go to Finance; preparer cannot approve own bill. |\n| Invoice, credit note, debit note | Accountant + Finance | Maker-checker: creator cannot approve own note; Finance issues the invoice or note. Issued invoices cannot be voided; use credit or debit notes. |\n| Customer payment | Finance checker | Recorder cannot verify own payment; a second Finance user verifies. Verified money is then allocated; unallocated verified payment sits as customer advance. |\n| Payment request / vendor payout | Finance approver | Approval authorizes payout only; no money moves until Finance records the payout and a different Finance user confirms it. |\n| Vendor bank account | Finance or Founder verifies | Procurement proposes with bank details; Finance verifies with callback evidence. Only the last 4 digits show; one active account per vendor. |\n| Project budget | Management (Founder above NPR 1,000,000) | Project can move from Planned to Active after budget approval. |\n| Change request | Management / Founder as configured | Priced change amends the sales order under control; signed addendum needed above NPR 100,000 before VAT. |\n| UAT waiver | Management (Founder above NPR 1,000,000 contract value) | Used to waive a critical observation; customer admin signs off UAT in the portal. |\n| Timesheet | Line manager → Project manager | Distinct approvers. Approved time freezes cost and billable rates; a missing rate blocks the final approval. |\n| Memo | Recommender(s) → Approver | Author cannot approve own memo; the named approver must match the active step. |\n\n## Where approvals are configured\n\n**Settings → Organisation → Approval workflows** holds the approval policy, reminder times, workflow versions, approval groups and delegations. **Settings → Organisation → Access** (By area, By role, Check a person, History) controls who holds what. Only a Founder can change access by default (\"Only a Founder can change access.\").\n\n## Related reading\n\n- [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide) — how amounts and bands are calculated.\n- [Finance and accounting role quickstart](/docs/roles/finance-and-accounting) — maker and checker duties in Finance.\n- [Founder and admin role quickstart](/docs/roles/founder-and-admin) — workflow publishing, access and audit.\n- [How to review and approve a purchase order](/docs/workspace/purchasing/po-approval) — a worked approval example.",
+  "related": [
+    {
+      "slug": "getting-started/nepal-fiscal-year-pan-vat-guide",
+      "title": "Nepal fiscal year, PAN, VAT and TDS guide",
+      "type": "reference",
+      "estimatedMinutes": 6,
+      "description": "Amounts, taxes and thresholds behind approval routes."
+    },
+    {
+      "slug": "roles/finance-and-accounting",
+      "title": "Finance and accounting role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "Maker-checker duties for Finance and Accountant users."
+    },
+    {
+      "slug": "roles/founder-and-admin",
+      "title": "Founder and admin role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "Workflow publishing, access control and audit for admins."
+    },
+    {
+      "slug": "workspace/purchasing/po-approval",
+      "title": "How to review and approve a purchase order",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "A worked Inbox-to-approved example."
+    }
+  ]
+}

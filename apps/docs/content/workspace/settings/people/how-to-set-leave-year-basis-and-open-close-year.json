@@ -1,0 +1,90 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/how-to-set-leave-year-basis-and-open-close-year",
+    "title": "How to set the leave year basis and open or close a leave year",
+    "shortTitle": "Manage leave years",
+    "description": "Choose whether leave years follow the fiscal year or BS calendar year, open a new leave year, and close a finished year with carry-forward.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/people/leave-types",
+    "sidebarPath": "Settings → People → Leave types",
+    "permissions": ["leave.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage leave configuration.",
+      "You are on the Leave types page."
+    ],
+    "keywords": ["leave year", "leave year basis", "fiscal year", "BS calendar year", "carry forward", "close leave year", "open leave year"],
+    "lastVerified": "2026-12-21",
+    "order": 424,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-leave-year-basis",
+      "title": "Choose the leave year basis",
+      "summary": "On Leave types, find the Leave year panel. In Leave year basis choose Fiscal year (Shrawan to Asar) or BS calendar year (Baisakh to Chaitra), then click Save. The panel shows a Default, please confirm badge until you save your choice.",
+      "uiTargets": ["Leave year", "Leave year basis", "Fiscal year (Shrawan to Asar)", "BS calendar year (Baisakh to Chaitra)", "Save"],
+      "callout": {
+        "tone": "warning",
+        "title": "Choose before the first leave year",
+        "body": "The hint warns to choose this before opening the first leave year. Changing it later does not move existing years."
+      }
+    },
+    {
+      "id": "open-leave-year",
+      "title": "Open a leave year",
+      "summary": "Click Open leave year. In the Open leave year dialog review or edit Label, From, and To, then click Save. The year appears in the years table with an Open status.",
+      "uiTargets": ["Open leave year", "Label", "From", "To", "Save"]
+    },
+    {
+      "id": "close-leave-year",
+      "title": "Close a finished leave year",
+      "summary": "In the years table, find the open year that has ended and click Close leave year. Confirm Close leave year for the named year. Closing carries unused days forward up to each rule's cap; the rest expire.",
+      "uiTargets": ["Close leave year", "Close leave year {label}?", "Closed"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Leave year Open → Closed",
+    "redirectPath": "/settings/people/leave-types",
+    "downstreamEffects": [
+      "New balances accrue into the open leave year.",
+      "Closing a year carries unused days forward up to each rule's carry-forward cap and expires the rest.",
+      "The years table shows each year's Label, From, To, and Open or Closed status."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "What happens if I change the leave year basis after years exist?",
+      "answer": "Existing leave years stay where they are. The basis setting affects years you open after the change; it does not move existing years."
+    },
+    {
+      "question": "Why is the years table empty?",
+      "answer": "No leave year has been opened yet. Click Open leave year and save a label and dates so balances have a year to belong to."
+    },
+    {
+      "question": "What happens when I close a leave year?",
+      "answer": "Unused days carry forward up to each rule's cap and the rest expire. The year's status becomes Closed in the years table."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/leave-types-overview",
+      "title": "Leave types overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand leave types, rules, and the leave year panel."
+    },
+    {
+      "slug": "workspace/settings/people/how-to-add-and-activate-leave-type",
+      "title": "How to add and activate a leave type with its rule",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Create the leave types whose balances use the leave year."
+    }
+  ]
+}

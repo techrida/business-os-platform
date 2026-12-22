@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-create-credit-note",
+    "title": "How to create a credit note against an issued tax invoice",
+    "shortTitle": "Create a credit note",
+    "description": "Raise a credit note for quantities from an issued tax invoice, priced by the server and issued by someone other than the creator.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["invoice.credit_note"],
+    "prerequisites": [
+      "The original document is an issued Tax invoice (status Issued, kind Tax invoice).",
+      "You hold invoice.credit_note (Finance; Founder all) on that invoice."
+    ],
+    "keywords": ["credit note", "CN", "credit", "issued invoice", "quantities", "adjustments", "separation of duties", "return"],
+    "lastVerified": "2026-12-21",
+    "order": 28,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-credit-note-dialog",
+      "title": "Open the issued tax invoice and click Credit note",
+      "summary": "From /invoices/[id] find the Adjustments panel and select Credit note. The Credit note for {number} dialog explains that you choose quantities to credit and Finance issues the note after review.",
+      "uiTargets": ["Adjustments", "Credit note", "Credit note for {number}"]
+    },
+    {
+      "id": "enter-credit-quantities",
+      "title": "Enter the quantity to credit per line",
+      "summary": "Each original line shows On the invoice: {qty} {uom}. Type Quantity to credit for the lines being credited; leaving a line blank or zero leaves it out. Prices come from the original invoice and cannot be edited.",
+      "uiTargets": ["Quantity to credit"],
+      "callout": {
+        "tone": "warning",
+        "title": "Credit cap",
+        "body": "A credit note cannot credit more than the invoice, or more than earlier credit notes have left. The server prices the note and refuses quantities above what remains."
+      }
+    },
+    {
+      "id": "enter-reason",
+      "title": "Fill the reason",
+      "summary": "Enter Reason (required, up to 1000 characters). The hint notes it is kept on the note and shown to the approvers.",
+      "uiTargets": ["Reason"]
+    },
+    {
+      "id": "create-credit-note",
+      "title": "Click Create credit note",
+      "summary": "Select Create credit note; the pending label reads Creating. You land on the draft credit note at /invoices/[id].",
+      "uiTargets": ["Create credit note", "Creating"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None → Draft (Credit note) linked to the original tax invoice",
+    "redirectPath": "/invoices/[id]",
+    "downstreamEffects": [
+      "The draft credit note shows kind Credit note, the Reason for the note and a Corrects link to the original invoice.",
+      "It follows its own workflow: submit for approval, approver decision, then Issue credit note by someone other than its creator.",
+      "On issue it receives a CN number, reduces or allocates the receivable credit, releases payment allocations, and on a full credit returns the sales order schedule line."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say to enter a quantity on at least one line?",
+      "answer": "At least one line needs a quantity above zero (up to 4 decimals). Blank or zero lines are ignored, so fill in the lines you want to credit."
+    },
+    {
+      "question": "Why was the credit note refused by the credit cap?",
+      "answer": "A credit note cannot credit more than the invoice, or more than earlier credit notes have left. Lower the quantities, then try again. If the invoice or its credit notes changed meanwhile, reload the invoice first."
+    },
+    {
+      "question": "Why is my role refused for credit notes?",
+      "answer": "Credit and debit notes need invoice.credit_note, held by Finance and the Founder. Your roles do not include credit and debit notes, so ask an administrator if you need access."
+    },
+    {
+      "question": "Can I issue the credit note I created?",
+      "answer": "No. Separation of duties requires someone else with issue access to issue it; the Issue button stays disabled with that tooltip for the creator."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-view-invoice-pdf",
+      "title": "How to view or download an issued invoice PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-create-debit-note",
+      "title": "How to create a debit note against an issued tax invoice",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

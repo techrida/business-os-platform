@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/how-to-sign-in-and-sign-out",
+    "title": "How to sign in and sign out",
+    "shortTitle": "Sign in and sign out",
+    "description": "Sign in through the identity provider, return to the page you requested, and sign out so your browser site data is cleared and the next sign-in asks for a password.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 2,
+    "appRoute": "/auth/login",
+    "sidebarPath": "Workspace header → Sign out",
+    "permissions": [],
+    "prerequisites": [
+      "You have a staff account and know the address of your Business OS Workspace."
+    ],
+    "keywords": ["sign in", "sign out", "identity provider", "ZITADEL", "return to page", "logout", "rate limit"],
+    "lastVerified": "2026-12-21",
+    "order": 467,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "start-sign-in",
+      "title": "Open the Workspace and sign in",
+      "summary": "Open the Workspace. If you have no session, Business OS redirects you to /auth/login and then to your identity provider sign-in page (ZITADEL). Enter your credentials there.",
+      "uiTargets": ["/auth/login", "Blank"]
+    },
+    {
+      "id": "return-to-requested-page",
+      "title": "Return to the page you asked for",
+      "summary": "After sign-in, you return to the page you originally requested (preserved as a same-origin return path) or to the Workspace overview if none was requested.",
+      "uiTargets": ["Workspace overview"]
+    },
+    {
+      "id": "sign-out-from-header",
+      "title": "Sign out from any Workspace page",
+      "summary": "Click Sign out at the top right of the header. Business OS ends your local session, clears its cookie, asks the identity provider to end its session, and clears browser site data with Clear-Site-Data.",
+      "uiTargets": ["Sign out"],
+      "callout": {
+        "tone": "info",
+        "title": "A fresh password next time",
+        "body": "Because the browser has signed out here, the next sign-in forces a fresh password prompt even if the identity provider still has a session."
+      }
+    },
+    {
+      "id": "confirm-direct-logout-page",
+      "title": "If you open /auth/logout directly, confirm on the page",
+      "summary": "Opening /auth/logout in the browser only shows a static Sign out? page with a Sign out button and a Cancel link; it changes nothing by itself. Click Sign out to complete sign-out or Cancel to stay signed in.",
+      "uiTargets": ["Sign out?", "Sign out", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Signed in → Signed out",
+    "redirectPath": "/auth/login",
+    "downstreamEffects": [
+      "Local session and cookie are cleared.",
+      "Browser cache and storage are cleared with Clear-Site-Data.",
+      "The next sign-in forces a fresh password prompt before returning to the requested page."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does sign-in say Too many sign-in attempts. Try again shortly.?",
+      "answer": "The sign-in route is rate-limited. Wait as indicated by the Retry-After header, then try again."
+    },
+    {
+      "question": "Why did sign-in land on We could not sign you in?",
+      "answer": "The callback from the identity provider failed. The page shows an error code badge such as callback_failed or idp_error. Click Try again to start sign-in again."
+    },
+    {
+      "question": "Why am I asked for my password again even though I just signed in?",
+      "answer": "Once this browser has signed in or signed out, Business OS forces a fresh login (prompt=login and max_age=0), so a lingering identity provider session does not skip the password."
+    },
+    {
+      "question": "Does opening /auth/logout in my browser sign me out?",
+      "answer": "No. GET /auth/logout only renders a static confirmation page. You must click Sign out there or use the POST Sign out button in the Workspace header."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/auth-and-access-states-overview",
+      "title": "Signing in, sign-out, and access states overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See all access notices and how sign-in works."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-understand-access-offline-and-error-screens",
+      "title": "What the access, offline, and error screens mean",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Decode every access, offline, and error notice."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-manage-password-authenticator-passkeys-keys",
+      "title": "How to manage your password, authenticator app, passkeys, and security keys",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add or change the sign-in methods you use here."
+    }
+  ]
+}

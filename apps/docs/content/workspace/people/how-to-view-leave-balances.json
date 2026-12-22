@@ -1,0 +1,138 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-view-leave-balances",
+    "title": "How to view leave balances and an employee's balance ledger",
+    "description": "Open the Leave balances matrix for a leave year, then open one employee to read their balance cards and append-only ledger.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "hr",
+      "founder"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "View leave balances",
+    "estimatedMinutes": 2,
+    "appRoute": "/leave/admin",
+    "permissions": [
+      "leave.read"
+    ],
+    "prerequisites": [
+      "Your account holds leave.read at scope all; otherwise /leave/admin returns 404.",
+      "Active leave types and leave years are configured."
+    ],
+    "keywords": [
+      "leave",
+      "balances",
+      "ledger",
+      "leave year",
+      "HR",
+      "balance ledger",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-leave-admin",
+      "title": "Navigate to /leave/admin",
+      "summary": "Open the direct URL /leave/admin. The header reads Leave. This page is hidden from the sidebar in this build.",
+      "uiTargets": [
+        "Leave"
+      ]
+    },
+    {
+      "id": "choose-leave-year",
+      "title": "Choose a Leave year and click Show",
+      "summary": "In the Leave year form, pick a year and click Show. The URL adds ?year= so the choice survives a reload.",
+      "uiTargets": [
+        "Leave year",
+        "Show"
+      ]
+    },
+    {
+      "id": "scan-balances-table",
+      "title": "Scan the Leave balances table",
+      "summary": "Read one row per employee and one column per active leave type, with balances such as \"12.5 days\" or a dash. If no active leave types exist, click Open leave types to configure them.",
+      "uiTargets": [
+        "Leave balances",
+        "Open leave types"
+      ]
+    },
+    {
+      "id": "open-employee-ledger",
+      "title": "Click an employee name",
+      "summary": "Click an employee name to open /leave/admin/[employeeId], headed \"Leave balance: {displayName}\".",
+      "uiTargets": [
+        "Employee"
+      ]
+    },
+    {
+      "id": "read-cards-and-ledger",
+      "title": "Read the balance cards and Balance ledger",
+      "summary": "Read each card's big balance, Earned, and Taken values. Then read the Balance ledger table: Date, Entry, Days, Balance, and Source. Entry kinds include Opening balance, Accrual, Leave taken, Leave returned, Carried forward, Expired, Adjustment, and Compensatory credit.",
+      "uiTargets": [
+        "Balance ledger",
+        "Earned",
+        "Taken",
+        "Date",
+        "Entry",
+        "Days",
+        "Balance",
+        "Source"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only).",
+    "redirectPath": "/leave/admin",
+    "downstreamEffects": [
+      "GET /v1/leave/balances?leaveYearId=…&limit=500 loads the matrix.",
+      "GET /v1/leave/balances/:employeeId/entries loads the ledger for the chosen year."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /leave/admin return a 404 page?",
+      "answer": "The page requires leave.read at scope all (HR and admin only). A narrower grant or no grant returns not found. Ask an administrator to grant leave.read at all scope."
+    },
+    {
+      "question": "Why does the page say \"No active leave types\"?",
+      "answer": "No leave type is active, so there are no columns to show. Click Open leave types (or go to Settings → People → Leave types) and activate the types your company uses."
+    },
+    {
+      "question": "Why are balance cards or ledgers empty?",
+      "answer": "A new employee shows \"No leave balance yet\" with \"Balances appear after the first accrual or adjustment.\" An employee with no entries shows \"No entries yet\" in the ledger."
+    },
+    {
+      "question": "Why did an employee link open a 404 page?",
+      "answer": "The employee id is invalid or does not exist in this company. Return to /leave/admin and pick the employee from the Leave balances table."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-adjust-leave-balance",
+      "title": "How to adjust an employee's leave balance",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add a manual ledger entry."
+    },
+    {
+      "slug": "workspace/people/how-to-run-leave-accrual",
+      "title": "How to run a leave accrual",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Credit earned days for a period."
+    },
+    {
+      "slug": "workspace/people/leave-admin",
+      "title": "Leave Balances & Accruals (Admin) overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the admin screens and rules."
+    }
+  ]
+}

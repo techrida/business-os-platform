@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/invoices",
+    "title": "Your Invoices",
+    "shortTitle": "Invoices",
+    "description": "Find tax invoices, debit notes, and credit notes, check payment status and open amounts, download PDF copies, and start a payment.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/invoices",
+    "sidebarPath": "Billing -> Invoices",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal."
+    ],
+    "keywords": [
+      "invoices",
+      "tax invoice",
+      "credit note",
+      "debit note",
+      "payment status",
+      "PDF",
+      "open amount"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 80,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Invoice list\n\nThe page title is **Your invoices**. Use **Search invoices** to find an invoice by number and the **Type** filter to narrow the list. The table shows **Invoice**, **Type**, **Issued**, **Due**, **Total**, and **Open amount**. An **Under review** badge may appear beside an invoice number. If there are no invoices, the page says **No invoices yet**.\n\n### Invoice detail\n\nThe detail page shows a **Payment status** region with a settlement badge (**Unpaid**, **Partly paid**, **Paid**, **Overdue**, or **Credited**), the **Amount open**, and an overdue note when applicable. If the payment status cannot be loaded, a warning asks you to reload.\n\nUse **View PDF** for an in-page preview or **Download** to save the tax invoice. The paper view shows the seller details, issue and due dates, currency, line items, any time annex, tax totals, amount in words, and signatory. For tax invoices and debit notes with an open balance, **Submit a payment** takes you to the payment form with the invoice preselected.\n\n### Missing invoices\n\nAn unknown or unavailable invoice shows **We could not find that invoice** with a link back to **Your invoices**.",
+  "atAGlance": {
+    "where": "Customer Portal -> Billing -> Invoices",
+    "who": "Any signed-in customer portal user.",
+    "connectsTo": "Payments, Milestones order schedules, and Home to-do items."
+  },
+  "stateFlow": [
+    {
+      "label": "Unpaid",
+      "tone": "warning",
+      "branch": "main"
+    },
+    {
+      "label": "Partly paid",
+      "tone": "info",
+      "branch": "main"
+    },
+    {
+      "label": "Paid",
+      "tone": "success",
+      "branch": "main"
+    },
+    {
+      "label": "Overdue",
+      "tone": "error",
+      "branch": "exception"
+    },
+    {
+      "label": "Credited",
+      "tone": "neutral",
+      "branch": "exception"
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Three document types",
+      "body": "The Type filter shows Tax invoice, Credit note, and Debit note."
+    },
+    {
+      "title": "Payment button rules",
+      "body": "Submit a payment appears for unpaid, partly paid, or overdue tax invoices and debit notes, and only when your account can submit payments."
+    },
+    {
+      "title": "PDF delay notice",
+      "body": "When the PDF is still being prepared, the page says so; if rendering failed, it says the PDF is delayed and the team has been told."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is the Submit a payment button missing?",
+      "answer": "The document may be a credit note, may already be paid or credited, or your account may not be enabled to submit payments. Ask your portal administrator if you need to pay."
+    },
+    {
+      "question": "Why does the invoice page show a warning about payment status?",
+      "answer": "The payment status could not be loaded just now. Reload the page to try again."
+    },
+    {
+      "question": "Why is the PDF not available yet?",
+      "answer": "The PDF copy may still be preparing. If the page says the PDF is delayed, the company team has been notified and you can check back later."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Browse invoices, credit notes, and debit notes issued to your company.",
+      "Search by invoice number and filter by type.",
+      "Open an invoice to see its payment status, open amount, and full tax invoice details.",
+      "Preview or download the invoice PDF and, when a balance is due, start a payment."
+    ],
+    "staysInternal": [
+      "Internal accounting entries and staff review notes.",
+      "How the company matches payments and updates its records."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/view-an-invoice-and-download-its-pdf",
+      "title": "View an invoice and download its PDF",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Read an invoice and save the tax invoice PDF."
+    },
+    {
+      "slug": "portal/customer/submit-a-payment-with-proof",
+      "title": "Submit a payment with proof",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Send a payment and attach the bank slip."
+    },
+    {
+      "slug": "portal/customer/payments",
+      "title": "Payments and Proof Submission",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand the payments list and form."
+    },
+    {
+      "slug": "portal/customer/read-order-payment-schedule",
+      "title": "Read an order payment schedule",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "See which milestone produced an invoice."
+    }
+  ]
+}

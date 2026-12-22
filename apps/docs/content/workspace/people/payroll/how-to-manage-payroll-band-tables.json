@@ -1,0 +1,151 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-manage-payroll-band-tables",
+    "title": "How to manage payroll band tables (income tax slabs)",
+    "shortTitle": "Manage band tables",
+    "description": "Create dated band tables such as income_tax with progressive From, To, Rate %, and Fixed bands, add new versions, and check band() formula behaviour.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/payroll/tables",
+    "sidebarPath": "People → Payroll → Salary setup → Tables",
+    "permissions": [
+      "payroll.config.write",
+      "payroll.run.read"
+    ],
+    "prerequisites": [
+      "Your account holds payroll.config.write to save tables; payroll.run.read can view them.",
+      "You know the effective date and slabs signed off by the company's accountant."
+    ],
+    "keywords": [
+      "band table",
+      "income tax",
+      "income_tax",
+      "slab",
+      "TDS",
+      "salary tax",
+      "progressive",
+      "effective date",
+      "Nepal",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 151,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-tables",
+      "title": "Open Salary setup → Tables",
+      "summary": "Go to People → Payroll → Salary setup → Tables (/payroll/tables). Tables are grouped in panels by key. Each row shows Applies to (or Everyone), From, To (or Open), Bands count, Status (Example or Signed off), and Actions, with a Bands disclosure listing From, To, Rate %, and Fixed.",
+      "uiTargets": [
+        "People → Payroll → Salary setup → Tables",
+        "New band table",
+        "Applies to",
+        "Status",
+        "Bands"
+      ]
+    },
+    {
+      "id": "create-a-band-table",
+      "title": "Click New band table and enter the key and start date",
+      "summary": "Click New band table. Enter Key (lowercase letters, digits, and underscore, for example income_tax), Starts on (defaults to today in Kathmandu), and optional Applies to lines written as name = value. Leave Applies to empty for everyone, or narrow it with a dimension such as province = Bagmati.",
+      "uiTargets": [
+        "New band table",
+        "Key",
+        "Starts on",
+        "Applies to",
+        "Save table"
+      ]
+    },
+    {
+      "id": "fill-the-bands",
+      "title": "Fill the band rows and click Save table",
+      "summary": "For each slab enter From, To (leave blank on the last band for No limit), Rate %, and Fixed. Use Add band to add rows and Remove to drop extra ones. Bands must start at 0 or more, each To must be above From, Rate % must be at most 100, Fixed must be 0 or more, only the last band may have no upper limit, and each band must start where the previous band ends.",
+      "uiTargets": [
+        "From",
+        "To",
+        "Rate %",
+        "Fixed",
+        "Add band",
+        "Remove",
+        "Save table"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "How band() calculates",
+        "body": "For the band where value is at least From and below To, band(table, value) returns Fixed + (value - From) × Rate % ÷ 100. A value below the first band returns 0. Example TDS formula: round(band(income_tax, (BASIC + HRA) * 12) / 12, 2) applies annual slabs to annualised monthly taxable pay and divides back by 12."
+      }
+    },
+    {
+      "id": "save-a-new-version",
+      "title": "Click New version on an open table to change slabs from a later date",
+      "summary": "On a row whose To is Open, click New version. Key stays fixed; choose a later Starts on and edit the bands. Saving ends the previous version for the same key and Applies to on the new start date. A new table cannot start on or before the latest version of the same key and dimension, and cannot take effect on a date covered by a locked payroll run.",
+      "uiTargets": [
+        "New version",
+        "Key",
+        "Starts on",
+        "Bands",
+        "Save table"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New dated table version saved; previous version for the same key and dimension closes on the new start date.",
+    "toastCopy": "Table {key} saved from {date}.",
+    "redirectPath": "/payroll/tables",
+    "downstreamEffects": [
+      "Active formulas that call band(income_tax, ...) pick the most specific matching dimension for the run's period end date.",
+      "If the chosen table is still marked Example, any run or test calculation using it is marked as using example settings."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the table refuse my bands?",
+      "answer": "The save lists the first broken band, for example Band 1: the first band starts at 0 or more, Band 2: \"to\" must be above \"from\", Band 2: it must start where band 1 ends (400000.00), or Band 1: the last band has no upper limit. Fix the named band and save again."
+    },
+    {
+      "question": "Why does it say \"A table for this key and dimension already starts on 2026-07-17\"?",
+      "answer": "A version with the same Key and exact Applies to lines already starts on that date or later. Choose a later Starts on, or open that existing open version and use New version instead."
+    },
+    {
+      "question": "Why does Starts on show \"A locked payroll run already covers 2026-12-17 or a later day\"?",
+      "answer": "Dated versions cannot start on or before a date covered by a locked payroll run. Pick a start date after the last locked run."
+    },
+    {
+      "question": "Why does a formula fail with \"Two band tables income_tax match; give them different dimensions\"?",
+      "answer": "Two tables matched the run with the same dimension specificity. Keep only one table per key and dimension for the same date, or make their Applies to dimensions distinct."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-configure-payroll-components",
+      "title": "How to configure payroll components and test a calculation",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Reference the band table from a table component formula."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-run-and-export-statutory-reports",
+      "title": "How to run and export statutory payroll reports",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the resulting TDS, SSF, PF, and CIT lines in reports."
+    },
+    {
+      "slug": "workspace/people/payroll/overview",
+      "title": "Payroll Overview",
+      "type": "overview",
+      "estimatedMinutes": 6,
+      "description": "Read the full payroll lifecycle."
+    }
+  ]
+}

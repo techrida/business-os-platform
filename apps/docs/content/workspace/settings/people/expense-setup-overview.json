@@ -1,0 +1,76 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/expense-setup-overview",
+    "title": "Expense setup",
+    "shortTitle": "Expense setup",
+    "description": "Configure expense categories, receipt rules, claim limits, and approval bands for employee expense claims.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr", "finance"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/people/expenses",
+    "sidebarPath": "Settings → People → Expenses",
+    "permissions": ["expense.config.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage expense configuration."
+    ],
+    "keywords": ["expense categories", "expense limits", "approval bands", "receipt needed", "per claim", "per diem", "NPR"],
+    "lastVerified": "2026-12-21",
+    "order": 427,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What expense setup controls\n\nThe Expenses settings page has three panels: Categories, Limits, and Approval bands. Categories must exist before employees can file a claim, limits decide which claims are blocked or escalated, and approval bands decide which approver a claim routes to once approvals are switched on.\n\n## Categories and accounts\n\nEach category points at a company expense account used for bookkeeping and can require a receipt or allow small amounts without one.",
+  "atAGlance": {
+    "where": "Settings → People → Expenses",
+    "who": "Founders, HR, or Finance staff with expense configuration permission maintain categories, limits, and bands.",
+    "connectsTo": "Expense claims, company expense accounts, and Management or Founder approvals."
+  },
+  "stateFlow": [
+    { "label": "Category active", "tone": "success", "branch": "main", "note": "Employees can pick it when filing a claim." },
+    { "label": "Category retired", "tone": "warning", "branch": "main", "note": "No longer offered on new claims; past claims keep it." },
+    { "label": "Limit saved", "tone": "info", "branch": "main", "note": "Claims over the limit are blocked or sent to Management." },
+    { "label": "Inverted bands", "tone": "error", "branch": "exception", "note": "Founder threshold below Management triggers an inversion warning." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to categories, limits, and approval bands." },
+    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Maintains expense setup with expense configuration permission." },
+    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Sets limits and bands with expense configuration permission." },
+    { "role": "all-staff", "view": false, "create": false, "approve": false, "note": "Employees pick from categories when filing claims." }
+  ],
+  "keyRules": [
+    {
+      "title": "Categories and receipt rules",
+      "body": "A category has Name, Expense account, Receipt needed, optional No receipt needed below (NPR), and a Retired checkbox. Duplicate active category names are rejected. The table shows Receipt as Not needed, Below NPR x not needed, or Always."
+    },
+    {
+      "title": "Claim limits",
+      "body": "Each limit targets a Category (or Any category), Role (or Any role), and Department (or Any department), with a Basis of Per claim, Per day, or Per month, a Limit (NPR), When over (Block the claim or Send to Management), From, and optional To."
+    },
+    {
+      "title": "Approval bands and inversion warning",
+      "body": "Management and Founder thresholds route claims above those amounts to the higher approver once approvals are switched on. If the saved bands are inverted, the page shows a warning saying claims will require Founder approval until you correct the thresholds."
+    },
+    {
+      "title": "Start with at least one category",
+      "body": "Employees cannot file a claim until an active category exists. Without a limit, any amount can be claimed up to the approval bands."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/how-to-set-up-expense-categories-limits-and-bands",
+      "title": "How to set up expense categories, limits, and approval bands",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add categories, define limits, and save approval bands."
+    },
+    {
+      "slug": "workspace/settings/people/leave-types-overview",
+      "title": "Leave types",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Configure leave types and the leave year in the same settings group."
+    }
+  ]
+}

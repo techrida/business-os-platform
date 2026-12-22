@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/v082-download-a-statement",
+    "title": "How do I download a statement of account?",
+    "shortTitle": "Download statement",
+    "description": "Open Billing and then Statement, choose a From and To period of at most one year, and download your company's statement of account as a PDF.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 2,
+    "appRoute": "/statement",
+    "sidebarPath": "Billing → Statement",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "Statement is shown under Billing for your company."
+    ],
+    "keywords": [
+      "download statement",
+      "statement of account",
+      "billing statement",
+      "PDF",
+      "from date",
+      "to date",
+      "one year"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 450,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-statement",
+      "title": "Open Billing → Statement",
+      "summary": "In the top bar select Billing, then select Statement in the Billing tab bar. The page shows From and To date fields and Download statement.",
+      "uiTargets": [
+        "Billing",
+        "Statement",
+        "From",
+        "To",
+        "Download statement"
+      ]
+    },
+    {
+      "id": "choose-period",
+      "title": "Choose the From and To dates",
+      "summary": "Pick a From date and a To date. From must be on or before To, the period can be at most one year, and To cannot be later than today. If not, a message asks you to correct the period and the download button stays disabled.",
+      "uiTargets": [
+        "From",
+        "To"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Period rules",
+        "body": "From must be on or before To, and the period at most one year. Neither date can be in the future."
+      }
+    },
+    {
+      "id": "download",
+      "title": "Select Download statement",
+      "summary": "Select Download statement. The button is busy while the PDF is made and your browser saves statement-{from}-{to}.pdf.",
+      "uiTargets": [
+        "Download statement"
+      ]
+    },
+    {
+      "id": "check-file",
+      "title": "Open the downloaded PDF",
+      "summary": "The saved file is named with its From and To dates. If the download could not be made, a message explains it and you can try again or choose a shorter period.",
+      "uiTargets": [
+        "statement-{from}-{to}.pdf"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Period chosen → statement PDF downloaded",
+    "toastCopy": "Saved statement-{from}-{to}.pdf",
+    "redirectPath": "/statement",
+    "downstreamEffects": [
+      "Your browser downloads a PDF named statement-{from}-{to}.pdf for the chosen period.",
+      "The page stays on Statement so you can download another period."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Download statement disabled?",
+      "answer": "The chosen period is invalid or a download is in progress. Check that From is on or before To, the period is at most one year, and To is not in the future."
+    },
+    {
+      "question": "Why can't I find Statement under Billing?",
+      "answer": "Your company has not enabled statements in the Customer Portal. Ask your company contact if you need a statement."
+    },
+    {
+      "question": "Why did the download fail?",
+      "answer": "The statement could not be made right now, or it was not found for that period. Try again later or choose a different period within one year."
+    },
+    {
+      "question": "Why does the page ask me to sign in again?",
+      "answer": "Your session expired. Sign in again and return to Billing → Statement to download your statement."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Choose a From and To period within the allowed rules.",
+      "Download your company's statement of account as a PDF attachment.",
+      "Retry or adjust the period when a download fails."
+    ],
+    "staysInternal": [
+      "Internal accounting entries and review notes behind the statement.",
+      "How the company prepares or stores its accounting records."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/v082-statement-overview",
+      "title": "Statement of Account",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand the Statement tab and period rules."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Check invoices and download tax invoice PDFs."
+    },
+    {
+      "slug": "portal/customer/payments",
+      "title": "Payments and Proof Submission",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Review payments sent to the company."
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-invite-a-customer-portal-admin",
+    "title": "How do I invite a customer contact to the customer portal?",
+    "shortTitle": "Invite portal admin",
+    "description": "Invite an existing customer contact with an email as the first portal admin or as a later portal user.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/customers/[id]",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.write"],
+    "prerequisites": [
+      "You have edit access to the customer and the record is not merged.",
+      "The customer's KYB (Know Your Business) verification is approved.",
+      "The customer has at least one contact with an email; for the first portal admin, you are the customer's account owner."
+    ],
+    "keywords": ["portal", "portal admin", "portal access", "invite", "customer portal", "KYB"],
+    "lastVerified": "2026-12-21",
+    "order": 16,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-portal-access-row",
+      "title": "Open the Portal access row",
+      "summary": "Go to CRM → Customers, open the customer, and find **Portal access** in the **Commercial terms** card. The badge shows Active, Waiting for KYB, or Not invited. Click **Invite portal admin** for the first user or **Invite portal user** afterwards.",
+      "uiTargets": ["Commercial terms", "Portal access", "Invite portal admin", "Invite portal user"]
+    },
+    {
+      "id": "choose-existing-contact",
+      "title": "Choose a contact to invite",
+      "summary": "In the invite dialog, pick a contact in **Contact** by searching by name. Only this customer's contacts are offered; someone without an email shows the disabled reason **No email address**. If nobody suitable exists, choose **Create \"<typed>\"** in the last row to add a contact with an email first.",
+      "uiTargets": ["Contact", "Search a contact", "No email address", "Create"]
+    },
+    {
+      "id": "send-invite",
+      "title": "Click Send invite",
+      "summary": "Click **Send invite** and wait for Sending to finish. Business OS grants portal access and emails the invitation; if mail is not configured, the toast confirms access was granted without an email invitation.",
+      "uiTargets": ["Send invite", "Sending"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Portal access granted; badge becomes Active",
+    "toastCopy": "Portal access granted. An invitation was sent to `<email>`.",
+    "redirectPath": "/customers/[id]",
+    "downstreamEffects": [
+      "The contact can sign in to the Customer Portal using the invitation email.",
+      "The Portal access row updates to Active with the invited contact."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Portal access row waiting?",
+      "answer": "The customer's KYB (Know Your Business) verification is not approved yet. Finish verification first; portal access opens once KYB is approved."
+    },
+    {
+      "question": "Why do I see 'Only this customer's account owner can invite its first portal admin.'?",
+      "answer": "The first portal admin must be invited by the customer's account owner. Ask a Management or Founder user to change the account owner if the wrong person holds it."
+    },
+    {
+      "question": "Why can't I choose a contact?",
+      "answer": "Only existing contacts with an email address can be invited. Add an email to the contact on the Contacts tab, or use Create in the picker to add a new contact with an email."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-manage-customer-contacts",
+      "title": "How do I add, edit, or remove a customer's contacts?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-assign-a-customer-account-owner",
+      "title": "How do I change a customer's account owner?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/verification/how-to-approve-or-reject-a-kyb-case",
+      "title": "How do I approve or reject a KYB verification case?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

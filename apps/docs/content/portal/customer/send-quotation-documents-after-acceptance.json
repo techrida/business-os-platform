@@ -1,0 +1,150 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/send-quotation-documents-after-acceptance",
+    "title": "How do I send documents the company needs after I accept a quotation?",
+    "shortTitle": "Send documents after acceptance",
+    "description": "Use the Send the documents we need panel on an accepted quotation to upload a purchase order, signed contract, or signed quotation.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "Quotations",
+    "permissions": [],
+    "prerequisites": [
+      "You have already accepted the quotation.",
+      "The company still needs one or more documents before it confirms your acceptance."
+    ],
+    "keywords": [
+      "accepted quotation",
+      "send documents",
+      "purchase order",
+      "signed contract",
+      "signed quotation"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 210,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-accepted-quotation",
+      "title": "Open the accepted quotation",
+      "summary": "Select Quotations in the top bar and open the quotation marked Accepted.",
+      "uiTargets": [
+        "Quotations",
+        "Accepted"
+      ]
+    },
+    {
+      "id": "find-documents-panel",
+      "title": "Find Send the documents we need",
+      "summary": "Look under the next-step banner for the card titled Send the documents we need.",
+      "uiTargets": [
+        "Send the documents we need"
+      ]
+    },
+    {
+      "id": "upload-documents",
+      "title": "Upload each requested document",
+      "summary": "For each requested kind (Purchase order, Signed contract, or Signed quotation), select Upload or drop a file. Up to five files per kind are allowed in PDF, PNG, or JPEG format. Wait for the Ready status.",
+      "uiTargets": [
+        "Upload",
+        "Ready"
+      ]
+    },
+    {
+      "id": "add-details",
+      "title": "Add the optional number and date",
+      "summary": "If you have a certificate or reference number for the document, enter it in Number and choose the Date. The number accepts up to 80 characters.",
+      "uiTargets": [
+        "Number",
+        "Date"
+      ]
+    },
+    {
+      "id": "send-documents",
+      "title": "Select Send documents",
+      "summary": "Select Send documents. The button shows Sending... while the files are sent.",
+      "uiTargets": [
+        "Send documents"
+      ]
+    },
+    {
+      "id": "check-confirmation",
+      "title": "Check the confirmation alert",
+      "summary": "The page shows Thank you. We received your documents. and the card disappears once the company confirms them.",
+      "uiTargets": [
+        "Thank you. We received your documents."
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Accepted (waiting for documents) -> Documents sent",
+    "toastCopy": "Thank you. We received your documents.",
+    "redirectPath": "/quotations/[id]?responded=evidence",
+    "downstreamEffects": [
+      "The documents are attached to your accepted quotation for the company team to check.",
+      "Once the company confirms everything, the banner changes to Acceptance confirmed.",
+      "The Send the documents we need card disappears after confirmation."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say Upload at least one document, then send it?",
+      "answer": "Select at least one document file before choosing Send documents."
+    },
+    {
+      "question": "Why was my document rejected?",
+      "answer": "A file that fails the virus check cannot be used. Remove it, upload a clean copy, and send again."
+    },
+    {
+      "question": "Why does it say the company has already confirmed my documents?",
+      "answer": "The company has finished checking them. Reload the quotation to see the Acceptance confirmed banner."
+    },
+    {
+      "question": "Why is the Send the documents we need panel missing?",
+      "answer": "The panel appears only on an accepted quotation whose acceptance is still pending and which is waiting for one or more documents."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See which documents the company still needs after your acceptance.",
+      "Upload PDF, PNG, or JPEG copies for each requested document type.",
+      "Add an optional document number and date and send them to the company."
+    ],
+    "staysInternal": [
+      "How the company checks and confirms your documents.",
+      "Internal notes about your order."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/accept-a-quotation",
+      "title": "Accept a quotation",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Review and accept a quotation online."
+    },
+    {
+      "slug": "portal/customer/quotation-to-sales-order-handoff",
+      "title": "From quotation to confirmed order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See how acceptance and documents lead to an order."
+    },
+    {
+      "slug": "portal/customer/quotations-detail",
+      "title": "Quotation Detail and Response Panel",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand every section of the quotation page."
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/payroll/how-to-view-my-payslips",
+    "title": "How to view and open your payslips",
+    "shortTitle": "View my payslips",
+    "description": "See your own published payslips under My record → Payslips, check paid status and amounts, and open the PDF after a fresh sign-in.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/me/payslips",
+    "sidebarPath": "Work → My record → Payslips",
+    "permissions": [
+      "payroll.payslip.read"
+    ],
+    "prerequisites": [
+      "You are signed in to Business OS Workspace with a staff account holding payroll.payslip.read (every staff role gets own scope by default).",
+      "HR has published your payslip on a locked payroll run, and your user account is linked to your employee record."
+    ],
+    "keywords": [
+      "my payslips",
+      "payslip",
+      "net pay",
+      "gross pay",
+      "deductions",
+      "PDF",
+      "fresh sign-in",
+      "My record",
+      "Nepal",
+      "NPR"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 190,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-my-payslips",
+      "title": "Click My record in the sidebar, then the Payslips tab",
+      "summary": "Under Work → My record open the Payslips tab, or go to /me/payslips. Without payroll.payslip.read the page says Your roles do not include payslips. If you have no published payslips yet, it says No payslips yet.",
+      "uiTargets": [
+        "Work → My record",
+        "Payslips",
+        "No payslips yet."
+      ]
+    },
+    {
+      "id": "review-a-payslip-card",
+      "title": "Read the period, paid badge, and NPR amounts",
+      "summary": "Each payslip is a card headed by the period name (for example Shrawan 2083) with a Paid or Not paid yet badge. It shows Net pay, Gross pay, and Deductions in NPR. Only your own payslips on locked runs with status Published appear, newest period first; Draft, Final, and Unpublished payslips stay hidden.",
+      "uiTargets": [
+        "Paid",
+        "Not paid yet",
+        "Net pay",
+        "Gross pay",
+        "Deductions"
+      ]
+    },
+    {
+      "id": "open-the-payslip-pdf",
+      "title": "Click Open payslip to view the PDF",
+      "summary": "When the card shows Open payslip, click it to open your payslip PDF in the browser tab. The button is a native link to /api/me/payslips/{id}/document and is served inline as payslip.pdf with private, no-store caching.",
+      "uiTargets": [
+        "Open payslip"
+      ]
+    },
+    {
+      "id": "handle-preparing-pdf-and-step-up",
+      "title": "Wait if the PDF is preparing, and sign in again when asked",
+      "summary": "If the card shows a disabled Preparing PDF button with Ready in a minute. Reload the page., the PDF is still being rendered; reload shortly. Opening the PDF requires a recent sign-in: if your session is old, Business OS sends you to sign in again and returns you to the payslip link. Access is audited as payroll.payslip.downloaded.",
+      "uiTargets": [
+        "Preparing PDF",
+        "Ready in a minute. Reload the page."
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only). Opening a payslip PDF records an audit event.",
+    "toastCopy": "",
+    "redirectPath": "/me/payslips",
+    "downstreamEffects": [
+      "The Paid badge turns on once a salary payout for the payslip is confirmed; it does not change the PDF.",
+      "Opening the PDF after a fresh sign-in is audited and served with no-store headers.",
+      "Anyone other than the employee who owns the payslip gets Not found when requesting the document."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"Your roles do not include payslips.\"?",
+      "answer": "Your account lacks payroll.payslip.read. Every staff role holds it at own scope by default; ask an administrator to check your role or access if it is missing."
+    },
+    {
+      "question": "Why do I see \"No payslips yet.\" even though payroll ran?",
+      "answer": "Only Published payslips on Locked runs belonging to your employee record are shown. HR may not have published them yet, the run may still be Calculated or a trial, or your user account may not be linked to an employee record."
+    },
+    {
+      "question": "Why is the button Preparing PDF and disabled?",
+      "answer": "The PDF is generated in the background after publishing and only becomes downloadable once a clean document version exists. Reload the page after a minute."
+    },
+    {
+      "question": "Why was I asked to sign in again, or why does opening say Not found?",
+      "answer": "The payslip PDF requires a recent sign-in; completing the sign-in returns you to the file. Not found means the payslip is unpublished, belongs to another employee, or its run is no longer locked."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/payroll/how-to-publish-and-unpublish-payslips",
+      "title": "How to publish and unpublish payslips",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "How HR releases and withdraws payslips."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-documents",
+      "title": "How to view and download your shared documents",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open documents HR shared with you."
+    },
+    {
+      "slug": "workspace/people/payroll/how-to-view-my-reviews",
+      "title": "How to view your released performance reviews",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Open released reviews from My record."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read about the My record hub."
+    }
+  ]
+}

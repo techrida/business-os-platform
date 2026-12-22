@@ -1,0 +1,119 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-prepare-and-confirm-a-payment-batch",
+    "title": "How to prepare and confirm a payment batch",
+    "shortTitle": "Confirm a payment batch",
+    "description": "Group recorded bank transfers from one company account into a batch, export the bank file and record the bank outcome.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payables/batches",
+    "sidebarPath": "Finance → Payments → Payment batches",
+    "permissions": ["payables.payout.record", "payables.payout.confirm"],
+    "prerequisites": [
+      "You hold the payables payout record grant to create, export or cancel batches.",
+      "You hold the payables payout confirm grant to record the bank outcome.",
+      "Recorded bank transfers exist that are not already in a batch, all from one active company account."
+    ],
+    "keywords": ["payment batch", "bank file", "bank transfer", "export", "confirm batch", "payout", "proof", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 633,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Batch statuses and warnings\n\nA batch moves through **Draft**, **Exported**, **Confirmed** and **Cancelled**. Exporting creates the bank file but does not confirm that the bank paid; only confirming records each payment's outcome. Until the bank file format is marked confirmed in Settings, a warning says the bank has not confirmed the format. The batch detail warns when a payment lacks proof that passed the virus scan.\n\n## Batch list\n\nThe list shows **Batch**, **From account**, **Payments**, **Total**, **Exported** and **Status**, and links each batch to its detail page.",
+  "steps": [
+    {
+      "id": "open-payment-batches",
+      "title": "Open Finance → Payments → Payment batches",
+      "summary": "The page lists existing batches and shows New batch to staff with payables payout record. Staff with settings finance write or admin settings write also see the Bank file format card to mark the format confirmed or change its confirmation.",
+      "uiTargets": ["Finance → Payments → Payment batches", "New batch", "Bank file format"]
+    },
+    {
+      "id": "create-a-batch",
+      "title": "Click New batch, choose the paying account and tick payments",
+      "summary": "In New payment batch choose one active company account under Paying account. The list shows recorded bank transfers from that account that are not yet in a batch. Tick the payments and click Create batch. The new Draft batch opens at /payables/batches/{id}.",
+      "uiTargets": ["New batch", "New payment batch", "Paying account", "Payments eligible for this account", "Create batch"],
+      "callout": {
+        "tone": "info",
+        "title": "One account, one currency",
+        "body": "A batch can contain payments in one currency only. The API checks eligibility again when the batch is saved."
+      }
+    },
+    {
+      "id": "export-the-bank-file",
+      "title": "Click Export bank file on a Draft batch",
+      "summary": "Export bank file appears for a Draft batch with payables payout record and only when every payment has proof. Confirm in the dialog; the done message reads \"The bank file is ready to download.\" The Bank file panel then offers the file download and the status becomes Exported. Exporting does not confirm payment.",
+      "uiTargets": ["Export bank file", "Bank file", "Download bank file"]
+    },
+    {
+      "id": "confirm-the-batch",
+      "title": "Click Confirm the batch and record each outcome",
+      "summary": "On an Exported batch with payables payout confirm, click Confirm the batch. For every payment choose Outcome Paid or Failed, add an optional Bank reference, and give Reason it failed when Failed. If you prepared the batch and are the only eligible confirmer, fill Reason if you are the only eligible confirmer. Save; only Paid rows receive payment numbers and settle their bills.",
+      "uiTargets": ["Confirm the batch", "Outcome", "Paid", "Failed", "Bank reference", "Reason it failed", "Reason if you are the only eligible confirmer"]
+    },
+    {
+      "id": "cancel-a-batch",
+      "title": "Optionally cancel a Draft or Exported batch",
+      "summary": "With payables payout record, Cancel batch on a Draft or Exported batch returns its payments to the unbatched list. Confirmed batches cannot be cancelled; reverse the individual payments instead.",
+      "uiTargets": ["Cancel batch"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Unbatched recorded payments → Draft batch → Exported → Confirmed (or Cancelled)",
+    "toastCopy": "The bank file is ready to download. / The batch was confirmed. / The batch was cancelled.",
+    "redirectPath": "/payables/batches/[id]",
+    "downstreamEffects": [
+      "Paid rows in a confirmed batch become confirmed payments and settle the bills or payment requests they pay.",
+      "Failed rows do not settle bills and keep their failure reason visible.",
+      "A cancelled batch releases its payments for a new batch.",
+      "The batch detail keeps the bank file download, exported and confirmed timestamps and the payments table."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does confirming say \"Export the bank file before confirming the batch.\"?",
+      "answer": "The batch must be in Exported status before it can be confirmed. Export the bank file first."
+    },
+    {
+      "question": "Why is Export bank file missing or refused with \"Every payment needs proof that passed the virus scan.\"?",
+      "answer": "Export needs a Draft batch, the record grant, and a clean scanned proof file on every payment. Add the missing proof on the payment and return."
+    },
+    {
+      "question": "Why does confirming ask for \"Give a reason when nobody else may confirm this batch.\"?",
+      "answer": "You prepared this batch and no other eligible confirmer exists. Enter the sole-eligible reason before confirming."
+    },
+    {
+      "question": "Why does a batch action say \"This payment batch changed. Reload the page.\"?",
+      "answer": "Someone else changed the batch or one of its payments. Reload the batch page and check its current status before retrying."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/payments-made-overview",
+      "title": "Payments made",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/due-for-payment-overview",
+      "title": "Due for payment",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+      "title": "How do I record a vendor payment (payout) after paying the bank?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/reverse-payout",
+      "title": "How do I reverse a vendor payout?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

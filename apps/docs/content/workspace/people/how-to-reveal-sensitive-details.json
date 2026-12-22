@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-reveal-sensitive-details",
+    "title": "How to reveal your identity numbers and bank accounts",
+    "description": "Reveal your masked PAN, citizenship, SSF, passport, and bank account values from My record using a recent sign-in, then hide them again.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Reveal sensitive details",
+    "estimatedMinutes": 1,
+    "appRoute": "/me/profile",
+    "sidebarPath": "Work → My record → Details",
+    "permissions": [
+      "employee.identifier.read",
+      "employee.bank.read"
+    ],
+    "prerequisites": [
+      "You have an employee record and your role grants employee.identifier.read or employee.bank.read.",
+      "Your sign-in is recent enough for step-up."
+    ],
+    "keywords": [
+      "identity numbers",
+      "PAN",
+      "citizenship",
+      "SSF",
+      "passport",
+      "bank account",
+      "Show",
+      "Hide",
+      "masked",
+      "step-up"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-masked-values",
+      "title": "Open Identity numbers or Bank accounts",
+      "summary": "Go to Work → My record → Details (/me/profile) and find the Identity numbers or Bank accounts panel. Values start masked, showing only the last four digits such as •••• 1234.",
+      "uiTargets": [
+        "Work → My record",
+        "Details",
+        "Identity numbers",
+        "Bank accounts"
+      ]
+    },
+    {
+      "id": "click-show",
+      "title": "Click Show beside the value",
+      "summary": "Click Show next to the masked value. Its accessible label names the field, for example \"Show PAN\" or \"Show Bank account number\".",
+      "uiTargets": [
+        "Show",
+        "Show PAN"
+      ]
+    },
+    {
+      "id": "step-up-if-asked",
+      "title": "Sign in again if prompted",
+      "summary": "If the page shows \"Sign in again to see this.\", click it to re-authenticate, then return and click Show again. The reveal needs a recent sign-in ID token.",
+      "uiTargets": [
+        "Sign in again to see this."
+      ]
+    },
+    {
+      "id": "hide-again",
+      "title": "Read the value and click Hide",
+      "summary": "Read the revealed value, which stays only in the page's component state, then click Hide to mask it again.",
+      "uiTargets": [
+        "Hide"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None (read-only reveal; the full value stays only in component state).",
+    "downstreamEffects": [
+      "The server action uses your own employee id resolved from /v1/me/employee and a fresh ID token.",
+      "The revealed value is never placed in the URL, browser storage, or logs."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does clicking Show show \"Sign in again to see this.\"?",
+      "answer": "Revealing identity or bank values requires a recent sign-in. Click the link to re-authenticate, then return to /me/profile and click Show again."
+    },
+    {
+      "question": "Why is there no Show button on a row?",
+      "answer": "The value may be removed after retention (it shows Removed), the bank account may no longer be active, or the panel may be empty with None recorded. Missing grants also omit the panel data."
+    },
+    {
+      "question": "Why does the reveal say \"Could not show this. Try again.\"?",
+      "answer": "The reveal request failed. Check your connection and click Show again; if you were signed out, sign in again first."
+    },
+    {
+      "question": "Why don't I see the Identity numbers or Bank accounts panel?",
+      "answer": "The API omits values you do not have grant to read; own-scope employee.identifier.read and employee.bank.read are granted to staff by default. Without an employee record the page shows the empty state."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-open-my-record",
+      "title": "How to open My record and review your work",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open the Details tab."
+    },
+    {
+      "slug": "workspace/people/how-to-edit-personal-details",
+      "title": "How to edit your personal details and emergency contact",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit personal details and emergency contact."
+    },
+    {
+      "slug": "workspace/people/how-to-change-profile-and-sign-in",
+      "title": "How to change your profile picture, name and sign-in methods",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Manage your sign-in methods."
+    },
+    {
+      "slug": "workspace/people/my-record",
+      "title": "My Record & My Work overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read about masked values and retention."
+    }
+  ]
+}

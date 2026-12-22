@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Outfit, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
+  <!-- Background -->
+  <rect width="1280" height="720" fill="#f1f5f9"/>
+  <!-- Sidebar (220px) -->
+  <rect x="0" y="0" width="220" height="720" fill="#ffffff"/>
+  <line x1="220" y1="0" x2="220" y2="720" stroke="#e2e8f0" stroke-width="1"/>
+  <!-- Brand -->
+  <rect x="18" y="18" width="28" height="28" rx="8" fill="#2563eb"/>
+  <text x="32" y="37" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">B</text>
+  <text x="56" y="34" fill="#0f172a" font-size="15" font-weight="600">Business OS</text>
+  <text x="56" y="48" fill="#64748b" font-size="10">Himalayan Traders</text>
+  <!-- Nav groups -->
+  <text x="20" y="92" fill="#64748b" font-size="11" font-weight="600">OVERVIEW</text>
+  <text x="20" y="118" fill="#475569" font-size="13" font-weight="500">Dashboard</text>
+  <text x="20" y="156" fill="#64748b" font-size="11" font-weight="600">CRM</text>
+  <text x="20" y="182" fill="#475569" font-size="13" font-weight="500">Customers</text>
+  <!-- Active nav pill: Leads (x=12, y=194, w=196, h=34) -->
+  <rect x="12" y="194" width="196" height="34" rx="8" fill="#eff6ff"/>
+  <text x="20" y="216" fill="#2563eb" font-size="13" font-weight="600">Leads</text>
+  <text x="20" y="250" fill="#475569" font-size="13" font-weight="500">Opportunities</text>
+  <text x="20" y="278" fill="#475569" font-size="13" font-weight="500">Quotations</text>
+  <text x="20" y="306" fill="#475569" font-size="13" font-weight="500">Activities &amp; Tasks</text>
+  <text x="20" y="344" fill="#64748b" font-size="11" font-weight="600">SALES</text>
+  <text x="20" y="370" fill="#475569" font-size="13" font-weight="500">Sales Orders</text>
+  <text x="20" y="398" fill="#475569" font-size="13" font-weight="500">Invoices</text>
+  <text x="20" y="436" fill="#64748b" font-size="11" font-weight="600">PURCHASES</text>
+  <text x="20" y="462" fill="#475569" font-size="13" font-weight="500">Purchase Orders</text>
+  <!-- Sidebar user -->
+  <line x1="0" y1="658" x2="220" y2="658" stroke="#e2e8f0" stroke-width="1"/>
+  <circle cx="32" cy="689" r="15" fill="#eff6ff"/>
+  <text x="32" y="694" text-anchor="middle" fill="#2563eb" font-size="11" font-weight="700">AS</text>
+  <text x="56" y="685" fill="#0f172a" font-size="12" font-weight="600">Aarav Sharma</text>
+  <text x="56" y="700" fill="#64748b" font-size="11">Sales Executive</text>
+
+  <!-- Sticky Header (65px) -->
+  <rect x="220" y="0" width="1060" height="65" fill="#f8fafc"/>
+  <line x1="220" y1="65" x2="1280" y2="65" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="252" y="38" fill="#475569" font-size="13" font-weight="500">Sales · Kathmandu HQ</text>
+  <rect x="920" y="16" width="220" height="33" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+  <text x="936" y="37" fill="#64748b" font-size="12">Jump to screen…  ⌘K</text>
+  <rect x="1156" y="16" width="92" height="33" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="1202" y="37" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="500">Sign out</text>
+
+  <!-- Page Header -->
+  <text x="252" y="114" fill="#0f172a" font-size="24" font-weight="600">Leads</text>
+  <text x="252" y="136" fill="#475569" font-size="14">Track incoming inquiries across Nepal before qualifying them into opportunities.</text>
+  <!-- Primary CTA: + Add lead (x=1112, y=94, w=136, h=40) -->
+  <rect x="1112" y="94" width="136" height="40" rx="8" fill="#2563eb"/>
+  <text x="1180" y="119" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="500">+ Add lead</text>
+
+  <!-- KPI Strip -->
+  <rect x="252" y="158" width="234" height="74" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="272" y="182" fill="#64748b" font-size="12" font-weight="500">Open Leads</text>
+  <text x="272" y="213" fill="#0f172a" font-size="24" font-weight="600">28</text>
+  <rect x="502" y="158" width="234" height="74" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="522" y="182" fill="#64748b" font-size="12" font-weight="500">New This Week</text>
+  <text x="522" y="213" fill="#0f172a" font-size="24" font-weight="600">9</text>
+  <rect x="752" y="158" width="234" height="74" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="772" y="182" fill="#64748b" font-size="12" font-weight="500">Estimated Pipeline</text>
+  <text x="772" y="213" fill="#0f172a" font-size="22" font-weight="600">NPR 1,42,50,000</text>
+  <rect x="1002" y="158" width="246" height="74" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="1022" y="182" fill="#64748b" font-size="12" font-weight="500">Qualified (BS 2083-09)</text>
+  <text x="1022" y="213" fill="#15803d" font-size="24" font-weight="600">6</text>
+
+  <!-- Filter Bar (x=252, y=252, w=996, h=52) -->
+  <rect x="252" y="252" width="320" height="40" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+  <text x="270" y="277" fill="#64748b" font-size="13">Search company, contact, PAN…</text>
+  <rect x="588" y="252" width="144" height="40" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+  <text x="604" y="277" fill="#0f172a" font-size="13">Stage: All  ▾</text>
+  <rect x="744" y="252" width="144" height="40" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+  <text x="760" y="277" fill="#0f172a" font-size="13">Owner: All  ▾</text>
+  <rect x="1142" y="252" width="106" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="1168" y="277" fill="#2563eb" font-size="12" font-weight="600">List</text>
+  <text x="1206" y="277" fill="#64748b" font-size="12" font-weight="500">Board</text>
+
+  <!-- Table Card -->
+  <rect x="252" y="312" width="996" height="364" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="252" y="312" width="996" height="44" rx="12" fill="#f8fafc"/>
+  <line x1="252" y1="356" x2="1248" y2="356" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="276" y="339" fill="#475569" font-size="12" font-weight="600">Lead &amp; Organization</text>
+  <text x="580" y="339" fill="#475569" font-size="12" font-weight="600">Stage</text>
+  <text x="716" y="339" fill="#475569" font-size="12" font-weight="600">Owner</text>
+  <text x="872" y="339" fill="#475569" font-size="12" font-weight="600">BS Date</text>
+  <text x="1116" y="339" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Est. Value (NPR)</text>
+  <text x="1220" y="339" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Source</text>
+
+  <!-- Row 1 -->
+  <line x1="252" y1="420" x2="1248" y2="420" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="276" y="384" fill="#0f172a" font-size="14" font-weight="600">Everest Solar Supplies</text>
+  <text x="276" y="403" fill="#64748b" font-size="12">Bikash Adhikari · PAN 601234567</text>
+  <rect x="580" y="378" width="60" height="24" rx="10" fill="#eff6ff"/>
+  <text x="610" y="394" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="600">New</text>
+  <text x="716" y="394" fill="#475569" font-size="13">Aarav Sharma</text>
+  <text x="872" y="394" fill="#475569" font-size="13">2083-09-05</text>
+  <text x="1116" y="394" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">12,50,000</text>
+  <text x="1220" y="394" text-anchor="end" fill="#64748b" font-size="12">Referral</text>
+
+  <!-- Row 2 -->
+  <line x1="252" y1="484" x2="1248" y2="484" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="276" y="448" fill="#0f172a" font-size="14" font-weight="600">Annapurna Cold Storage</text>
+  <text x="276" y="467" fill="#64748b" font-size="12">Sita Gurung · Pokhara</text>
+  <rect x="580" y="442" width="84" height="24" rx="10" fill="#fffbeb"/>
+  <text x="622" y="458" text-anchor="middle" fill="#b45309" font-size="12" font-weight="600">Contacted</text>
+  <text x="716" y="458" fill="#475569" font-size="13">Prativa KC</text>
+  <text x="872" y="458" fill="#475569" font-size="13">2083-09-03</text>
+  <text x="1116" y="458" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">28,00,000</text>
+  <text x="1220" y="458" text-anchor="end" fill="#64748b" font-size="12">Website</text>
+
+  <!-- Row 3 -->
+  <line x1="252" y1="548" x2="1248" y2="548" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="276" y="512" fill="#0f172a" font-size="14" font-weight="600">Lumbini Agro Mills</text>
+  <text x="276" y="531" fill="#64748b" font-size="12">Ramesh Thapa · Butwal</text>
+  <rect x="580" y="506" width="76" height="24" rx="10" fill="#f0fdf4"/>
+  <text x="618" y="522" text-anchor="middle" fill="#15803d" font-size="12" font-weight="600">Qualified</text>
+  <text x="716" y="522" fill="#475569" font-size="13">Aarav Sharma</text>
+  <text x="872" y="522" fill="#475569" font-size="13">2083-09-01</text>
+  <text x="1116" y="522" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">45,00,000</text>
+  <text x="1220" y="522" text-anchor="end" fill="#64748b" font-size="12">Trade Show</text>
+
+  <!-- Row 4 -->
+  <line x1="252" y1="612" x2="1248" y2="612" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="276" y="576" fill="#0f172a" font-size="14" font-weight="600">Patan Packaging Pvt. Ltd.</text>
+  <text x="276" y="595" fill="#64748b" font-size="12">Niraj Shrestha · Lalitpur</text>
+  <rect x="580" y="570" width="60" height="24" rx="10" fill="#eff6ff"/>
+  <text x="610" y="586" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="600">New</text>
+  <text x="716" y="586" fill="#475569" font-size="13">Prativa KC</text>
+  <text x="872" y="586" fill="#475569" font-size="13">2083-08-29</text>
+  <text x="1116" y="586" text-anchor="end" fill="#0f172a" font-size="13" font-weight="500">8,75,000</text>
+  <text x="1220" y="586" text-anchor="end" fill="#64748b" font-size="12">Phone</text>
+
+  <!-- Pagination -->
+  <text x="276" y="650" fill="#64748b" font-size="12">Showing 1–4 of 28 leads</text>
+  <text x="1220" y="650" text-anchor="end" fill="#475569" font-size="12" font-weight="500">Page 1 of 7  →</text>
+</svg>

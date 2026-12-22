@@ -1,0 +1,72 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/inventory/how-to-configure-stock-rules",
+    "title": "How to configure stock adjustment approvals and blind counts",
+    "shortTitle": "Configure stock rules",
+    "description": "Set the NPR amount above which Management approves stock adjustments, and choose whether stock counts hide the system quantity from the counter.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/inventory/rules",
+    "sidebarPath": "Settings → Inventory → Stock rules",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as a Founder with permission to change company settings."
+    ],
+    "keywords": ["stock adjustments", "management approval", "blind count", "system quantity", "NPR", "inventory"],
+    "lastVerified": "2026-12-21",
+    "order": 443,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-stock-rules",
+      "title": "Open Stock rules",
+      "summary": "In the sidebar, go to Settings → Inventory → Stock rules. The page shows the Stock adjustments and Stock counts cards.",
+      "uiTargets": ["Settings → Inventory → Stock rules"]
+    },
+    {
+      "id": "configure-and-save",
+      "title": "Set the threshold, choose blind counts, and save",
+      "summary": "In Stock adjustments, enter Management also approves above (NPR), or leave it empty so Management approves every adjustment. In Stock counts, tick Hide the system quantity while counting if counters should not see the expected quantity. Click Save on the action bar.",
+      "uiTargets": ["Management also approves above (NPR)", "Hide the system quantity while counting", "Save"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Unsaved stock rules → Saved settings",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/inventory/rules",
+    "downstreamEffects": [
+      "New stock adjustments follow the updated Management approval threshold.",
+      "New stock counts hide or show the system quantity according to the setting.",
+      "The change is recorded in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "What happens if I leave the threshold empty?",
+      "answer": "Management approves every stock adjustment. Entering an amount means Management approves only adjustments worth more than that amount."
+    },
+    {
+      "question": "Does a blind count hide quantities from the reviewer too?",
+      "answer": "No. The person who reviews the count always sees both the counted quantity and the system quantity."
+    },
+    {
+      "question": "Who can change stock rules?",
+      "answer": "Only a Founder with permission to change company settings can open and save this page."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/inventory/stock-rules-overview",
+      "title": "Stock rules overview",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Review both stock rule cards and their effects."
+    }
+  ]
+}

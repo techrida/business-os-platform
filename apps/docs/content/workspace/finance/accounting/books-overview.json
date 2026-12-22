@@ -1,0 +1,127 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/books-overview",
+    "title": "Books and posting exceptions",
+    "shortTitle": "Books and exceptions",
+    "description": "Move the books from Setup to Trial to Live, rebuild and tie out postings, record accountant sign-offs and resolve posting exceptions.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/books",
+    "sidebarPath": "Finance → Ledger → Books",
+    "permissions": ["gl.books.manage", "gl.books.open", "gl.exception.resolve", "gl.account.read"],
+    "prerequisites": [],
+    "keywords": ["books", "setup", "trial", "live", "rebuild", "tie-out", "sign-off", "posting exceptions", "retry", "ignore", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 160,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Books is at Finance → Ledger → Books (/accounting/books). Posting exceptions are linked from Books and open at /accounting/exceptions.",
+    "who": "Finance staff with books management permission set the start date, start trial, rebuild and record sign-offs. Opening the books needs books open permission. Resolving exceptions needs exception resolve permission.",
+    "connectsTo": "Chart of accounts roles and posting rules determine whether documents can post. Every source document generates posting events that the poster turns into journals; any event it cannot place becomes a posting exception."
+  },
+  "stateFlow": [
+    {
+      "label": "Setup",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Set the books start date, clearing roles and examples; enter opening balances."
+    },
+    {
+      "label": "Trial",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Start trial builds a generation from documents; rebuild any time while the books remain in trial."
+    },
+    {
+      "label": "Live",
+      "tone": "success",
+      "branch": "main",
+      "note": "Opening balances freeze and corrections are reversals. The start date is fixed."
+    },
+    {
+      "label": "Posting exception",
+      "tone": "error",
+      "branch": "exception",
+      "note": "A document could not be posted; retry or ignore with a reason."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages settings, trial, rebuilds, sign-offs and can open the books with the open grant."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Records sign-offs and resolves exceptions when granted the relevant grants."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Typically holds books open permission to go live."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can read the books page and sign-off list when granted account read."
+    }
+  ],
+  "makerCheckerNote": "The books page separates duties by grant: managing the trial and rebuilds (gl.books.manage), opening the books (gl.books.open) and resolving exceptions (gl.exception.resolve). Opening the books requires typing OPEN THE BOOKS and is irreversible here.",
+  "keyRules": [
+    {
+      "title": "Books start date and rounding",
+      "body": "Settings sets the Books start date and Rounding tolerance (NPR). The start date is fixed once the books are Live. Start trial needs a books start date and an account for every required role."
+    },
+    {
+      "title": "Trial generations",
+      "body": "Start trial and Rebuild build a trial generation from source documents. A rebuild shows Running, Clean, Not clean or Failed; the last finished generation stays available while a rebuild runs, and only one rebuild can run at a time."
+    },
+    {
+      "title": "Tie-outs",
+      "body": "The last run panel shows its generation, finished time, document, journal and exception counts, and a tie-out table with Check, Ledger, Records and Difference. Download CSV exports the run."
+    },
+    {
+      "title": "Examples must be signed off",
+      "body": "Open the books refuses while settings are still examples, naming missing sign-offs, example accounts with a balance or an active example posting rule set. Recording a sign-off clears the Example mark on that list."
+    },
+    {
+      "title": "Posting exceptions",
+      "body": "Exceptions are filtered by status (Open, Resolved, Ignored) and code: NO_RULE, NO_ACCOUNT, UNBALANCED, PERIOD_CLOSED, PERIOD_NOT_SET_UP, SOURCE_MISSING, EXAMPLE_CONFIG and POSTING_REFUSED_BY_DATABASE. Retry posts again using current rules and accounts; Ignore keeps the document outside the books with a reason."
+    }
+  ],
+  "bodyMarkdown": "## What the Books page shows\n\n**Books** facts: Generation, Books start date, Rounding tolerance, Documents not yet in the books and Examples still to sign off, with a Setup, Trial or Live badge. The header offers **Settings** (while you can manage the books), **Start trial** in Setup, and **Rebuild** plus **Open the books** in Trial.\n\n## Example\n\nFor Himalayan Traders Pvt. Ltd. starting 1 Shrawan 2083, Finance sets the start date, signs off the chart of accounts, starts trial, clears any posting exceptions such as a missing TDS (Tax Deducted at Source) account, records a clean run, then types OPEN THE BOOKS to go Live.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-start-rebuild-and-open-the-books",
+      "title": "How to start, rebuild and open the books",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-resolve-posting-exceptions",
+      "title": "How to resolve posting exceptions",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/opening-balances-overview",
+      "title": "Opening balances",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

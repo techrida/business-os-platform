@@ -1,0 +1,76 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/inventory/item-categories-overview",
+    "title": "Item categories",
+    "shortTitle": "Item categories",
+    "description": "Group stock items under shared accounting and reporting categories, with optional parent categories and active or retired status.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "warehouse", "procurement", "operations_head"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/inventory/categories",
+    "sidebarPath": "Settings → Inventory → Item categories",
+    "permissions": ["catalogue.write"],
+    "prerequisites": [
+      "You are signed in with permission to change the item catalogue."
+    ],
+    "keywords": ["item categories", "stock categories", "catalogue", "parent category", "retire category", "restore category"],
+    "lastVerified": "2026-12-21",
+    "order": 440,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Categories in the item catalogue\n\nItem categories group stock items that share accounts and reports. Each category has a fixed code, a name, an optional parent category, and an Active or Retired status. The table shows how many items use each category.\n\n## Retiring and restoring\n\nRetiring a category stops offering it on new items while existing items keep it. A retired category can be restored later.",
+  "atAGlance": {
+    "where": "Settings → Inventory → Item categories",
+    "who": "Staff with permission to change the item catalogue (Warehouse, Procurement, Operations Head, or Founder) maintain categories.",
+    "connectsTo": "Stock items, item accounts, inventory reports, and stock receiving."
+  },
+  "stateFlow": [
+    { "label": "Active", "tone": "success", "branch": "main", "note": "Offered when creating or editing stock items." },
+    { "label": "Retired", "tone": "warning", "branch": "main", "note": "No longer offered for new items; existing items keep it." },
+    { "label": "Restored", "tone": "info", "branch": "main", "note": "A retired category can be restored to Active." },
+    { "label": "Load error", "tone": "error", "branch": "exception", "note": "Item categories did not load alert." }
+  ],
+  "roleMatrix": [
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can add, edit, retire, and restore categories." },
+    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Maintains categories with catalogue change permission." },
+    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Maintains categories used on purchasing documents." },
+    { "role": "operations_head", "view": true, "create": true, "approve": false, "note": "Reviews and maintains categories with catalogue change permission." }
+  ],
+  "keyRules": [
+    {
+      "title": "Fixed category code",
+      "body": "Code is fixed once added; the dialog note says Fixed once added. Name and Parent category identify the category in lists and on items."
+    },
+    {
+      "title": "Parent categories",
+      "body": "A category can sit under an optional Parent category, shown in the table as an In {parent} note beneath its name."
+    },
+    {
+      "title": "Retire keeps existing items",
+      "body": "Retiring a category stops offering it on new items, but items already in it keep it. The confirmation explains this before you click Retire category."
+    },
+    {
+      "title": "Edit and restore actions",
+      "body": "Editing is available for active categories. A retired category offers Restore {label} to make it active again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/inventory/how-to-add-or-retire-item-category",
+      "title": "How to add or retire an item category",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create, edit, retire, and restore item categories."
+    },
+    {
+      "slug": "workspace/settings/inventory/stock-rules-overview",
+      "title": "Stock rules",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Set stock adjustment approvals and blind count behaviour."
+    }
+  ]
+}

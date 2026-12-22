@@ -1,0 +1,142 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/milestones",
+    "title": "Delivery Milestones and Payment Schedule",
+    "shortTitle": "Milestones",
+    "description": "Track project delivery milestones, sign off work, upload delivery evidence, and follow the payment schedule milestones for each confirmed order.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/milestones",
+    "sidebarPath": "Projects -> Milestones",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "At least one project or confirmed order is shared with your company."
+    ],
+    "keywords": [
+      "milestones",
+      "delivery",
+      "payment schedule",
+      "order",
+      "evidence",
+      "sign off"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Project delivery milestones\n\nThe page title is **Your milestones**. Each project card shows the project code and name, a status badge, the completion percentage, and its milestones with due dates and deliverables. Use **Sign off** on a milestone that needs your acceptance. Use **Upload evidence** under **Shared files** to send delivery evidence to the company.\n\n### Payment schedule milestones\n\nThe section lede says **Each confirmed order is billed in milestones. Open an order to see them.** The order list has columns **Order**, **Confirmed**, **Total**, and **Milestones**, for example **2 of 3 invoiced**. If no orders exist yet, the page says **No orders yet**.\n\n### Order page\n\nOpen an order to see **Order {number}**, the order total, and a table with columns **Milestone**, **Share**, **Amount**, **Planned**, **Status**, and **Invoice**. Statuses are **Upcoming**, **Reached**, and **Invoiced**. An invoiced row links to the invoice and shows its due date.",
+  "atAGlance": {
+    "where": "Customer Portal -> Projects -> Milestones tab",
+    "who": "Any signed-in customer portal user. Sign-off and upload buttons depend on your account.",
+    "connectsTo": "Projects, Order pages, Invoices, and Home to-do items."
+  },
+  "stateFlow": [
+    {
+      "label": "Planned",
+      "tone": "neutral",
+      "branch": "main"
+    },
+    {
+      "label": "In progress",
+      "tone": "info",
+      "branch": "main"
+    },
+    {
+      "label": "Delivered",
+      "tone": "info",
+      "branch": "main",
+      "note": "Ready for your sign-off when required."
+    },
+    {
+      "label": "Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Signed off by your company."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "error",
+      "branch": "exception"
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Two milestone sections",
+      "body": "Project delivery milestones show work progress. Payment schedule milestones show how each confirmed order is billed."
+    },
+    {
+      "title": "Sign-off is recorded once",
+      "body": "After sign-off, the milestone shows Accepted and your project progress updates."
+    },
+    {
+      "title": "Orders appear after confirmation",
+      "body": "A payment schedule appears once you accept a quotation and the company confirms the order."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why is there no Sign off button on a milestone?",
+      "answer": "The milestone may not require your sign-off, may already be accepted or cancelled, the project may be completed, or your account is not enabled for sign-off."
+    },
+    {
+      "question": "Why do I see No orders yet?",
+      "answer": "Orders appear after you accept a quotation and the company confirms the order. Check again after the company confirms it."
+    },
+    {
+      "question": "Why are some project milestones missing?",
+      "answer": "If some projects could not be loaded, a warning appears at the top. Refresh the page to try again."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review every project delivery milestone with its status, due date, and deliverables.",
+      "Sign off a milestone when your account is enabled for sign-off and the milestone requires your acceptance.",
+      "Upload delivery evidence for a project when your account is enabled to share files.",
+      "Open a confirmed order to see its payment schedule milestones, share, amount, planned date, and linked invoice."
+    ],
+    "staysInternal": [
+      "How the company links accepted work to billing and prepares invoices.",
+      "Internal delivery planning and review notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/sign-off-a-project-milestone",
+      "title": "Sign off a project milestone",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Confirm acceptance of a delivered milestone."
+    },
+    {
+      "slug": "portal/customer/track-delivery-milestones-and-upload-evidence",
+      "title": "Track delivery milestones and upload evidence",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Review project cards and share delivery evidence."
+    },
+    {
+      "slug": "portal/customer/read-order-payment-schedule",
+      "title": "Read an order payment schedule",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand the billing milestones on an order."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Open the invoice linked to a billing milestone."
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "frontmatter": {
+    "slug": "workspace/work/memos",
+    "title": "Memos",
+    "description": "Prepare internal memos on company letterhead, choose signers in order, autosave drafts, download PDFs, and submit for multi-step approval.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "work",
+    "roles": [
+      "all-staff",
+      "management",
+      "founder",
+      "hr"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 90,
+    "status": "published",
+    "mediaStatus": "text-only",
+    "shortTitle": "Memos",
+    "estimatedMinutes": 5,
+    "appRoute": "/memos",
+    "sidebarPath": "Work → Memos",
+    "permissions": [
+      "memo.read",
+      "memo.create",
+      "memo.update"
+    ],
+    "prerequisites": [
+      "Your role grants memo.read to see memos in scope and memo.create to prepare new ones."
+    ],
+    "keywords": [
+      "memo",
+      "letterhead",
+      "sign-off",
+      "approver",
+      "recommender",
+      "PDF",
+      "draft",
+      "submit",
+      "approval route",
+      "BS date",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "## List, create, and detail screens\n\n**/memos** lists memos you can read with KPI cards for All memos, Drafts, Waiting for approval, Returned, and Approved, plus search, Status filter, and a 20-row cursor pager. **/memos/new** is a live-preview form that autosaves a working copy as you type. **/memos/[id]** shows the saved memo, approval tracker, route preview, and audit timeline when open.\n\n## Sign-off order and the approval route\n\nA memo names **Prepared by** (locked to you), optional **Recommended by** rows (up to 20, blank rows ignored), and **Approved by**. Candidates are limited to people who can decide approvals, and Approved by is narrowed by the Memo approver workflow. Signers are approved in the order you list them.\n\n## What changed from Phase 1\n\nNew memos cannot upload files. The Attachments panel is read-only and lists historical Phase 1 files only. Legacy Phase 1 memos without a template show Title and Details and may show a recorded test amount. Internal memos carry no money.",
+  "atAGlance": {
+    "where": "Work → Memos (/memos), /memos/new, and /memos/[id]",
+    "who": "Staff prepare and read their own memos; approvers with memo.read at all scope see all memos; only the creator can discard a draft.",
+    "connectsTo": "Inbox for approvals, the company directory for departments and people, and the Memo approver workflow for eligible approvers."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable; visible only to its creator. Can be discarded by the creator."
+    },
+    {
+      "label": "Submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Locked while the approval request is open."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Editable again; resubmitting creates a fresh route."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Locked and read-only."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Locked and read-only."
+    },
+    {
+      "label": "Blocked",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Shown when the approval request status is blocked; an administrator must fix the route."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Soft-deleted by the creator; hidden from all reads."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates and reads own memos by default."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approvers can decide memos assigned to them and read memos in scope."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares memos; deciding needs an approver grant."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Founder holds memo.read at all scope and can be named Approved by."
+    }
+  ],
+  "makerCheckerNote": "The creator, editors, submitters, and attachment uploaders are on the separation-of-duties list and cannot decide the memo. With distinct approvers on, one person cannot approve two steps of the same memo.",
+  "keyRules": [
+    {
+      "title": "Drafts are private",
+      "body": "Only the creator can open a draft or returned memo; anyone else gets 404."
+    },
+    {
+      "title": "Only draft or returned memos change",
+      "body": "Editing, submitting, or discarding another status returns 409 with A memo in status … cannot be changed or submitted."
+    },
+    {
+      "title": "Signers must be able to approve",
+      "body": "Recommended by and Approved by list only people with live approval rights. Approved by is narrowed by the Memo approver workflow, defaulting to the department head and falling back to the Founder."
+    },
+    {
+      "title": "No file upload on new memos",
+      "body": "The form has no upload control. The Attachments panel shows historical Phase 1 files only and says new files cannot be added to a memo."
+    },
+    {
+      "title": "No money on new memos",
+      "body": "Internal memos carry no money. Legacy Phase 1 memos may show a recorded test amount."
+    },
+    {
+      "title": "Numbering and dates follow BS",
+      "body": "Saved memos get a MEMO-… number and dates use Bikram Sambat (BS: Nepali calendar), for example 15 Shrawan 2083."
+    },
+    {
+      "title": "Autosave keeps a working copy",
+      "body": "Unsaved typing stays in a per-account working copy. Conflicts show Draft changed elsewhere and must be resolved before saving."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/work/how-to-create-memo",
+      "title": "How to create and submit a memo",
+      "type": "how-to",
+      "estimatedMinutes": 5,
+      "description": "Fill the letterhead form, check the route, and submit."
+    },
+    {
+      "slug": "workspace/work/how-to-edit-returned-memo",
+      "title": "How to edit a returned memo and resubmit",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Apply changes and resubmit with a recalculated route."
+    },
+    {
+      "slug": "workspace/work/how-to-delete-draft-memo",
+      "title": "How to delete a draft memo",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Discard an unsubmitted draft permanently."
+    },
+    {
+      "slug": "workspace/work/how-to-download-print-memo-pdf",
+      "title": "How to download or print a memo as PDF",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Export the letterhead paper or print it on A4."
+    },
+    {
+      "slug": "workspace/work/how-to-search-memos",
+      "title": "How to search and filter memos",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Find memos by number, title, owner, or status."
+    },
+    {
+      "slug": "workspace/work/inbox",
+      "title": "Inbox & Approvals overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See how approvers decide submitted memos."
+    }
+  ]
+}

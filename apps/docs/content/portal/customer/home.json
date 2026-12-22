@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/home",
+    "title": "Customer Portal Home and to-do list",
+    "shortTitle": "Home & to-do",
+    "description": "See what needs your attention on the Customer Portal Home page: quotations awaiting your answer, invoices to pay, open projects, and recently shared documents.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/",
+    "sidebarPath": "Home",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal with your company account."
+    ],
+    "keywords": [
+      "customer portal",
+      "home",
+      "to do",
+      "quotations",
+      "invoices",
+      "projects",
+      "documents"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What appears on Home\n\nThe Home page brings together three sections: **To do**, **Your projects**, and **Recent documents**.\n\n### To do\n\nThe heading shows the count, for example **To do (2)**. Customer to-do items include:\n\n- **Quotation waiting for your answer** - opens the quotation so you can review and respond.\n- **Open invoice or debit note** - shows the open amount and due timing, with the action **Send payment proof** opening the payment form for that invoice.\n- **Change request needs your approval** - shown to company portal administrators, with the project and price impact.\n- **UAT package ready for sign-off** - shown to company portal administrators, linking to the project UAT tab.\n\nWhen nothing is waiting, the list says **Nothing needs you right now.**\n\n### Your projects\n\nEach open project links to its project page and shows the project code, status, and percentage of milestones signed off. Select **All projects** to open the full project list. If there are no open projects, the section says **No open projects.**\n\n### Recent documents\n\nRecently shared project documents are listed with the project name and date. Select a document to open the project. If none have been shared, the section says **No documents yet.**",
+  "atAGlance": {
+    "where": "Customer Portal -> Home",
+    "who": "Any signed-in customer portal user. Company portal administrators see two extra approval items in the to-do list.",
+    "connectsTo": "Quotations, Projects, Milestones, Invoices, Payments, and shared project documents."
+  },
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "To-do list is action-first",
+      "body": "Each row names the item, shows the key amount or detail, and offers the next action such as Review, Open, or Send payment proof."
+    },
+    {
+      "title": "Empty list is normal",
+      "body": "When no action is waiting, the To do (0) section says \"Nothing needs you right now.\""
+    },
+    {
+      "title": "Admin approval items",
+      "body": "Change requests that need your approval and UAT packages ready for sign-off appear in the to-do list only for company portal administrators."
+    }
+  ],
+  "stateFlow": [],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I not see change requests or UAT sign-off items in my to-do list?",
+      "answer": "Those approval items appear only for company portal administrators. Ask your portal administrator if you need approval access."
+    },
+    {
+      "question": "Why is the To do list empty?",
+      "answer": "Nothing is waiting for your response. The list fills again when a quotation needs an answer, an invoice is open, or an approval is assigned to your administrator account."
+    },
+    {
+      "question": "Why are the projects and documents sections missing?",
+      "answer": "If project information cannot be loaded just now, those sections are hidden. Refresh the page or try again later."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See quotations that are waiting for your answer and open one to review it.",
+      "See open invoices and debit notes, with the amount still due and a shortcut to send payment proof.",
+      "Browse your open projects, milestone progress, and recently shared documents.",
+      "Company portal administrators also see change requests and UAT packages that need their approval."
+    ],
+    "staysInternal": [
+      "Draft quotations, internal review notes, and pricing checks before a document is sent to you.",
+      "How our team prepares deliveries, invoices, and project updates behind each record."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/quotations",
+      "title": "Your Quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Review every quotation sent to your company and its status."
+    },
+    {
+      "slug": "portal/customer/projects",
+      "title": "Your Projects",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Browse projects shared with your company."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "View invoices, balances, and tax invoice PDFs."
+    },
+    {
+      "slug": "portal/customer/navigation-profile",
+      "title": "Portal Navigation and Account Menu",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find every top bar link, profile menu, and install option."
+    }
+  ]
+}

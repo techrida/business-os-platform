@@ -1,0 +1,158 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+    "title": "How do I enter a vendor bill for a PO or without an order?",
+    "shortTitle": "Enter a vendor bill",
+    "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "accountant",
+      "founder"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/payables/bills/new",
+    "sidebarPath": "Purchasing → Bills → New bill",
+    "permissions": [
+      "payables.bill.enter"
+    ],
+    "prerequisites": [
+      "You hold payables.bill.enter.",
+      "The vendor exists and the invoice PDF or image is ready.",
+      "VAT (Value Added Tax) codes and expense accounts are configured."
+    ],
+    "keywords": [
+      "new bill",
+      "enter vendor bill",
+      "invoice upload",
+      "expense account",
+      "VAT",
+      "TDS",
+      "withholding",
+      "PO bill"
+    ],
+    "order": 72
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-vendor-and-order",
+      "title": "Choose the vendor and optional purchase order",
+      "summary": "Go to Purchasing → Bills → New bill, or click Enter bill on a PO page to prefill /payables/bills/new?po={id}. Pick Vendor (search \"Search a vendor by name or PAN\"; read-only when opened from a PO) and optionally Purchase order — picking an order reloads the page with its lines.",
+      "uiTargets": [
+        "Vendor invoice",
+        "Vendor",
+        "Purchase order"
+      ]
+    },
+    {
+      "id": "fill-invoice-identity",
+      "title": "Enter the invoice number and date",
+      "summary": "Fill Vendor invoice number and Invoice date (AD: Gregorian date, defaults today in Kathmandu, maximum today).",
+      "uiTargets": [
+        "Vendor invoice number",
+        "Invoice date (AD)"
+      ]
+    },
+    {
+      "id": "upload-invoice",
+      "title": "Upload the invoice file",
+      "summary": "Under Invoice file choose or drop the file (\"Drop the invoice here or choose a file\") and click Upload invoice. Toast: \"Invoice uploaded\". Note: \"The invoice file must pass its checks before the bill can be submitted for approval.\"",
+      "uiTargets": [
+        "Invoice file",
+        "Upload invoice"
+      ]
+    },
+    {
+      "id": "fill-invoice-lines",
+      "title": "Fill the invoice lines",
+      "summary": "For each line enter Quantity, Unit price, choose the VAT treatment, pick an Expense account (search by code or name) and optional Withholding (\"No withholding\" or a TDS: Tax Deducted at Source code). Add or remove lines up to 200.",
+      "uiTargets": [
+        "Invoice lines",
+        "Quantity",
+        "Unit price",
+        "VAT",
+        "Expense account",
+        "Withholding",
+        "Add a line"
+      ]
+    },
+    {
+      "id": "create-bill",
+      "title": "Click Create bill",
+      "summary": "Create bill enables once the invoice upload is ready. Click it to open /payables/bills/{id}?created=1 with the banner \"The bill was created.\"",
+      "uiTargets": [
+        "Create bill"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft bill",
+    "toastCopy": "The bill was created.",
+    "redirectPath": "/payables/bills/{id}?created=1",
+    "downstreamEffects": [
+      "The platform calculates net, VAT, withholding and totals; bill currency is NPR and kind is bill in this UI.",
+      "A PO-linked bill is matched against the order and confirmed receipts; a no-order bill needs no match.",
+      "You can now match, submit for approval or replace an unclean invoice file."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not create the bill because of the invoice upload?",
+      "answer": "The invoice file is required before Create bill (\"Upload the invoice file before creating the bill.\"). It must be a PDF, image, Office document or CSV up to 25 MB, and the vendor must be chosen first (\"Choose a vendor before uploading the invoice.\")."
+    },
+    {
+      "question": "Why does the form refuse my invoice date or number?",
+      "answer": "Invoice date cannot be after today (BILL_DATE_IN_FUTURE: \"Choose a valid invoice date.\") and the invoice number must be 1 to 64 characters. The same vendor and invoice number in the same fiscal year is refused with DUPLICATE_BILL."
+    },
+    {
+      "question": "Why is a vendor or PO not accepted?",
+      "answer": "A PO must be Issued, Partly received or Fully received (\"This purchase order cannot be billed in its current status.\" / PO_NOT_BILLABLE) and belong to the chosen vendor (\"The purchase order is for another vendor…\"); lines must fit the PO (\"A line does not fit the purchase order…\"). Only NPR bills can be keyed in for now."
+    },
+    {
+      "question": "Why do I get VAT or expense account errors?",
+      "answer": "With no VAT codes the page says \"No VAT codes are set up yet. Ask an administrator before entering a bill.\" With no expense accounts it says \"No expense accounts yet\". A retired account returns 422 EXPENSE_ACCOUNT_INVALID: \"This account was retired or is not one of this company's expense accounts. Choose an active account.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/bills/how-to/triage-bill-inbox",
+      "title": "How do I turn a bill inbox submission into a bill (or reject it)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Check a Vendor Portal invoice submission in Bill inbox, then create a bill from it or reject it with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/submit-bill-approval",
+      "title": "How do I submit a bill for approval?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send a matched or exception-approved bill for approval and have a different person decide it in Work Inbox."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/replace-invoice-file",
+      "title": "How do I replace an invoice file that failed its scan?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Upload a replacement invoice file on a draft bill whose file failed its virus scan while keeping keyed lines intact."
+    },
+    {
+      "slug": "workspace/purchasing/bills/overview",
+      "title": "Bill Inbox & Vendor Bills",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
+    }
+  ]
+}

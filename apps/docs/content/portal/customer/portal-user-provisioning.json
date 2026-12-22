@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/portal-user-provisioning",
+    "title": "From your first invitation to managing colleagues",
+    "shortTitle": "Portal user setup",
+    "description": "Understand how the company invites your first portal administrator and how that administrator then invites and manages colleagues in Users.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/users",
+    "sidebarPath": "Users",
+    "permissions": [],
+    "prerequisites": [
+      "The company has your contact details and has invited your company to the Customer Portal."
+    ],
+    "keywords": [
+      "portal invitation",
+      "first admin",
+      "portal access",
+      "company users",
+      "vendor access"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 370,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "company-prepares-access",
+      "title": "The company prepares portal access",
+      "summary": "Before the first invitation, the company confirms your company account and its verification. The first invitation is for a portal administrator, and later invitations can be for portal users.",
+      "uiTargets": [
+        "Customer Portal"
+      ]
+    },
+    {
+      "id": "receive-invitation",
+      "title": "Open your invitation and sign in",
+      "summary": "Follow the invitation link, sign in, and land on the Customer Portal Home page.",
+      "uiTargets": [
+        "Home"
+      ]
+    },
+    {
+      "id": "open-users",
+      "title": "Open Users as the first administrator",
+      "summary": "As the first portal administrator, select Users in the top bar to open Company users.",
+      "uiTargets": [
+        "Users",
+        "Company users"
+      ]
+    },
+    {
+      "id": "invite-colleagues",
+      "title": "Invite your colleagues",
+      "summary": "Select Invite user, fill First name, Last name, Email, and Role (Customer user or Customer admin), and select Send invitation. A toast says Invitation sent.",
+      "uiTargets": [
+        "Invite user",
+        "Send invitation"
+      ]
+    },
+    {
+      "id": "manage-colleagues",
+      "title": "Manage roles and access",
+      "summary": "Use Change role, Deactivate or Reactivate, and Cancel invitation on each row. Self changes and removing the last active administrator are protected.",
+      "uiTargets": [
+        "Change role",
+        "Deactivate",
+        "Reactivate",
+        "Cancel invitation"
+      ]
+    },
+    {
+      "id": "vendor-parallel",
+      "title": "Vendor Portal contacts follow a similar start",
+      "summary": "A vendor contact receives a Vendor Portal invitation and first completes vendor onboarding. The Vendor Portal does not have a self-service users screen; contact the company for another vendor user.",
+      "uiTargets": [
+        "Vendor Portal"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Invited -> Active after first sign-in",
+    "toastCopy": "Invitation sent.",
+    "redirectPath": "/users",
+    "downstreamEffects": [
+      "The first portal administrator can manage colleagues in Users.",
+      "Invited colleagues receive an email link and show as Invited until they sign in.",
+      "Vendor contacts invited by the company complete onboarding before using RFQ and purchase order pages."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my first invitation blocked?",
+      "answer": "The company may still be completing its checks on your account, or the account owner may need to invite the first administrator. Contact your company contact for the current status."
+    },
+    {
+      "question": "Why do I not see Users after signing in?",
+      "answer": "Users is available only to company portal administrators. Ask the person who invited you to give you that role if you need it."
+    },
+    {
+      "question": "How does a second vendor contact get access?",
+      "answer": "The Vendor Portal has no self-service user management. Ask the company contact who works with your company to invite another vendor contact."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Sign in from your portal invitation link and open the Customer Portal.",
+      "As a company portal administrator, invite colleagues and manage their roles and access in Users.",
+      "Use the same sign-in path as a vendor contact who receives a Vendor Portal invitation."
+    ],
+    "staysInternal": [
+      "How the company prepares your company account before sending the first invitation.",
+      "Internal staff steps for granting portal access."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/manage-company-portal-users",
+      "title": "Invite or manage company portal users",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Run every user action in Users."
+    },
+    {
+      "slug": "portal/customer/users",
+      "title": "Company Portal Users",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Understand roles, statuses, and protections."
+    },
+    {
+      "slug": "portal/vendor/complete-vendor-onboarding-kyc",
+      "title": "Complete vendor onboarding and upload documents",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "What a newly invited vendor contact does next."
+    }
+  ]
+}

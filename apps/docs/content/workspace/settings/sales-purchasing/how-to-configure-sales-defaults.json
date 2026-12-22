@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/sales-purchasing/how-to-configure-sales-defaults",
+    "title": "How to configure sales defaults",
+    "shortTitle": "Configure sales defaults",
+    "description": "Set the default lead owner, quotation validity, deal-won evidence, billing schedules, delivery hold limits, and lost reasons for new sales records.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/sales",
+    "sidebarPath": "Settings → Sales and purchasing → Sales",
+    "permissions": ["admin.settings.write"],
+    "prerequisites": [
+      "You are signed in as a Founder with permission to change company settings."
+    ],
+    "keywords": ["sales defaults", "lead owner", "quotation validity", "billing schedule", "delivery hold", "lost reasons", "NPR"],
+    "lastVerified": "2026-12-21",
+    "order": 411,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-sales-settings",
+      "title": "Open Sales settings",
+      "summary": "In the sidebar, go to Settings → Sales and purchasing → Sales. The page shows cards for Lead owner, Quotations, Winning a deal, Billing schedule, Delivery holds, and Lost reasons.",
+      "uiTargets": ["Settings → Sales and purchasing → Sales"]
+    },
+    {
+      "id": "set-lead-owner",
+      "title": "Choose the default lead owner",
+      "summary": "Under Lead owner, pick a person in Default owner. New leads without an owner of their own, such as website leads, go to that person. Clear the box to follow the Sales head again.",
+      "uiTargets": ["Lead owner", "Default owner"],
+      "callout": {
+        "tone": "info",
+        "title": "Leaving the picker empty",
+        "body": "Nobody chosen means the Sales head shown on the card receives unowned leads. Clearing the box restores that fallback."
+      }
+    },
+    {
+      "id": "set-quotation-and-deal-defaults",
+      "title": "Set quotation validity, win evidence, and hold limits",
+      "summary": "Under Quotations, enter Quotation validity (days) from 1 to 365. Under Winning a deal, choose the Evidence before an opportunity is won option. Under Delivery holds, enter the Management releases holds above (NPR) amount.",
+      "uiTargets": ["Quotation validity (days)", "Evidence before an opportunity is won", "Management releases holds above (NPR)"]
+    },
+    {
+      "id": "complete-billing-schedules",
+      "title": "Complete each default billing schedule to 100%",
+      "summary": "Under Billing schedule, edit the rows for Goods, Services, and Goods and services. Each row has Label, Percent, and Billed when (for example, advance, milestone, after acceptance, on delivery, on a date, or manual). Use Add row (up to 12) or Remove row until Total reads 100% of 100%.",
+      "uiTargets": ["Default billing schedule", "Goods", "Services", "Goods and services", "Total {x}% of 100%"],
+      "callout": {
+        "tone": "warning",
+        "title": "Schedules must total 100%",
+        "body": "If a schedule does not total 100%, saving is blocked with a message naming the schedule that needs fixing."
+      }
+    },
+    {
+      "id": "review-lost-reasons-and-save",
+      "title": "Manage lost reasons and save",
+      "summary": "Review or adjust the Lost reasons panel, then use the sticky action bar to confirm there are no unsaved changes left and click Save. Discard reverts everything changed on the page.",
+      "uiTargets": ["Lost reasons", "Save", "Discard"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Unsaved sales defaults → Saved settings",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/sales",
+    "downstreamEffects": [
+      "New unowned leads follow the chosen default owner or the Sales head fallback.",
+      "New quotations use the configured validity period.",
+      "New sales orders use the default billing schedule for their kind.",
+      "Delivery hold releases follow the Management threshold and role rules."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Save blocked with a billing schedule message?",
+      "answer": "Each default billing schedule must add up to exactly 100%. Adjust the Percent values or row set until the Total indicator reads 100% of 100%, then save again."
+    },
+    {
+      "question": "What happens if I clear Default owner?",
+      "answer": "Clearing the picker makes unowned new leads fall back to the Sales head, which the card shows as the current fallback. You can pick a specific person again at any time."
+    },
+    {
+      "question": "Why did I get a stale notice when saving?",
+      "answer": "Settings are versioned. If another person saved a change first, the page refuses the save and asks you to reload so you see the latest version before editing."
+    },
+    {
+      "question": "Who can release a held delivery?",
+      "answer": "Finance can release a held delivery worth up to and including the threshold configured here. Above it, only Management or the Founder can release it, and the person who created the order never can."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/sales-purchasing/sales-settings-overview",
+      "title": "Sales settings overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See how each sales card and rule works together."
+    },
+    {
+      "slug": "workspace/settings/sales-purchasing/how-to-configure-purchasing-rules",
+      "title": "How to configure purchasing rules and approval bands",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Configure sourcing, bill matching, PO terms, and approval limits."
+    }
+  ]
+}

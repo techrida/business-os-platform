@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/vendors/how-to/grant-portal-access",
+    "title": "How do I invite a vendor contact to the vendor portal?",
+    "shortTitle": "Invite vendor to portal",
+    "description": "Choose or create a vendor contact with an email address and grant Vendor Portal access as administrator.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/vendors/[id]",
+    "sidebarPath": "Purchasing → Vendors → Portal access",
+    "permissions": [
+      "vendor.write"
+    ],
+    "prerequisites": [
+      "You hold vendor.write.",
+      "The vendor status is Approved or KYC pending.",
+      "A contact exists for the vendor and has an email address (or you can create one inline)."
+    ],
+    "keywords": [
+      "vendor portal",
+      "portal access",
+      "invite vendor",
+      "portal administrator",
+      "contact email"
+    ],
+    "order": 20
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "choose-contact",
+      "title": "Choose the contact in the Portal access panel",
+      "summary": "Open Portal access and pick a Contact by name or email (\"This person gets an invitation to the vendor portal and becomes its administrator.\"). Contacts without an email are disabled with \"Add an email to this contact to invite them\". If nobody matches, choose Create \"<typed>\" to create the contact inline.",
+      "uiTargets": [
+        "Portal access",
+        "Contact",
+        "Create"
+      ]
+    },
+    {
+      "id": "grant-access",
+      "title": "Click Grant portal access",
+      "summary": "Click Grant portal access. Toast: \"Portal access granted. An invitation was sent to {email}.\" When mail was not sent it reads \"Portal access granted to {email}. No invitation email was sent.\"",
+      "uiTargets": [
+        "Grant portal access"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Contact becomes Vendor Portal administrator; invitation sent",
+    "toastCopy": "Portal access granted. An invitation was sent to {email}.",
+    "redirectPath": "/vendors/[id]",
+    "downstreamEffects": [
+      "The contact can sign in to the Vendor Portal to upload RFQ quotations and invoices.",
+      "While the vendor is KYC pending, the portal contact can only complete onboarding."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my contact disabled in the picker?",
+      "answer": "Portal access needs an email address. Contacts without one are disabled with \"Add an email to this contact to invite them\" — add the email under Contacts first, or choose Create \"<typed>\" to add a new contact inline."
+    },
+    {
+      "question": "Why does it say the sign-in service is not set up?",
+      "answer": "Portal invitations depend on the identity provider being configured. The error \"The sign-in service is not set up for portal invitations yet. Nothing was changed; ask an administrator.\" returns 503 idp_not_configured."
+    },
+    {
+      "question": "Why is Portal access refused for this vendor?",
+      "answer": "Only Approved or KYC pending vendors can grant portal access (\"Portal access needs an approved vendor, or one that is waiting for KYC…\"). Reload if the vendor status changed, and choose a contact (\"Choose which contact gets portal access.\")."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/vendors/how-to/add-vendor-contact",
+      "title": "How do I add a vendor contact or change the primary contact?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Add a contact to a vendor, validate its phone numbers and promote a contact to primary contact."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/submit-kyb-review",
+      "title": "How do I start and submit a vendor's KYB review?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Start a KYB case, upload the required documents, submit the case for review and send the vendor for review."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/how-to/approve-suspend-vendor",
+      "title": "How do I approve, suspend, block, archive or discard a vendor?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Use the vendor lifecycle actions with required reasons, separation of duties and KYB or tax-clearance checks."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/convert-vendor-submission",
+      "title": "How do I convert a vendor portal submission into a quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Convert a clean, on-time Vendor Portal submission from the Vendor submissions panel into a quotation."
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors & Verification",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Manage the vendor register, onboarding, KYB verification, bank accounts with maker-checker, portal access and vendor lifecycle."
+    }
+  ]
+}

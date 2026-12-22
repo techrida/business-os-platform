@@ -1,0 +1,148 @@
+{
+  "frontmatter": {
+    "slug": "roles/procurement-and-warehouse",
+    "title": "Procurement and warehouse role quickstart",
+    "shortTitle": "Procurement & warehouse",
+    "description": "First-day guide for Procurement, Warehouse, Operations Officer, Operations Head and Vendor Portal users: requests, RFQs, POs, receiving, bills and handoffs.",
+    "type": "quickstart",
+    "app": "shared",
+    "module": "getting-started",
+    "roles": ["procurement", "warehouse", "operations_officer", "operations_head", "vendor_user"],
+    "estimatedMinutes": 6,
+    "appRoute": "/procurement/requests",
+    "sidebarPath": "Purchasing → Purchase requests",
+    "permissions": ["procurement.pr.create", "procurement.sourcing", "procurement.receipt.confirm"],
+    "prerequisites": [],
+    "keywords": ["procurement", "warehouse", "operations officer", "operations head", "vendor portal", "quickstart", "PR", "RFQ", "PO", "receiving", "GRN", "3-way match", "checklist"],
+    "lastVerified": "2026-12-21",
+    "order": 3,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Workspace staff see Overview, Work (Inbox, Memos, Timesheets, Expenses, My record), Purchasing (Purchase requests, RFQs, Purchase orders, Bills, Vendors), Inventory (Stock, Items, Receiving), Projects as team members, and any Settings opened by their grants. Vendor users work only in the Vendor Portal at /vendor: Home, RFQs, Purchase orders, Bills, Deliveries and Account. Live grants decide the exact menu.",
+    "who": "Procurement runs purchase requests, RFQs, quote comparison, recommendations, commitment submission, PO issue and vendor bank proposals. Warehouse records and confirms Receiving against issued POs and works stock. Operations Officers raise purchase requests (including emergency requests). Operations Heads approve department requests and act as project and timesheet fallback approvers. Vendor users respond to RFQs, acknowledge or report on POs, submit bills and propose bank details.",
+    "connectsTo": "Requesting departments (Operations Officer and any staff requester), Finance and Accountant (approvals, vendor bank verification, bills, payouts), Management and Founder (higher bands), and Warehouse (receipts)."
+  },
+  "checklist": [
+    {
+      "id": "learn-navigation",
+      "title": "Find Purchasing, Inventory and Receiving",
+      "href": "/docs/getting-started/navigation-and-search",
+      "summary": "Open Purchasing → Purchase requests, Receiving under Inventory, and Work → Inbox; use header search to find a PO number in seconds."
+    },
+    {
+      "id": "review-maker-checker",
+      "title": "Understand separation of duties on purchases",
+      "href": "/docs/getting-started/maker-checker-approvals-explained",
+      "summary": "A requester cannot approve their own PR, bank proposers cannot verify details, and bill preparers cannot approve their own bill."
+    },
+    {
+      "id": "check-nepal-tax",
+      "title": "Check PAN, VAT and TDS basics",
+      "href": "/docs/getting-started/nepal-fiscal-year-pan-vat-guide",
+      "summary": "Confirm 9-digit PAN for Nepal vendors, 13% default VAT, TDS_SERVICE and TDS_GOODS codes, and the approval bands."
+    },
+    {
+      "id": "walk-a-purchase-order",
+      "title": "Walk through an approval and issued PO",
+      "href": "/docs/workspace/purchasing/po-approval",
+      "summary": "Review how an approved commitment becomes a draft PO, then is issued with a PDF and vendor acknowledgement."
+    },
+    {
+      "id": "practice-vendor-rfq",
+      "title": "See the Vendor Portal RFQ and bid flow",
+      "href": "/docs/portal/vendor/rfq-and-bids",
+      "summary": "Understand what vendors see when you invite them to an RFQ, submit a quote, and how their submission reaches your Bill inbox."
+    },
+    {
+      "id": "know-finance-handoff",
+      "title": "Know when Finance takes over",
+      "href": "/docs/roles/finance-and-accounting",
+      "summary": "Match exceptions, bill approvals, vendor bank verification and payouts belong to Accountant and Finance, not Procurement or Warehouse."
+    }
+  ],
+  "handoffs": {
+    "from": [
+      "Operations Officers and department requesters raise purchase requests with justification, budget code, delivery location and lines.",
+      "Vendors submit RFQ quotations and bills, acknowledge or report on POs, and propose bank details in the Vendor Portal.",
+      "Finance and Accountant pass approved commitments, match exception decisions, vendor bank verification and payment status back to Procurement.",
+      "Warehouse confirms Receiving against issued POs; Procurement uses the receipt when converting Vendor Portal bills."
+    ],
+    "to": [
+      "Department heads and Operations Head approve purchase requests from Work → Inbox.",
+      "Accountant, Finance, Management and Founder approve commitments, match exceptions and vendor bills by band.",
+      "Warehouse receives the issued PO and confirms goods or service receipts.",
+      "Finance verifies vendor bank account proposals, approves payment requests and confirms vendor payouts.",
+      "Vendor Portal shows issued POs, bill status and payment references to the vendor."
+    ]
+  },
+  "roleMatrix": [
+    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Creates and manages PRs, RFQs, comparisons, recommendations and PO issue; proposes vendor bank accounts. No default approval rights." },
+    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Records and confirms Receiving and works Stock, Movements and Serials and batches; no approval rights." },
+    { "role": "operations_officer", "view": true, "create": true, "approve": false, "note": "Raises and reads own purchase requests, prepares deliveries where granted and logs project time; no default approval rights." },
+    { "role": "operations_head", "view": true, "create": true, "approve": true, "note": "Department-head approver for purchase requests; project and timesheet fallback approver; manages warehouses and counts where granted." },
+    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Approves commitment and bill routes; converts Bill inbox submissions, runs three-way match and enters vendor bills." },
+    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Verifies vendor bank accounts, decides match exceptions, approves payment requests and confirms vendor payouts." },
+    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves bands above NPR 1,00,000 and project budgets; confirms emergency PR second step." },
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission and the highest band above NPR 10,00,000." },
+    { "role": "vendor_user", "view": true, "create": true, "approve": false, "note": "Vendor Portal only: submits quotes, acknowledges POs, submits bills and proposes bank account details for their own company." }
+  ],
+  "makerCheckerNote": "Procurement and Warehouse prepare, but they do not approve. A requester cannot approve their own purchase request; commitments route Accountant → Finance → Management or Founder; bill preparers cannot approve their own bill; Procurement proposes vendor bank details and Finance or the Founder verifies them. Warehouse confirmation of a receipt is a separate maker step from the PO and bill.",
+  "keyRules": [
+    {
+      "title": "\"Receiving\" is goods, \"Payments\" is money",
+      "body": "Goods and services received are recorded under Inventory → Receiving (/procurement/receipts), not Receipts. Customer money lives in Finance → Payments → Customer receipts; vendor money lives in Finance → Payments → Vendor payments."
+    },
+    {
+      "title": "Over-receipt is always refused",
+      "body": "A receipt cannot exceed the ordered quantity. Amend the purchase order first. A receipt starts as draft, leaving the PO issued; Confirm receipt moves it to partially or fully received, and reversal needs a reason."
+    },
+    {
+      "title": "Fewer than three quotes needs a reason",
+      "body": "Recommending a vendor normally needs at least three quotations. With fewer, Procurement must record an explicit sourcing exception reason; the refusal names the minimum. Vendors never see scores, comparisons or recommendations."
+    },
+    {
+      "title": "Emergency purchases need a reason and evidence",
+      "body": "An emergency purchase request needs a non-empty reason and at least one clean emergency evidence file. It shows an Emergency badge and requires two approvers: Department Head, then Management. No RFQ starts automatically."
+    },
+    {
+      "title": "Three-way match has narrow tolerances",
+      "body": "The bill must match PO and receipt: quantity over 0% is refused, price within 2% or NPR 500 per line (whichever is lower, either direction) and tax exact (NPR 0). Outside tolerance is a Variance that needs a Finance match exception."
+    },
+    {
+      "title": "Vendor identity locks after approval",
+      "body": "Once a vendor is approved, Kind, Country, legal name and PAN are locked. Changes need a new Know Your Business (KYB) review with fresh documents. One active bank account per vendor; verifying a new one retires the old."
+    }
+  ],
+  "bodyMarkdown": "## Your first day across procurement and warehouse\n\n### Who does what\n\n| Role | Main job | First screen |\n| --- | --- | --- |\n| Operations Officer / any staff requester | Raise purchase requests with clear justification, lines, budget and required-by date | Purchasing → Purchase requests → New |\n| Procurement | Turn approved PRs into RFQs, compare quotes, recommend, submit commitments, issue POs, manage vendors and propose bank accounts | Purchasing → RFQs |\n| Warehouse | Record Receiving against issued POs, capture quantities and serials, confirm receipts, work Stock and items | Inventory → Receiving |\n| Operations Head | Approve department PRs from Inbox; act as fallback project and timesheet approver | Work → Inbox |\n| Vendor user | Respond in the Vendor Portal to RFQs, POs, bills and bank requests | Vendor Portal → Home |\n\n### Procure-to-pay flow in order\n\n1. **Purchase request** (`Purchasing → Purchase requests → New`): choose goods, service or mixed; set department, cost center, justification, required-by date, delivery location and budget code; add lines with quantity, estimated price and whether serials are required. Save and submit.\n2. **Department approval**: the department head (or Operations Head) approves, returns or rejects from **Work → Inbox**. Return and Reject need a reason. Emergency PRs need two approvers and evidence.\n3. **RFQ** (`Purchasing → RFQs → New`): Procurement selects the PR, invites approved vendors, sets a deadline with timezone, and opens the RFQ. Vendors see it as \"Open for quotations\".\n4. **Vendor quote** (Vendor Portal → RFQs → RFQ → Submit quotation): the vendor attaches a PDF with reference, currency, total, delivery days and line prices. Staff wait for the file scan to pass. Vendors never see other bids or scores.\n5. **Convert, compare and recommend**: Procurement converts the submission into a vendor quotation, records line prices with the VAT split, scores factors such as delivery readiness, and recommends. Fewer than three quotes needs a sourcing exception reason.\n6. **Commitment approval**: routes Accountant → Finance → Management for amounts above NPR 1,00,000; Founder above NPR 10,00,000. Approving creates one draft purchase order linked to the PR and RFQ.\n7. **Issue the PO** (`Purchasing → Purchase orders → [id]`): wait for the rendered PDF (about 30 seconds), then issue version 1. Staff download it; the Vendor Portal shows **Issued** and the same PDF. Vendors can acknowledge or report they cannot fulfil.\n8. **Receiving** (`Inventory → Receiving`): Warehouse confirms the PO, records quantities, one serial per serialized unit and location. Save empty shows validation; a draft does not change the PO status; **Confirm receipt** sets Fully received or Partially received. Over-receipt is refused. Reversal needs a reason.\n9. **Vendor bill**: the vendor submits a bill with PDF in the Vendor Portal. Staff see it in **Purchasing → Bills → Bill inbox** (it is not yet a bill). The Accountant converts it, links PO and receipt lines, adds tax and a valid TDS code such as TDS_SERVICE or TDS_GOODS, and lets three-way match run.\n10. **Match and approve**: within tolerance is Matched; outside is Variance and needs a Finance match exception. Then the bill routes Accountant → Finance → Management or Founder.\n11. **Bank account and payout**: Procurement proposes vendor bank details; Finance or Founder verifies them with callback evidence. Only the last four digits show. Finance creates a payment request, an approver approves it, Finance records the vendor payout and a different Finance user confirms it.\n\n### Vendor Portal capability by status\n\nVendor users open only their own company's records. Access follows the vendor's status:\n\n- **Draft, pending or under review:** onboarding only — Home and company documents upload.\n- **Approved:** full access — RFQs, Purchase orders, Bills, Deliveries and Account.\n- **Suspended:** read-only; no RFQ, delivery or bank writes.\n- **Blocked or archived:** no portal links.\n\nA vendor record created by a workflow does not create a portal login until the invitee finishes the identity-provider invite. New vendor bank proposals are verified by another person; never ask a vendor to self-verify.\n\n### Where to look things up\n\n| Need | Open |\n| --- | --- |\n| Requests waiting for your decision | Work → Inbox |\n| Purchase requests | Purchasing → Purchase requests |\n| RFQs, comparisons and quotations | Purchasing → RFQs |\n| Purchase orders and issue/PDF status | Purchasing → Purchase orders |\n| Vendor list and verification cases | Purchasing → Vendors and Vendors → Verification |\n| Vendor Portal bill submissions | Purchasing → Bills → Bill inbox |\n| Goods receiving | Inventory → Receiving |\n| Stock, movements, serials, items, warehouses | Inventory → Stock / Items |\n| Purchase VAT and TDS registers | Finance → Tax → Purchase VAT / TDS |\n| Vendor bank and payment controls | Settings → Finance → Bank and expense accounts |\n\n### Common blocks and why they happen\n\n- **\"Still needed\" popover**: a primary button is missing required fields. Click it to see the list, fill them in, then submit again.\n- **Fewer than three quotes refusal**: record a sourcing exception reason or invite more vendors.\n- **Scan still checking**: wait for \"Virus free\" before submitting linked files; infected or rejected files block submit.\n- **Empty receipt save errors**: enter quantities and required serials before saving.\n- **Over-receipt refused**: amend the PO first; the receipt stays unchanged.\n- **Vendor identity locked**: changing legal name, PAN, kind or country needs a new KYB review and cannot reuse old documents.\n- **\"This request is waiting for a different approver\"**: you opened an approval outside your step. Only the active approver decides.\n\n## Related guides\n\n- [Nepal fiscal year, PAN, VAT and TDS guide](/docs/getting-started/nepal-fiscal-year-pan-vat-guide)\n- [Maker-checker and approvals explained](/docs/getting-started/maker-checker-approvals-explained)\n- [Finance and accounting role quickstart](/docs/roles/finance-and-accounting)\n- [Sales role quickstart](/docs/roles/sales)",
+  "related": [
+    {
+      "slug": "workspace/purchasing/po-approval",
+      "title": "How to review and approve a purchase order",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Review vendor PAN, VAT and TDS and approve a purchase order."
+    },
+    {
+      "slug": "portal/vendor/rfq-and-bids",
+      "title": "Respond to RFQs and submit bids",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "What vendors do before a PO is drafted."
+    },
+    {
+      "slug": "roles/finance-and-accounting",
+      "title": "Finance and accounting role quickstart",
+      "type": "quickstart",
+      "estimatedMinutes": 6,
+      "description": "Bill matching, bank verification and payouts."
+    },
+    {
+      "slug": "getting-started/maker-checker-approvals-explained",
+      "title": "Maker-checker and approvals explained",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

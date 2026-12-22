@@ -1,0 +1,104 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-add-a-fixed-asset",
+    "title": "How to add a fixed asset",
+    "shortTitle": "Add a fixed asset",
+    "description": "Create a draft fixed asset by hand or from a received serial number or bill line, with its class, cost and acquired date.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/assets/new",
+    "sidebarPath": "Finance → Assets → Add asset",
+    "permissions": ["asset.write"],
+    "prerequisites": [
+      "You hold the live asset write grant.",
+      "At least one Active asset class exists with its accounts linked."
+    ],
+    "keywords": ["add asset", "fixed asset", "serial number", "bill line", "received item", "asset class", "cost", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 612,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-asset",
+      "title": "Open Add asset from Finance → Assets",
+      "summary": "On the Assets page click Add asset. Without the asset write grant the page says \"Your roles do not let you add assets.\"",
+      "uiTargets": ["Finance → Assets", "Add asset"]
+    },
+    {
+      "id": "find-a-source-item",
+      "title": "Optionally search a received serial number or bill",
+      "summary": "Enter two or more characters in \"Find a received serial number or a bill\" and click Search. Results show Serial or Bill line details. Click Use to prefill the form, or note Already registered when the item already has an asset.",
+      "uiTargets": ["Find a received serial number or a bill", "Search", "Use", "Already registered"],
+      "callout": {
+        "tone": "info",
+        "title": "Linked source",
+        "body": "When you use a result, the form shows \"Linked to …\" with a Remove link option. The source purchase order, receipt or bill line is saved with the asset."
+      }
+    },
+    {
+      "id": "fill-in-asset-details",
+      "title": "Fill in the asset fields",
+      "summary": "Enter Name, choose Asset class, pick Date acquired and enter Cost (NPR) above zero with at most two decimals. Optional fields are Serial number, Location and Depreciation already taken (defaults to 0).",
+      "uiTargets": ["Name", "Asset class", "Date acquired", "Cost (NPR)", "Serial number", "Location", "Depreciation already taken"]
+    },
+    {
+      "id": "save-and-open-the-asset",
+      "title": "Click Add asset to save the draft",
+      "summary": "Select Add asset (it shows Adding… while saving). On success the page opens the new asset at /assets/{id} with status Draft.",
+      "uiTargets": ["Add asset"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No asset → Draft asset",
+    "redirectPath": "/assets/[id]",
+    "downstreamEffects": [
+      "The asset appears in Finance → Assets under Draft.",
+      "Its details page shows the cost, net value, source link and an empty Holders table until someone is assigned.",
+      "Put the asset into use and assign a holder from its detail page."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Add asset disabled with the reason \"Add an asset class first.\"?",
+      "answer": "No Active asset class exists. Go to Asset classes, add one, link its accounts and return."
+    },
+    {
+      "question": "Why does saving say \"This item already has a fixed asset.\"?",
+      "answer": "The receipt serial or bill line you linked is already registered to another asset. Remove the link or open the existing asset."
+    },
+    {
+      "question": "Why does saving say \"The asset class has no accounts yet. Link them on Ledger > Chart of accounts > Roles and links.\"?",
+      "answer": "The chosen class is missing its account links. Link the cost, accumulated depreciation and depreciation expense accounts before saving the asset."
+    },
+    {
+      "question": "Why do fields report \"Enter a name\", \"Choose a class\", \"Choose the date acquired\" or \"Enter a cost above zero with at most two decimals\"?",
+      "answer": "Those are the required fields for a new asset. Fill them in and click Add asset again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/fixed-assets-overview",
+      "title": "Fixed assets",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-set-up-asset-classes",
+      "title": "How to set up asset classes",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-edit-assign-or-dispose-an-asset",
+      "title": "How to edit, assign or dispose of an asset",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

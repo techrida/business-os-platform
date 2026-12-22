@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/receiving/how-to/confirm-receipt",
+    "title": "How do I confirm a draft receipt?",
+    "shortTitle": "Confirm a receipt",
+    "description": "Confirm a draft receipt so its quantities count as received on the purchase order and become final.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "warehouse",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/procurement/receipts/[id]",
+    "sidebarPath": "Inventory → Receiving → receipt → Confirm receipt",
+    "permissions": [
+      "procurement.receipt.confirm"
+    ],
+    "prerequisites": [
+      "Goods: you hold procurement.receipt.confirm. Service: you raised the purchase request or hold Warehouse access.",
+      "The receipt is Draft and the PO is still Issued or Partly received."
+    ],
+    "keywords": [
+      "confirm receipt",
+      "draft receipt",
+      "received quantity",
+      "partly received",
+      "fully received"
+    ],
+    "order": 62
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-confirm-dialog",
+      "title": "Verify the receipt and click Confirm receipt",
+      "summary": "On the receipt page check lines, quantities and serial numbers. Click Confirm receipt. The dialog \"Confirm {number}\" explains \"Confirming makes the quantities final: the purchase order then counts them as received. A confirmed receipt cannot be edited, only reversed.\"",
+      "uiTargets": [
+        "Confirm receipt",
+        "Confirm {number}"
+      ]
+    },
+    {
+      "id": "confirm-and-done",
+      "title": "Confirm and click Done",
+      "summary": "Click Confirm receipt in the dialog and then Done. The done message reads \"The receipt was confirmed. The purchase order now counts what arrived, and the quantities are final.\" The page refreshes with the Confirmed badge and confirmed time.",
+      "uiTargets": [
+        "Confirm receipt",
+        "Done",
+        "Confirmed"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Confirmed",
+    "toastCopy": "The receipt was confirmed. The purchase order now counts what arrived, and the quantities are final.",
+    "redirectPath": "/procurement/receipts/[id]",
+    "downstreamEffects": [
+      "PO line received quantities increase and the PO can move to Partly received or Fully received.",
+      "Bills can now use these confirmed quantities in 3-way matching.",
+      "A confirmed receipt cannot be edited; mistakes are fixed by reversing it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can the receipt no longer be confirmed?",
+      "answer": "It may already be confirmed, or the purchase order is closed or waiting for an amendment: \"This receipt can no longer be confirmed. It may already be confirmed, or the purchase order may be closed or waiting for an amendment. Reload to see where it stands.\" A draft whose PO is no longer receivable shows \"This draft cannot be confirmed now\"."
+    },
+    {
+      "question": "Why do I lack rights to confirm?",
+      "answer": "Goods confirmation needs Warehouse access (\"Confirming goods is for the warehouse\"). Service confirmation is for whoever asked for it (\"Confirming a service is for whoever asked for it\")."
+    },
+    {
+      "question": "Why does confirm fail with an over-receipt message?",
+      "answer": "Another receipt or amendment may have consumed the open quantity (\"More was entered than is still open on a line…\"). Discard the draft and enter a new receipt within the remaining open quantity."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+      "title": "How do I record a goods receipt (full or partial)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/reverse-or-discard-receipt",
+      "title": "How do I reverse a confirmed receipt or discard a draft?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Discard a draft receipt to release reserved quantities or reverse a confirmed receipt with a reason."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/match-bill",
+      "title": "How do I match a bill against its purchase order and receipts?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Run Match again to compare a PO-linked bill with its order and confirmed receipts and read the tolerance result."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/overview",
+      "title": "Receiving (Goods & Service Receipts)",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Record goods and service receipts against issued purchase orders, confirm them to count and reverse mistakes instead of editing."
+    }
+  ]
+}

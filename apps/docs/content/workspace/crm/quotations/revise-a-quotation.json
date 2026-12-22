@@ -1,0 +1,99 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/revise-a-quotation",
+    "title": "How to revise a quotation into a new version",
+    "shortTitle": "Revise a quotation",
+    "description": "Start a new draft revision from an approved, sent, rejected, or expired quotation with a reason kept in history.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.revise"],
+    "prerequisites": [
+      "You have quotation.revise or the record capability canRevise.",
+      "The current version status is Approved, Sent, Rejected, or Expired. Draft and Returned are edited directly; Accepted quotations are not revisable and need a change request."
+    ],
+    "keywords": ["quotation", "revise", "revision", "Superseded", "version", "history"],
+    "lastVerified": "2026-12-21",
+    "order": 43,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Which statuses can be revised\n\n- **Approved** and **Sent**: revising marks the current revision **Superseded** and creates the next draft revision.\n- **Rejected** and **Expired**: the current revision stays as it is, and the new draft revision is added.\n- **Draft** and **Returned**: edit those directly instead of revising.\n- **Accepted**: a change after acceptance is a change request and cannot be made by revising.\n\nOnly one version of a quotation may be live (Draft, Submitted, Returned, Approved, or Sent) at a time.",
+  "steps": [
+    {
+      "id": "click-revise",
+      "title": "Open the quotation and click Revise",
+      "summary": "From CRM → Quotations open the quotation and click Revise in the header. The dialog Revise `<number>` explains whether the current revision becomes Superseded (for Approved or Sent) or stays as Rejected or Expired.",
+      "uiTargets": ["CRM → Quotations", "Revise", "Revise `<number>`"]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Explain why you are revising it",
+      "summary": "Fill Why are you revising it? (required, up to 1,000 characters). The hint notes it is Kept with the new revision, so everyone can see why it changed.",
+      "uiTargets": ["Why are you revising it?"]
+    },
+    {
+      "id": "start-revision",
+      "title": "Click Start revision",
+      "summary": "Click Start revision and wait through Starting the revision. A new Draft revision with the next revision number is created and you are taken to /quotations/{id}/edit to change it.",
+      "uiTargets": ["Start revision"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New Draft revision created; Approved or Sent current revision → Superseded, or Rejected or Expired preserved",
+    "redirectPath": "/quotations/{id}/edit",
+    "downstreamEffects": [
+      "The new draft must be saved, submitted, approved, and sent again.",
+      "Status history adds Replaced by a newer revision for the old version.",
+      "The revision reason appears as Why this revision on the new revision and in the All revisions table."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Revise not available on this quotation?",
+      "answer": "Only Approved, Sent, Rejected, or Expired versions can be revised. Draft and Returned versions are edited directly, and an Accepted quotation needs a change request rather than a revision."
+    },
+    {
+      "question": "Why is a new revision refused because a version is already live?",
+      "answer": "Only one version may be live (Draft, Submitted, Returned, Approved, or Sent). Finish, cancel, or discard the live version first, then revise again."
+    },
+    {
+      "question": "Why does the page ask to reload?",
+      "answer": "The quotation changed after you opened it, or it is no longer revisable. Use Reload this quotation and review the current status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/add-quotation-line-items",
+      "title": "How to add or edit line items on a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change lines on the new draft revision."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Send the revised draft back through approval."
+    },
+    {
+      "slug": "workspace/crm/quotations/cancel-a-quotation-or-discard-a-revision",
+      "title": "How to cancel a quotation or discard a revision",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Discard a revision and restore the earlier live version."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See revision rules and full lifecycle states."
+    }
+  ]
+}

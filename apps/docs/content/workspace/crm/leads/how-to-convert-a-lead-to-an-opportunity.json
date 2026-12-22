@@ -1,0 +1,110 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-convert-a-lead-to-an-opportunity",
+    "title": "How do I convert a qualified lead to an opportunity?",
+    "shortTitle": "Convert a lead",
+    "description": "Use the three-step Convert wizard to create or link a customer and contact, then open an opportunity at the Qualified stage.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": [
+      "You can edit the lead and it is at the Qualified stage.",
+      "You can create or link the customer and contact; the chosen contact must have an email address."
+    ],
+    "keywords": ["convert lead", "opportunity", "customer", "contact", "wizard", "duplicate", "qualified"],
+    "lastVerified": "2026-12-21",
+    "order": 37,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "start-conversion",
+      "title": "Open a qualified lead and click Convert to opportunity",
+      "summary": "Go to CRM → Leads, open the Qualified lead, and click **Convert to opportunity** in the header. The dialog **Convert lead to opportunity** starts at **Step 1 of 3: Organisation** and shows what is carried over from the lead.",
+      "uiTargets": ["CRM → Leads", "Convert to opportunity", "Step 1 of 3: Organisation", "Carried over from the lead"]
+    },
+    {
+      "id": "choose-or-create-organisation",
+      "title": "Create a new organization or link an existing customer",
+      "summary": "Choose **Create a new organisation** or **Link to an existing organisation**. A lead already linked to a customer starts on that customer; use **Unlink customer** to change it. For a new one, fill **Legal name**, optional **PAN (Permanent Account Number) or VAT (Value Added Tax) number**, and required **Address**. Matches appear so you can pick **Use this customer** or keep the typed name as new.",
+      "uiTargets": ["Create a new organisation", "Link to an existing organisation", "Legal name", "PAN or VAT number", "Address", "Use this customer"],
+      "callout": {
+        "tone": "info",
+        "title": "Linked leads keep their customer",
+        "body": "A lead already linked to a customer converts into that customer. You cannot create a second customer from it unless you unlink the existing one first."
+      }
+    },
+    {
+      "id": "choose-or-create-contact",
+      "title": "Create a contact from the lead or link existing",
+      "summary": "Click **Next** to **Step 2 of 3: Contact**. When linking an existing customer, choose **Create a contact from the lead** or **Link to an existing contact**. Fill **Contact name** and **Email** (required because quotations are sent there), plus country and phone; contacts without email cannot be chosen.",
+      "uiTargets": ["Step 2 of 3: Contact", "Contact name", "Email", "Contact country", "Phone", "Next"]
+    },
+    {
+      "id": "review-deal-details",
+      "title": "Review the opportunity details",
+      "summary": "On **Step 3 of 3: Deal**, check **Opportunity name** (prefilled from the lead title, editable) and the carried-over facts: Pipeline stage **Qualified**, estimated value, probability, expected closing date, and requirement text.",
+      "uiTargets": ["Step 3 of 3: Deal", "Opportunity name", "Pipeline stage: Qualified"]
+    },
+    {
+      "id": "resolve-duplicates-and-convert",
+      "title": "Resolve duplicate warnings and click Convert",
+      "summary": "If the server reports a matching record, pick **Use existing** or tick **Create new records even though a match exists** and give a **Reason** of up to 500 characters. Click **Convert** and wait for Converting; **Back** returns to the previous step.",
+      "uiTargets": ["A matching record already exists", "Use existing", "Reason", "Convert", "Converting"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Qualified → Converted (final); Opportunity created at Qualified",
+    "toastCopy": "Converted",
+    "redirectPath": "/opportunities/[opportunityId]",
+    "downstreamEffects": [
+      "A customer and contact are created or linked, and a new opportunity opens at Qualified.",
+      "Expected value, probability, expected close date, and requirement carry over; open follow-ups move to the deal.",
+      "The lead page gains **Open the opportunity** and the lead cannot be edited further."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the Contact step say 'This contact has no email, so quotations could not be sent to it.'?",
+      "answer": "Conversion requires a contact with an email address. Choose another contact, or create a new contact from the lead with an email."
+    },
+    {
+      "question": "Why can't I open the linked customer?",
+      "answer": "You lack access to that customer, so the lead cannot be converted into it. Click Unlink customer or choose another organization."
+    },
+    {
+      "question": "Why did the wizard jump back to Step 1?",
+      "answer": "A validation or API refusal pointed at a field on Step 1, such as trying to create a second customer from a linked lead or leaving duplicate reasons blank. Your typed values are kept."
+    },
+    {
+      "question": "Why does the wizard ask for a Reason?",
+      "answer": "You chose to create a new customer or contact even though a matching record exists. Enter a reason up to 500 characters; it is kept in the audit trail."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/opportunities/overview",
+      "title": "Opportunities overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-qualify-a-lead",
+      "title": "How do I qualify a lead?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-hand-over-an-opportunity-to-another-owner",
+      "title": "How do I hand an opportunity over to another owner?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    }
+  ]
+}

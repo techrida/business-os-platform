@@ -1,0 +1,98 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-view-who-changed-access",
+    "title": "How to view who changed access",
+    "shortTitle": "View access history",
+    "description": "Open Access history to see when, by whom and what changed in access grants, role resets, level rules, assignment rules and departments.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/settings/access/history",
+    "sidebarPath": "Settings → Organisation → Access",
+    "permissions": [
+      "audit.read"
+    ],
+    "prerequisites": [
+      "Your account holds the live audit read grant; otherwise the history page is denied.",
+      "You can open Settings → Organisation → Access."
+    ],
+    "keywords": [
+      "access history",
+      "who changed access",
+      "audit",
+      "view history",
+      "role reset",
+      "department changes"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 34,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-access-history",
+      "title": "Open Access history",
+      "summary": "On Settings → Organisation → Access click View history beside the Last changed line on the By area tab, or open /settings/access/history directly. The link is visible only when you hold audit read.",
+      "uiTargets": [
+        "View history",
+        "Last changed"
+      ]
+    },
+    {
+      "id": "read-history-table",
+      "title": "Review When, Who and What changed",
+      "summary": "The table lists each change with When, Who and What changed, drawn from audit events such as access grant changes, role resets, level rule changes, assignment rule changes and department actions.",
+      "uiTargets": [
+        "When",
+        "Who",
+        "What changed"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No records changed (read-only history)",
+    "redirectPath": "/settings/access/history",
+    "downstreamEffects": [
+      "You can trace who changed access rules and when.",
+      "When no changes have been recorded the page shows \"No access changes yet — Changes to access and departments show here.\""
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the View history link missing?",
+      "answer": "The link is hidden without the live audit read permission. Ask a Founder to grant audit read if you need history."
+    },
+    {
+      "question": "Why does the page say I don't have permission to view the access history?",
+      "answer": "Opening /settings/access/history directly also checks the live audit read grant. Without it the page shows \"You don't have permission to view the access history.\""
+    },
+    {
+      "question": "Why is the table empty?",
+      "answer": "No access or department changes have been recorded yet. The empty state reads \"No access changes yet — Changes to access and departments show here.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/access-overview",
+      "title": "Access",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand the three tabs, review dialog and assignment rules."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-change-who-can-see-an-area",
+      "title": "How to change who can see an area",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit area access, assignment rules and hand-overs."
+    }
+  ]
+}

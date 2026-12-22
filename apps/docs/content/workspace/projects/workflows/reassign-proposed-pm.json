@@ -1,0 +1,120 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/reassign-proposed-pm",
+    "title": "How do I reassign the proposed Project Manager on a handover?",
+    "shortTitle": "Reassign proposed PM",
+    "description": "Change the proposed Project Manager on a submitted or returned handover with a required reason, without changing the handover status.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "pmo"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/handovers/[id]",
+    "sidebarPath": "Projects → Handovers → Handover",
+    "permissions": [
+      "project.reassign_pm"
+    ],
+    "prerequisites": [
+      "The handover is in Submitted or Returned status.",
+      "You hold project.reassign_pm access (default Founder, Management, PMO)."
+    ],
+    "keywords": [
+      "reassign proposed PM",
+      "change proposed project manager",
+      "handover reviewer",
+      "reassign PM",
+      "handover"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 150,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-reassign-pm",
+      "title": "Click Reassign PM",
+      "summary": "Open the handover from Projects → Handovers and click Reassign PM in the header actions on a submitted or returned handover.",
+      "uiTargets": [
+        "Reassign PM"
+      ]
+    },
+    {
+      "id": "pick-new-pm",
+      "title": "Pick the new Project Manager",
+      "summary": "Use the New Project Manager picker to choose the staff member who should review and accept the handover.",
+      "uiTargets": [
+        "New Project Manager"
+      ]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the reason for the change",
+      "summary": "Type a Reason in the dialog. It is required so the change is recorded on the handover.",
+      "uiTargets": [
+        "Reason"
+      ]
+    },
+    {
+      "id": "confirm-reassign",
+      "title": "Click Reassign PM",
+      "summary": "Confirm with Reassign PM. The toast says \"Project Manager reassigned\" and the dialog closes.",
+      "uiTargets": [
+        "Reassign PM",
+        "Cancel"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Review controls move",
+        "body": "The handover keeps its status. If it was Submitted, Accept Handover and Return Handover now belong to the new proposed PM."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Proposed Project Manager replaced; handover status unchanged",
+    "toastCopy": "Project Manager reassigned",
+    "downstreamEffects": [
+      "The handover queue and detail page show the new proposed PM.",
+      "If the handover is submitted, review controls move to the new proposed PM."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"Choose a Project Manager.\"?",
+      "answer": "Pick a new Project Manager from the picker before confirming."
+    },
+    {
+      "question": "Why does the dialog say \"Enter a reason.\"?",
+      "answer": "A reason is required for every reassignment so the change is auditable. Fill the Reason field and confirm again."
+    },
+    {
+      "question": "Why is Reassign PM not shown?",
+      "answer": "It requires project.reassign_pm access and a handover in Submitted or Returned status. Draft and Accepted handovers do not offer it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/accept-handover",
+      "title": "How do I accept a handover and create the draft project?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/return-handover",
+      "title": "How do I return a handover to Sales for revision?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

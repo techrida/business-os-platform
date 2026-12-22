@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/request-uat-waiver",
+    "title": "How do I request a Management waiver for critical UAT observations?",
+    "shortTitle": "Request UAT waiver",
+    "description": "Select open critical UAT observations, explain why they can be waived and send a waiver request to Management for approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/uat",
+    "sidebarPath": "Projects → Project → UAT",
+    "permissions": [
+      "uat.waiver.request"
+    ],
+    "prerequisites": [
+      "The package has at least one open critical observation.",
+      "You hold UAT waiver request access on an open project and have a reason ready."
+    ],
+    "keywords": [
+      "UAT waiver",
+      "Management waiver",
+      "critical observation",
+      "waive observations",
+      "uat_waiver",
+      "approval request",
+      "unblock closure"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 390,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-request-waiver",
+      "title": "Click Request Management waiver",
+      "summary": "On the package panel click Request Management waiver. The button appears for waiver-capable users when at least one open critical observation exists.",
+      "uiTargets": [
+        "Request Management waiver"
+      ]
+    },
+    {
+      "id": "select-observations",
+      "title": "Tick the critical observations to waive",
+      "summary": "The dialog is titled Request Management waiver with the description \"Choose the critical observations to waive.\" Only open critical observations are listed, all selected by default; uncheck any you are not waiving.",
+      "uiTargets": [
+        "critical observations",
+        "checkboxes"
+      ]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the waiver reason",
+      "summary": "Reason is required (maximum 2,000 characters, placeholder \"Explain why these observations can be waived\"). The dialog notes that Management approves, plus Founder when contract value is above NPR 10,00,000.00, and that an approved waiver unblocks closure and UAT billing.",
+      "uiTargets": [
+        "Reason"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Approval routing",
+        "body": "The request raises a uat_waiver approval. Management approves; when the project contract value is above NPR 10,00,000.00 the Founder approves too."
+      }
+    },
+    {
+      "id": "submit-waiver-request",
+      "title": "Click Request waiver",
+      "summary": "Confirm with Request waiver (disabled until at least one observation and a reason are provided). The toast says \"Management waiver requested.\"",
+      "uiTargets": [
+        "Request waiver",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "uat_waiver approval requested for selected critical observations",
+    "toastCopy": "Management waiver requested.",
+    "downstreamEffects": [
+      "Selected observations stay blocking until the approval is granted.",
+      "On approval they become Waived with the approval request id, unblocking closure and UAT billing.",
+      "An approved waiver can satisfy the UAT signed off closure item and mark linked billing lines billable."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Request waiver disabled?",
+      "answer": "Select at least one observation and enter a reason. The tooltip reads \"Select at least one observation and enter a reason.\" or \"Request approval for the selected observations.\""
+    },
+    {
+      "question": "Why is Request Management waiver missing?",
+      "answer": "It appears only with UAT waiver request access and at least one open critical observation. Fix or close non-critical findings normally instead."
+    },
+    {
+      "question": "Why does the blocking badge remain after I request a waiver?",
+      "answer": "A requested waiver is not yet approved. Observations stay blocking until Management (and Founder above NPR 10,00,000.00 contract value) approves."
+    },
+    {
+      "question": "Why did the request fail?",
+      "answer": "The server returned an error toast, such as a stale version (409 asks you to reload) or a permission issue. Reload the UAT tab and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/resolve-uat-observations",
+      "title": "How do I mark a UAT observation fixed or close it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/close-project",
+      "title": "How do I verify the closure checklist and complete a project?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

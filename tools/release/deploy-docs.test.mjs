@@ -12,8 +12,8 @@ import { after, before, test } from 'node:test';
 const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
 const REAL_BOS_DC = path.join(import.meta.dirname, '..', '..', 'infra', 'scripts', 'bos-dc.sh');
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
-    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ['api', 'workspace', 'portal', 'docs', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef12'[i].repeat(64)}`],
   ),
 );
 const COMPOSE = `name: fixture
@@ -25,6 +25,7 @@ services:
   api: { image: 'bos/api:\${BOS_IMAGE_TAG:-dev}' }
   workspace: { image: 'bos/workspace:\${BOS_IMAGE_TAG:-dev}' }
   portal: { image: 'bos/portal:\${BOS_IMAGE_TAG:-dev}' }
+  docs: { image: 'bos/docs:\${BOS_IMAGE_TAG:-dev}' }
   zitadel-login: { image: 'bos/zitadel-login:\${BOS_IMAGE_TAG:-dev}' }
   bootstrap-prod: { image: 'bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}' }
   caddy: { image: 'bos/caddy:2.11-rl-test' }

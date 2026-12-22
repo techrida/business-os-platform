@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-view-the-team-leave-calendar",
+    "title": "How to view the team leave calendar",
+    "shortTitle": "Team leave calendar",
+    "description": "Browse a Bikram Sambat month of your direct reports' leave, move between months, and spot entries that overlap project work.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "management",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/leave/team",
+    "permissions": [
+      "leave.read"
+    ],
+    "prerequisites": [
+      "You hold leave.read and have at least one direct report, so the Team calendar tab is visible.",
+      "Your team has leave requests or a published work calendar and holiday list."
+    ],
+    "keywords": [
+      "team leave",
+      "leave calendar",
+      "BS month",
+      "direct reports",
+      "overlap",
+      "project work",
+      "holiday",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 160,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-team-calendar",
+      "title": "Open Team calendar",
+      "summary": "Open /leave/team directly or select Team calendar on the Leave hub. The tab appears only when you hold leave.read and have at least one direct report.",
+      "uiTargets": [
+        "Leave",
+        "Team calendar"
+      ]
+    },
+    {
+      "id": "browse-month",
+      "title": "Browse a BS month",
+      "summary": "The MonthGrid shows the Bikram Sambat (BS: Nepali calendar) month with one badge per leave entry: approved entries are green, waiting or cancellation-asked entries are pending, and overlapping entries are warning-toned. Use the previous and next arrows to change month; the month is kept in ?month=YYYY-MM.",
+      "uiTargets": [
+        "Month grid",
+        "Previous month",
+        "Next month"
+      ]
+    },
+    {
+      "id": "read-team-table",
+      "title": "Read the team leave table and warnings",
+      "summary": "Below the grid, the table lists each direct report with Leave this month and Warnings. Each entry shows its type label, date range, and status (Waiting for approval, Manager approved, Approved, or Cancellation asked). Overlapping entries show an Overlaps project work badge with the conflict details.",
+      "uiTargets": [
+        "Employee",
+        "Leave this month",
+        "Warnings",
+        "Overlaps project work"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Open a request",
+        "body": "Click a leave badge in the month grid to open that leave request detail."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only calendar and table for the chosen BS month",
+    "toastCopy": "",
+    "redirectPath": "/leave/team?month=YYYY-MM",
+    "downstreamEffects": [
+      "Overlaps warn managers before approving leave that clashes with assigned project work.",
+      "Pending entries show on the calendar but remain subject to their approval route."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /leave/team return not found?",
+      "answer": "The Team calendar tab needs leave.read and at least one direct report. Ask HR to check your reporting line or an administrator to confirm your leave.read grant."
+    },
+    {
+      "question": "Why does the page say You cannot see team leave?",
+      "answer": "The API refused the calendar read. Confirm your leave.read grant still reaches your direct reports, then reload."
+    },
+    {
+      "question": "Why does the table say No direct reports?",
+      "answer": "No direct reports are linked to your employee record in the reporting structure, even though the tab is visible. Ask HR to review reporting lines."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/leave-overview",
+      "title": "Leave",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-leave-requests",
+      "title": "How to review leave requests and handle cancellations",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-leave",
+      "title": "How to request leave",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

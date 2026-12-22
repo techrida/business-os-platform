@@ -1,0 +1,83 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-draft-invoice-from-schedule",
+    "title": "How to draft an invoice from a billable billing step",
+    "shortTitle": "Draft from billing step",
+    "description": "Create a draft tax invoice directly from a Ready to bill schedule line on a confirmed sales order.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/sales-orders/[id]",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["invoice.draft"],
+    "prerequisites": [
+      "The sales order is confirmed and has a schedule line in Ready to bill status.",
+      "You hold invoice.draft; opening the resulting invoice also needs invoice.read."
+    ],
+    "keywords": ["draft invoice", "billing schedule", "ready to bill", "from schedule", "tax invoice", "sales order"],
+    "lastVerified": "2026-12-21",
+    "order": 15,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "find-ready-to-bill-row",
+      "title": "Find the Ready to bill row",
+      "summary": "On the sales order detail page, open Billing schedule and locate the row whose badge says Ready to bill. Its Next column shows a small Draft invoice button named Draft invoice for {step name}.",
+      "uiTargets": ["Billing schedule", "Ready to bill", "Draft invoice"]
+    },
+    {
+      "id": "start-drafting",
+      "title": "Click Draft invoice and wait for the draft",
+      "summary": "Select Draft invoice. While the server creates the draft the button disables and the pending line reads Drafting the invoice.",
+      "uiTargets": ["Draft invoice", "Drafting the invoice"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Ready to bill → Invoice drafted",
+    "redirectPath": "/invoices/[id]",
+    "downstreamEffects": [
+      "The server creates a draft tax invoice from the schedule line and opens it at /invoices/[id] when you can read invoices.",
+      "If you can draft but not open invoices, you return to /sales-orders/[id] with a notice that the draft is listed on its billing step.",
+      "The Next cell shows Open invoice with the invoice number or Not numbered yet · Draft."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say this billing line already has an invoice drafted?",
+      "answer": "Another person drafted an invoice for this line first. Open that invoice using the Open that invoice link instead of starting a second one; if you cannot read invoices, reload the order to see the updated step."
+    },
+    {
+      "question": "Why does the button say my first click is still being processed?",
+      "answer": "An in-progress conflict means the first request is still running. Wait a moment, then try again; do not create a second draft by reloading."
+    },
+    {
+      "question": "Where did the new draft go?",
+      "answer": "If your role can read invoices, the draft tax invoice opens at /invoices/[id]. Otherwise you return to the order with the notice that the invoice draft was created and is listed on its billing step below."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-mark-step-billable",
+      "title": "How to mark a billing milestone as billable",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

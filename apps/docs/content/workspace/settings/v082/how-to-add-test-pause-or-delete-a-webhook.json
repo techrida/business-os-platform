@@ -1,0 +1,140 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/how-to-add-test-pause-or-delete-a-webhook",
+    "title": "How to add, test, pause or delete a webhook",
+    "shortTitle": "Manage webhooks",
+    "description": "Create a signed webhook for chosen events, copy its one-time signing secret, send a test, read deliveries, replay a delivery, pause, resume or delete it.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/integrations/webhooks",
+    "sidebarPath": "Settings → Integrations → Webhooks",
+    "permissions": ["integrations.webhooks.write", "integrations.webhooks.replay"],
+    "prerequisites": [
+      "You are signed in with permission to manage webhooks.",
+      "You have an HTTPS address that accepts POST requests, and you know which events it needs."
+    ],
+    "keywords": [
+      "add webhook",
+      "signing secret",
+      "events to send",
+      "send test",
+      "pause webhook",
+      "resume webhook",
+      "delete webhook",
+      "replay delivery"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 485,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-webhooks",
+      "title": "Open Settings → Integrations → Webhooks",
+      "summary": "In the sidebar go to Settings → Integrations → Webhooks. The table lists existing webhooks with their events, status and last delivery; with none the page says No webhooks yet.",
+      "uiTargets": [
+        "Settings → Integrations → Webhooks",
+        "No webhooks yet"
+      ]
+    },
+    {
+      "id": "add-webhook",
+      "title": "Click Add webhook and fill the dialog",
+      "summary": "Click Add webhook, enter a Name, enter an Address starting with https://, and tick the events under Events to send. Click Add.",
+      "uiTargets": [
+        "Add webhook",
+        "Name",
+        "Address",
+        "Events to send",
+        "Add"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Copy the signing secret now",
+        "body": "After adding, the dialog shows Webhook {name} added with This signing secret is shown once. Copy it now. Copy the secret and click Done; it cannot be viewed again."
+      }
+    },
+    {
+      "id": "send-test",
+      "title": "Click Send test",
+      "summary": "On the webhook row click Send test. A test changes nothing and reports whether the endpoint answered. If it fails, check the address and open the delivery log.",
+      "uiTargets": [
+        "Send test"
+      ]
+    },
+    {
+      "id": "check-deliveries-and-replay",
+      "title": "Open the delivery log and replay if needed",
+      "summary": "Select the webhook name to open its deliveries. Use All deliveries or Failed. A failed delivery is tried after 1, 5, 10 and 20 minutes before being marked Failed. With replay permission, click Replay on a delivered or failed delivery, confirm Send this delivery again? and click Replay delivery.",
+      "uiTargets": [
+        "All deliveries",
+        "Failed",
+        "Replay",
+        "Send this delivery again?",
+        "Replay delivery"
+      ]
+    },
+    {
+      "id": "pause-resume-or-delete",
+      "title": "Pause, resume or delete the webhook",
+      "summary": "Click Pause to stop deliveries. Click Resume and confirm Resume {name}? with Send test and resume; a test delivery must be answered before the webhook turns on again. Click Delete, confirm Delete {name}? and click Delete webhook; waiting deliveries are cancelled and this cannot be undone.",
+      "uiTargets": [
+        "Pause",
+        "Resume",
+        "Send test and resume",
+        "Delete",
+        "Delete webhook"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No webhook → Active; or Active ↔ Paused → Deleted",
+    "toastCopy": "Added {name}.; Paused {name}.; Resumed {name}. The test delivery was answered.; Webhook deleted.",
+    "redirectPath": "/settings/integrations/webhooks",
+    "downstreamEffects": [
+      "The webhook appears in the table with its events, status and last delivery.",
+      "Matching events are sent as signed requests to the HTTPS address.",
+      "A replayed delivery creates a new delivery at the top of the list with fresh tries and an audit entry.",
+      "A deleted webhook stops receiving events and its waiting deliveries are cancelled."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Add disabled or my address refused?",
+      "answer": "The address must start with https:// and be 2000 characters or fewer. Tick at least one event under Events to send. If no event can be sent yet the dialog says No event can be sent to a webhook yet."
+    },
+    {
+      "question": "I closed the webhook dialog without copying the signing secret. Can I see it again?",
+      "answer": "No. The signing secret is shown once. Delete the webhook or create a new one to get a new secret, and update the receiving system."
+    },
+    {
+      "question": "Why does Resume ask for a test delivery first?",
+      "answer": "Business OS sends a test delivery before turning the webhook on again. Only when the endpoint answers does it activate and queue matching events from the last seven days that were not yet queued."
+    },
+    {
+      "question": "Why can't I replay a delivery?",
+      "answer": "Replay needs webhook replay permission and appears only on delivered or failed deliveries. Waiting and sending deliveries cannot be replayed."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/v082/webhooks-overview",
+      "title": "Webhooks",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Understand webhook statuses, deliveries and replay."
+    },
+    {
+      "slug": "workspace/settings/v082/connections-overview",
+      "title": "Connections",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Link Business OS to outside services."
+    }
+  ]
+}

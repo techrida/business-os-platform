@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/set-up-quotation-payment-terms-and-schedule",
+    "title": "How to set payment terms, a schedule, or a billing mode",
+    "shortTitle": "Set payment terms",
+    "description": "Choose the customer's payment term, then configure a fixed milestone schedule, time-and-materials billing, or recurring billing on a quotation.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/quotations/[id]/edit",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.draft"],
+    "prerequisites": [
+      "You can edit the quotation (quotation.draft or canEdit).",
+      "For milestone Amount fields in currency, the draft must already be saved with a priced total."
+    ],
+    "keywords": ["quotation", "payment terms", "payment schedule", "milestones", "recurring", "time and materials", "BS", "billing"],
+    "lastVerified": "2026-12-21",
+    "order": 34,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payment-panel",
+      "title": "Open Payment and choose a payment term",
+      "summary": "At /quotations/{id}/edit open the Payment panel. Optionally select a Payment term; the first option is Customer default, described as Defaults to the customer's term when left empty.",
+      "uiTargets": ["Payment", "Payment term", "Customer default"]
+    },
+    {
+      "id": "choose-billing-mode",
+      "title": "Choose the billing mode",
+      "summary": "Select Billing: Fixed schedule, Time and materials, or Recurring.",
+      "uiTargets": ["Billing"],
+      "callout": {
+        "tone": "info",
+        "title": "What each mode does",
+        "body": "Fixed schedule splits the quotation into milestones totaling 100%. Time and materials bills approved hours up to the quotation total. Recurring bills a fixed amount on a BS (Bikram Sambat: Nepali calendar) or AD calendar."
+      }
+    },
+    {
+      "id": "configure-schedule",
+      "title": "Configure the selected billing mode",
+      "summary": "Fixed schedule: click Add milestone (up to 12), fill Milestone N label, Percent (0–100, up to 4 decimals) or Amount in currency (press Escape to undo an amount edit), and optional Due when. Watch the N% / 100% allocated status. Time and materials: no milestones. Recurring: set Every (Month, Quarter, Half year, Year), Calendar (BS or AD), Bill (In advance or In arrears), Amount per period, Number of periods, First period starts, and At the end (Do nothing, Remind us, Renew); check Total before VAT.",
+      "uiTargets": ["Add milestone", "Milestone N", "Percent (%)", "Amount", "Due when", "Every", "Calendar", "At the end"]
+    },
+    {
+      "id": "save-draft",
+      "title": "Save the draft",
+      "summary": "Click Save draft. A fixed schedule must total exactly 100% (an empty schedule is allowed and falls back to the payment term). The schedule then appears under Contents on the quotation detail.",
+      "uiTargets": ["Save draft"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Payment term, billing mode, and schedule or recurrence saved on the version",
+    "toastCopy": "Draft saved.",
+    "redirectPath": "/quotations/{id}/edit",
+    "downstreamEffects": [
+      "The quotation detail page shows the payment schedule in Contents.",
+      "Totals and milestone currencies reconcile to the server preview total.",
+      "Submitting is refused if a milestone would round to NPR 0.00 at the final total."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the schedule say it is short or over?",
+      "answer": "A fixed schedule must add up to exactly 100%. The message reads The payment schedule must add up to 100%. It is X% short. or …X% over. Adjust the milestones until the status reads 100% allocated."
+    },
+    {
+      "question": "Why is a zero-value milestone refused on submit?",
+      "answer": "A milestone that would come to NPR 0.00 at the total is blocked with PAYMENT_INSTALMENT_ZERO. Remove or merge that milestone or raise its share, then submit again. Nothing was submitted."
+    },
+    {
+      "question": "Why can't I edit a milestone Amount yet?",
+      "answer": "Milestone amounts are calculated from the priced total. The message reads Wait for the quote total before editing this amount. Save the draft with at least one line first."
+    },
+    {
+      "question": "Why can't I add another milestone?",
+      "answer": "A fixed schedule allows up to 12 milestones. The Add milestone button shows the tooltip Up to 12 milestones when the limit is reached."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/quotations/add-quotation-line-items",
+      "title": "How to add or edit line items on a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add the priced lines that anchor the schedule total."
+    },
+    {
+      "slug": "workspace/crm/quotations/apply-a-quotation-discount",
+      "title": "How to apply a discount to a quotation",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change the subtotal before setting milestone shares."
+    },
+    {
+      "slug": "workspace/crm/quotations/submit-a-quotation-for-approval",
+      "title": "How to submit a quotation for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Submit once the schedule totals 100% and passes checks."
+    },
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See payment schedule and billing mode rules."
+    }
+  ]
+}

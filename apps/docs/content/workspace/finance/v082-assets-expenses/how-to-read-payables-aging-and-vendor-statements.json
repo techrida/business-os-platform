@@ -1,0 +1,99 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/how-to-read-payables-aging-and-vendor-statements",
+    "title": "How to read payables aging and vendor statements",
+    "shortTitle": "Read aging & statements",
+    "description": "Filter the payables aging report, export it as CSV, and open a vendor statement for a date range or CSV download.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/payables/aging",
+    "sidebarPath": "Finance → Payments → Payables aging",
+    "permissions": ["ap.read"],
+    "prerequisites": [
+      "You hold the live ap.read grant.",
+      "At least one approved vendor bill is open for the as-of date."
+    ],
+    "keywords": ["payables aging", "export CSV", "vendor statement", "opening balance", "closing balance", "debit", "credit", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 631,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payables-aging",
+      "title": "Open Finance → Payments → Payables aging",
+      "summary": "The report opens as of today for all currencies. Without ap.read the page shows the denial alert.",
+      "uiTargets": ["Finance → Payments → Payables aging"]
+    },
+    {
+      "id": "set-the-as-of-date-and-currency",
+      "title": "Choose As of (AD) and Currency",
+      "summary": "Pick a date or currency in the filter bar; the report reloads immediately. The URL keeps the chosen filters and any vendor or project filter already present.",
+      "uiTargets": ["As of (AD)", "Currency"]
+    },
+    {
+      "id": "export-the-aging-report",
+      "title": "Click Export CSV",
+      "summary": "In the header click Export CSV. The file downloads as payables-aging-{asOf}.csv with vendor, currency, bucket columns, total open, advances, total open in NPR and the Total in NPR row, using the same server totals as the table.",
+      "uiTargets": ["Export CSV"]
+    },
+    {
+      "id": "open-and-export-a-vendor-statement",
+      "title": "Click a vendor to open and export its statement",
+      "summary": "Click a vendor in the aging table to open /payables/vendors/{id}. Set From (AD) and To (AD) (defaults to the last 90 days; an invalid range falls back to that default). Each currency panel shows Opening balance, Closing balance, Advance balance and lines with Date, Type, Number, Debit, Credit and Balance. Click Export CSV to download vendor-statement-{from}-{to}.csv.",
+      "uiTargets": ["Vendor", "From (AD)", "To (AD)", "Statement in NPR", "Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No records changed; the report or statement loads and CSV files download",
+    "redirectPath": "/payables/vendors/[id]",
+    "downstreamEffects": [
+      "The aging CSV is named for the as-of date and matches the on-screen buckets and totals.",
+      "The vendor statement CSV lists opening balance, each bill, credit note, debit note, payment, advance or allocation line and the closing balance.",
+      "Use Due for payment to turn open bills into a payment request."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see \"Your roles do not include payables aging\"?",
+      "answer": "Your account lacks the live ap.read grant. Ask a Founder to grant payables aging access. The CSV export also returns 403 without it."
+    },
+    {
+      "question": "Why is the table empty with \"Nothing is owed to vendors.\"?",
+      "answer": "No approved bill with an open balance exists as of that date and currency. Change the as-of date or currency, or check that bills are approved and not fully paid."
+    },
+    {
+      "question": "Why does the vendor page say \"No bills or payments for this vendor.\"?",
+      "answer": "Nothing was recorded for that vendor up to the end of the selected period. Widen the From and To dates."
+    },
+    {
+      "question": "Why does the vendor page say \"This vendor was not found in this entity.\"?",
+      "answer": "The vendor id in the link does not belong to the current entity. Open the statement from the aging report link again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/payables-aging-overview",
+      "title": "Payables aging",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/due-for-payment-overview",
+      "title": "Due for payment",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

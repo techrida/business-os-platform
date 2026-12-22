@@ -1,0 +1,162 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-milestone",
+    "title": "How do I create a milestone and link it to a billing schedule line?",
+    "shortTitle": "Create a milestone",
+    "description": "Create a milestone with a due date, optional customer visibility, deliverables and an optional linked billing schedule line that forces sign-off.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/milestones",
+    "sidebarPath": "Projects → Project → Milestones → New milestone",
+    "permissions": [
+      "project.milestone.write"
+    ],
+    "prerequisites": [
+      "The project is not Completed or Cancelled and you hold milestone write access.",
+      "Optional: the project has a sales order with unlinked billing schedule lines."
+    ],
+    "keywords": [
+      "milestone",
+      "new milestone",
+      "deliverable",
+      "billing schedule line",
+      "customer visible",
+      "sign-off",
+      "non-billing"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 260,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-milestone",
+      "title": "Click + New milestone",
+      "summary": "Open the Milestones tab and click + New milestone. The action is disabled with a reason when you lack milestone write access or the project is read-only.",
+      "uiTargets": [
+        "Milestones tab",
+        "+ New milestone"
+      ]
+    },
+    {
+      "id": "enter-title-desc-due",
+      "title": "Enter Title, Description and Due date",
+      "summary": "Title is required (maximum 200 characters). Description is optional (maximum 5,000 characters) and Due date is optional.",
+      "uiTargets": [
+        "Title",
+        "Description",
+        "Due date"
+      ]
+    },
+    {
+      "id": "set-customer-visible",
+      "title": "Optionally tick Customer visible",
+      "summary": "Customer visible is off by default. Tick it to mark the milestone Portal visible instead of Internal only on the Customer Portal.",
+      "uiTargets": [
+        "Customer visible"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Portal visibility defaults off",
+        "body": "Leave Customer visible unticked to keep the milestone internal. Only Portal visible milestones appear on the Customer Portal."
+      }
+    },
+    {
+      "id": "link-billing-line",
+      "title": "Optionally link a Billing schedule line",
+      "summary": "When the project has a sales order, choose a Billing schedule line or leave Non-billing. Options show \"Schedule line #{seq} → {label}\" for unlinked lines. Choosing a line forces Requires customer sign-off on with the note \"Linked billing lines require customer sign-off.\"",
+      "uiTargets": [
+        "Billing schedule line",
+        "Non-billing",
+        "Requires customer sign-off"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Billing milestones cannot be accepted manually",
+        "body": "Linked milestones require customer sign-off, so staff cannot choose Accepted in the Status select later. Customer acceptance through the portal or UAT marks the line billable."
+      }
+    },
+    {
+      "id": "add-deliverables",
+      "title": "Add deliverables",
+      "summary": "Click Add deliverable to add a row titled Deliverable {n} with Deliverable title (required, maximum 200) and optional Deliverable due date. Remove a row with Remove deliverable.",
+      "uiTargets": [
+        "Deliverables",
+        "Add deliverable",
+        "Deliverable title",
+        "Deliverable due date",
+        "Remove deliverable"
+      ]
+    },
+    {
+      "id": "create-milestone",
+      "title": "Click Create milestone",
+      "summary": "Submit with Create milestone. On success the toast says \"Milestone created.\" and the new milestone article appears with status Planned, deliverable progress and billing badges.",
+      "uiTargets": [
+        "Create milestone",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Planned milestone",
+    "toastCopy": "Milestone created.",
+    "downstreamEffects": [
+      "The milestone article shows Non-billing or Schedule line #{seq}, deliverable progress and Portal visible or Internal only.",
+      "When customer sign-off happens later, the linked schedule line becomes Billable."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog toast \"Enter a title for the milestone and each deliverable.\"?",
+      "answer": "The milestone Title and every added deliverable need a title. Fill the missing titles and submit again."
+    },
+    {
+      "question": "Why is + New milestone disabled?",
+      "answer": "Hover to see the reason: milestone write access is missing or the project is Completed or Cancelled and read-only."
+    },
+    {
+      "question": "Why can I not pick a billing schedule line?",
+      "answer": "The line selector appears only when the project has a sales order with unlinked billing schedule lines. If none are available the form falls back to a numeric input; otherwise leave Non-billing."
+    },
+    {
+      "question": "Why did creation fail with an API error toast?",
+      "answer": "The API rejected the milestone. Read the toast message, check the fields and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-milestones",
+      "title": "Milestones, Portal Sharing & Comments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/edit-milestone-and-share-to-portal",
+      "title": "How do I update a milestone and publish documents/comment on the Customer Portal?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/project-board",
+      "title": "Project Board & Work Items",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    }
+  ]
+}

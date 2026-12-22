@@ -1,0 +1,149 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/audit-log-overview",
+    "title": "Audit log",
+    "shortTitle": "Audit log",
+    "description": "Review who changed what and when in Business OS, open before-and-after event details, and export the filtered audit log as CSV.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "accountant",
+      "finance"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/audit",
+    "sidebarPath": "Settings → Organisation → Audit log",
+    "permissions": [
+      "audit.read",
+      "audit.export"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "audit log",
+      "audit trail",
+      "who changed what",
+      "event detail",
+      "diff",
+      "export CSV",
+      "audit export",
+      "network address"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 60,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Audit log (/settings/audit), event detail at /settings/audit/[id], export at /settings/audit/export",
+    "who": "Staff with audit read permission; exporting CSV also needs the live audit export grant.",
+    "connectsTo": "Every settings page, document, approval, user, access and sign-in change recorded across the workspace."
+  },
+  "stateFlow": [
+    {
+      "label": "Newest events list",
+      "tone": "info",
+      "branch": "main",
+      "note": "Each change is kept and cannot be edited; newest first."
+    },
+    {
+      "label": "Filtered history",
+      "tone": "info",
+      "branch": "main",
+      "note": "Filter by date range, person, action, record type or a record's own history link."
+    },
+    {
+      "label": "Event detail",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Shows facts and an AuditEventDiff of before and after values."
+    },
+    {
+      "label": "Older pages",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Show older events walks back by cursor; Back to the newest returns."
+    },
+    {
+      "label": "Export recorded",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Every CSV export is itself recorded as an audit event."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the log and exports CSV when granted audit export."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews changes with audit read permission."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Inspects financial and settings changes with audit read."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews changes with audit read permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Read-only history",
+      "body": "The page description reads \"Who changed what, and when. Newest first. Each change is kept and cannot be edited.\" There is no edit or delete action on events."
+    },
+    {
+      "title": "Filters and record history",
+      "body": "Filters cover Date range from, Date range to, Person (All people), Action (All actions) and Record type (All record types). Opening a record's history link filters to that record and offers Show all events."
+    },
+    {
+      "title": "Event detail",
+      "body": "Clicking a When cell opens the event with title equal to the action and description \"{time} · {actor}\". Facts show Record, Summary, Network address and Request id, plus a RecordHistoryLink when permitted and an AuditEventDiff of before and after values."
+    },
+    {
+      "title": "Export needs a live grant",
+      "body": "Export CSV posts the current filters to /settings/audit/export from the same origin. Without audit export it refuses with \"Your roles do not include exporting the audit log.\" A failed export shows \"The export could not be made. Try again.\" (502)."
+    },
+    {
+      "title": "Actor kinds and summaries",
+      "body": "Actors are labelled user, System, Sign-in service, Setup data or API client. Summaries read like Setting {key} (version n), Created, Deleted or Changed: field1, field2 …."
+    },
+    {
+      "title": "Withheld events",
+      "body": "An invalid, missing or withheld event id returns 404 from the detail page, so restricted events are not revealed."
+    }
+  ],
+  "bodyMarkdown": "## Empty states\n\nThe list shows **Nothing recorded yet** before any event exists, **No events match these filters** when the filters exclude everything, **No events you may see on this page** when you may not view any events on the page, and **No older events** at the end of the cursor history.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-find-and-export-audit-events",
+      "title": "How to find and export audit events",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Filter events, open the diff and export the filtered CSV."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-view-who-changed-access",
+      "title": "How to view who changed access",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "See access and department changes in Access history."
+    }
+  ]
+}

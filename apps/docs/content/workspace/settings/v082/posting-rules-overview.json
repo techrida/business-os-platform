@@ -1,0 +1,145 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/posting-rules-overview",
+    "title": "Posting rules",
+    "shortTitle": "Posting rules",
+    "description": "Manage versioned sets of posting rules that decide which accounts each kind of document posts to, with draft editing, approval, and a journal preview.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/posting-rules",
+    "sidebarPath": "Settings → Finance → Posting rules",
+    "permissions": ["gl.rules.write", "gl.account.read"],
+    "prerequisites": [
+      "You are signed in with permission to read or manage posting rules."
+    ],
+    "keywords": [
+      "posting rules",
+      "rule set",
+      "ledger accounts",
+      "double entry",
+      "draft rules",
+      "submit for approval",
+      "journal preview",
+      "chart of accounts"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 472,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Posting rules (/settings/posting-rules)",
+    "who": "Finance, Accountant and Founder staff manage rule sets; readers with chart-of-accounts access can preview postings.",
+    "connectsTo": "The chart of accounts, Work → Inbox approvals, the ledger, and stored documents."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Editable rule set, started from the default rules or an active set."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted with Starts on; another Finance person approves it in the Inbox."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "In force from its Starts on date."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "An older set kept for history."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can create drafts, edit rules, submit and approve sets."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maintains rule sets; another Finance person approves a submitted set."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can read rules and edit drafts when granted rule write access."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No access unless given a Finance role."
+    }
+  ],
+  "makerCheckerNote": "While the books are in setup, submitted rules take effect at once. Otherwise another Finance person approves them in the Inbox before they become active.",
+  "keyRules": [
+    {
+      "title": "Rule sets table",
+      "body": "The Rule sets panel lists each set with number, status badge, Starts on (or Not set), and rule count. The rule in force on a date comes from the newest set that started on or before it. An Example badge marks a set that is not yet reviewed."
+    },
+    {
+      "title": "Starting a draft",
+      "body": "With no sets, click Create from default rules. With an active set and no open draft, click Edit draft to start a new draft from the active set. An existing draft opens directly; when a draft already exists, the page tells you to open it from the table."
+    },
+    {
+      "title": "Editing rules by document kind",
+      "body": "Choose a kind of document in the Kind of document selector. Each rule line sets Part, Line, Side (Debit or Credit), Account from (Role, Link or Account), the Account, and shows its Condition. Use Add line and Remove, then click Save rules."
+    },
+    {
+      "title": "Submitting a rule set",
+      "body": "On a draft, click Submit for approval. In Submit set {version} choose Starts on (defaults to today) and click Submit. The dialog explains that setup books apply it at once, otherwise another Finance person approves it in the Inbox first."
+    },
+    {
+      "title": "Journal preview",
+      "body": "The Preview panel lists stored documents of the chosen kind. Search by Document number and click Preview to see the journal this set would write. Nothing is saved. If a document would not post, a warning explains why."
+    },
+    {
+      "title": "Validation and balance",
+      "body": "Invalid lines are marked with their messages, and a set whose rules do not balance is refused with the document kinds that fail. A conflict means someone else changed the set, so reload before saving again."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Posting rules** with the description \"Which accounts each kind of document posts to.\" Below it are the **Rule sets** panel, an **Approval** panel when the shown set is waiting for approval, the **Rules** panel with the document-kind filter and editor or read-only table, and the **Preview** panel for readers with chart-of-accounts access.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/how-to-create-edit-and-submit-a-posting-rule-set",
+      "title": "How to create, edit and submit a posting rule set",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Draft rules, save them and submit for approval."
+    },
+    {
+      "slug": "workspace/finance/chart-of-accounts-overview",
+      "title": "Chart of accounts",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See the accounts and roles that rules point to."
+    },
+    {
+      "slug": "workspace/settings/v082/books-defaults-overview",
+      "title": "Chart and periods defaults",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Set what happens to documents dated in closed months."
+    }
+  ]
+}

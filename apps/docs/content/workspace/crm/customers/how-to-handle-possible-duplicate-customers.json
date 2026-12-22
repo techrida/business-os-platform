@@ -1,0 +1,87 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-handle-possible-duplicate-customers",
+    "title": "How do I spot and handle possible duplicate customers?",
+    "shortTitle": "Handle duplicates",
+    "description": "Review duplicate warning badges and alerts, open matching customers, or create a separate record with an audited reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "finance", "management", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/customers",
+    "sidebarPath": "CRM → Customers",
+    "permissions": ["customer.read", "customer.write"],
+    "prerequisites": [
+      "You can read the Customers list; creating a separate record needs customer edit access."
+    ],
+    "keywords": ["duplicate", "possible duplicate", "merged", "PAN", "VAT", "reason", "audit log"],
+    "lastVerified": "2026-12-21",
+    "order": 17,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "check-duplicate-badges",
+      "title": "Look for Possible duplicate badges on the Customers list",
+      "summary": "Open **CRM → Customers**. A row marked **Possible duplicate** shares a PAN (Permanent Account Number) or VAT (Value Added Tax) number, or a name, with another customer in the list. When any row is flagged, the page shows the alert **Some organizations may be the same company**.",
+      "uiTargets": ["CRM → Customers", "Possible duplicate", "Some organizations may be the same company"]
+    },
+    {
+      "id": "open-merged-record-if-needed",
+      "title": "Follow a merged record to the surviving customer",
+      "summary": "Rows merged away show a neutral **Merged** badge. Opening one shows the banner **This record was merged into another customer.** Click **Open the customer it was merged into** to work on the surviving record.",
+      "uiTargets": ["Merged", "This record was merged into another customer.", "Open the customer it was merged into"]
+    },
+    {
+      "id": "create-anyway-with-reason",
+      "title": "If creating a matching customer, give a reason",
+      "summary": "When you add a customer that matches an existing name or PAN/VAT number, review the matches in the alert. Open a match if it is the same company, or click **Create anyway**, enter a **Reason** of up to 500 characters explaining why this is a different organization, and click **Create anyway**.",
+      "uiTargets": ["Create anyway", "Reason", "Create anyway"],
+      "callout": {
+        "tone": "warning",
+        "title": "No merge action in Workspace",
+        "body": "Duplicates are never merged automatically here, and there is no merge button in the Workspace. Creating anyway keeps your reason in the audit log; records merged elsewhere appear read-only."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "No records merged; an audited separate customer may be created",
+    "toastCopy": "Organization created",
+    "redirectPath": "/customers/[id]",
+    "downstreamEffects": [
+      "The new customer stays separate from the matching record.",
+      "The Create anyway reason is written to the audit log.",
+      "The Customers list may continue to flag the pair as Possible duplicate until one record is no longer in use."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I leave the reason blank?",
+      "answer": "Creating a customer that matches an existing name or PAN/VAT number needs a reason of up to 500 characters. Enter why this is a different organization; the reason is kept in the audit log."
+    },
+    {
+      "question": "Does Create anyway merge the two customers?",
+      "answer": "No. It creates a separate customer record. There is no merge action in the Workspace; merged records created elsewhere display a read-only pointer to the surviving customer."
+    },
+    {
+      "question": "Why don't I see a merge button anywhere?",
+      "answer": "Customer merge is not available in the Workspace yet. Use the duplicate warning and Possible duplicate badges to check records before quoting, and open any read-only merged record's surviving customer."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-create-a-customer-organization",
+      "title": "How do I create a customer organization?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-edit-a-customer-organization",
+      "title": "How do I edit a customer organization?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

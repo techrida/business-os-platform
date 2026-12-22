@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-manage-leave-balances-and-accruals",
+    "title": "How to manage leave balances and run accrual",
+    "shortTitle": "Leave balances and accrual",
+    "description": "Read every employee's balance per active leave type, open the append-only ledger, add an opening, adjustment, or compensatory entry, and run BS-month or yearly accrual.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/leave/admin",
+    "permissions": [
+      "leave.read",
+      "leave.balance.adjust",
+      "leave.config.manage"
+    ],
+    "prerequisites": [
+      "You hold leave.read at scope all, or /leave/admin returns not found.",
+      "At least one active leave type and a leave year exist in Settings → People → Leave types.",
+      "Adjusting balances needs leave.balance.adjust; running accrual needs leave.config.manage."
+    ],
+    "keywords": [
+      "leave balance",
+      "balance ledger",
+      "adjust balance",
+      "opening balance",
+      "compensatory credit",
+      "accrual run",
+      "BS month",
+      "leave year",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 170,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Balances matrix\n\n**/leave/admin** shows one row per employee and one column per active leave type for the chosen leave year. Pick a year in the Leave year selector and click Show; the year id stays in the URL as ?year=. Cells show days such as 12.5 days or a dash when no balance exists. Click an employee name to open /leave/admin/[employeeId].\n\n## Employee ledger\n\nThe employee page shows balance cards (balance, Earned, Taken) and the **Balance ledger**, an append-only list with Date, Entry (entry kind and leave type plus any note), signed Days, running Balance, and Source (Leave request, Accrual run, Leave year, or HR).\n\n## Accrual runs\n\n**/leave/admin/accrual-runs** lists past runs with Period, Status, People, Ran at, and Ran by (Daily job or By HR). Run accrual adds what each active rule earns for one BS month or one whole open leave year. Running the same period again adds only what is missing.",
+  "steps": [
+    {
+      "id": "open-balances",
+      "title": "Open Balances and choose the leave year",
+      "summary": "Open /leave/admin (Balances tab). Select a Leave year and click Show. With no active leave type the page shows No active leave types and links to Settings → People → Leave types.",
+      "uiTargets": [
+        "Leave year",
+        "Show",
+        "Open leave types"
+      ]
+    },
+    {
+      "id": "open-employee-ledger",
+      "title": "Open an employee's balance ledger",
+      "summary": "Click an employee name in the matrix to open /leave/admin/[employeeId]. Check the balance cards and every ledger row with its signed days, running balance, and source.",
+      "uiTargets": [
+        "Employee",
+        "Balance ledger",
+        "Days",
+        "Balance",
+        "Source"
+      ]
+    },
+    {
+      "id": "adjust-balance",
+      "title": "Add an opening, adjustment, or compensatory credit",
+      "summary": "With leave.balance.adjust, click Adjust balance on the matrix or employee page. Choose the Employee (fixed when opened from one employee), Leave type, Leave year, Kind (Opening balance, Adjustment, or Compensatory credit), Direction (Add or Remove), Days like 1.5, Date inside the open leave year, and Reason, then click Save.",
+      "uiTargets": [
+        "Adjust balance",
+        "Leave type",
+        "Leave year",
+        "Kind",
+        "Direction",
+        "Days",
+        "Date",
+        "Reason",
+        "Save"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Adjustment rules",
+        "body": "The year must be open, days cannot be zero, compensatory credit must be above zero, and the balance cannot drop below the allowed negative limit. Every adjustment is appended to the ledger as HR with your reason."
+      }
+    },
+    {
+      "id": "run-accrual",
+      "title": "Run accrual for a BS month or whole leave year",
+      "summary": "With leave.config.manage, click Run accrual on /leave/admin or open /leave/admin/accrual-runs. In the dialog choose a Period: one of the last 12 whole BS months or a Whole leave year open for accrual. Click Run. The toast reports how many people were credited, and the new run appears in the runs table.",
+      "uiTargets": [
+        "Run accrual",
+        "Period",
+        "Run"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New append-only ledger entry (adjustment) or a new accrual run that credits eligible employees",
+    "toastCopy": "Balance adjusted. / Accrual done: N people credited.",
+    "redirectPath": "/leave/admin",
+    "downstreamEffects": [
+      "The employee's balance cards, ledger running balance, and the balances matrix update.",
+      "Accrual adds an Accrual row per credited employee and leave type; re-running the same period adds only what is missing.",
+      "Balances feed the request form preview, which shows the balance after paid leave."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does /leave/admin or /leave/admin/[employeeId] return not found?",
+      "answer": "Balances need leave.read at scope all, and accrual runs need leave.config.manage. Ask an administrator to grant the missing scope in Settings → Access."
+    },
+    {
+      "question": "Why is Adjust balance missing?",
+      "answer": "The button needs leave.balance.adjust and at least one active leave type and leave year. Ask an administrator for the grant or activate a leave type."
+    },
+    {
+      "question": "Why is an accrual period refused?",
+      "answer": "Accrual needs a whole BS month or a whole open leave year; the leave year must be open and the preceding leave year closed. Pick an offered Period from the dialog."
+    },
+    {
+      "question": "Why does an adjustment say Check the highlighted fields?",
+      "answer": "A field is missing or out of range: the employee, leave type, year, kind, days (not zero), effective date inside the open year, or reason. Fix the shown field and save again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/leave-overview",
+      "title": "Leave",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-leave-requests",
+      "title": "How to review leave requests and handle cancellations",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-request-leave",
+      "title": "How to request leave",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

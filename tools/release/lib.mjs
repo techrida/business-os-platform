@@ -10,6 +10,7 @@ export const IMAGE_MAP = Object.freeze({
   'bos/api': 'api',
   'bos/workspace': 'workspace',
   'bos/portal': 'portal',
+  'bos/docs': 'docs',
   'bos/postgres': 'postgres',
   'bos/zitadel-login': 'zitadel-login',
   // bootstrap-prod's one-shot ZITADEL bootstrap (tools/seed-zitadel), so production needs no repo checkout.

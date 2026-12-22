@@ -1,0 +1,94 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-approve-or-return-invoice",
+    "title": "How to approve or return an invoice in the Inbox",
+    "shortTitle": "Approve or return an invoice",
+    "description": "Act on an invoice approval request in the Inbox: approve it for issue, return it for changes, or reject it with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["management", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inbox/[id]",
+    "sidebarPath": "Work → Inbox",
+    "permissions": ["approvals.requests.act"],
+    "prerequisites": [
+      "The invoice has been submitted for approval.",
+      "You are the approver assigned by the approval workflow and hold approvals.requests.act.",
+      "The approval request is in your Inbox (chip Invoices for invoice document types)."
+    ],
+    "keywords": ["inbox", "approval", "approve invoice", "return for changes", "reject", "approver", "tax invoice"],
+    "lastVerified": "2026-12-21",
+    "order": 23,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-approval-request",
+      "title": "Open the request in your Inbox",
+      "summary": "Go to Work → Inbox, open the Inbox chip Invoices or the request directly at /inbox/[id]. You can also open it from the invoice detail with Open the approval request. Review Submitted details and History.",
+      "uiTargets": ["Work → Inbox", "Invoices", "Submitted details", "History"]
+    },
+    {
+      "id": "choose-decision",
+      "title": "Choose Approve, Return for changes or Reject",
+      "summary": "Select the decision button that matches your review: Approve confirms the invoice for issue, Return for changes sends it back for edits, and Reject ends the approval. Each opens its own dialog.",
+      "uiTargets": ["Approve", "Return for changes", "Reject"],
+      "callout": {
+        "tone": "info",
+        "title": "Approval can take more than one step",
+        "body": "When another step is required, approving records your decision and sends the request to the next approver. The invoice becomes Approved only when every step approves."
+      }
+    },
+    {
+      "id": "fill-decision-details",
+      "title": "Fill the dialog details",
+      "summary": "Approve opens Approve request with an optional Comment. Return for changes needs Reason for return (describe what needs to change). Reject needs Reason for rejection. Confirm with the same-labelled button in the footer; the pending label reads Sending….",
+      "uiTargets": ["Approve request", "Comment", "Return request for changes", "Reason for return", "Reject request", "Reason for rejection"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting approval → Approved (all steps approved) or Returned (return for changes) or approval ended (reject)",
+    "downstreamEffects": [
+      "Approved invoices are ready to issue by Finance and show Approved. Ready to issue.",
+      "Returned invoices become editable and resubmittable and show the returned banner on the invoice page.",
+      "Rejected requests end the approval with the reason kept in the audit trail."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I act on this request?",
+      "answer": "The request may be waiting for a different approver or has already been decided. The page states when it is waiting for another approver or that it has been decided."
+    },
+    {
+      "question": "Why was my decision not recorded?",
+      "answer": "Required reasons must be filled in. An empty reason raises the toast Decision not recorded and moves focus to the comment field."
+    },
+    {
+      "question": "Why does the page ask me to reload the request?",
+      "answer": "The request changed since you opened it (stale version). Reload this request and review the current state before deciding."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-submit-invoice",
+      "title": "How to submit an invoice for approval",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-issue-invoice",
+      "title": "How to issue a tax invoice, note or proforma",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-move-back-to-draft",
+      "title": "How to move an approved invoice back to draft",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

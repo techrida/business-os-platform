@@ -1,0 +1,99 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-mark-a-lead-lost-and-reopen",
+    "title": "How do I mark a lead lost and reopen it?",
+    "shortTitle": "Mark lost and reopen a lead",
+    "description": "Close a lead as Lost with a reason and note, or reopen a lost lead to Contacted when a manager restarts the conversation.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "management", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write", "crm.lead.reopen"],
+    "prerequisites": [
+      "Marking lost needs edit access to the lead and the lead at New, Contacted, or Qualified.",
+      "Reopening needs reopen access plus Manager/Head level or Founder."
+    ],
+    "keywords": ["lead", "lost", "lost reason", "reopen", "close", "stage"],
+    "lastVerified": "2026-12-21",
+    "order": 39,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-mark-lost",
+      "title": "Open the lead and click Mark lost",
+      "summary": "Go to CRM → Leads, open the lead, and click **Mark lost**. The destructive dialog **Mark this lead lost?** confirms the lead number will move to Lost.",
+      "uiTargets": ["CRM → Leads", "Mark lost", "Mark this lead lost?"]
+    },
+    {
+      "id": "choose-reason-and-note",
+      "title": "Choose a lost reason and add a note",
+      "summary": "In **Reason**, choose from the tenant list or type a new reason up to 60 characters to add it. Fill **Note** (required, up to 2,000 characters). Common defaults include Price, Chose a competitor, No budget, and No response.",
+      "uiTargets": ["Reason", "Note"],
+      "callout": {
+        "tone": "warning",
+        "title": "Lost is final until reopened",
+        "body": "Marking a lead lost ends active work on it. A manager or Founder with reopen access can move it back to Contacted."
+      }
+    },
+    {
+      "id": "confirm-lost",
+      "title": "Click Mark lost",
+      "summary": "Click **Mark lost** in the dialog. The timeline appends Lost with an error-tone alert showing the reason and note.",
+      "uiTargets": ["Mark lost"]
+    },
+    {
+      "id": "reopen-lost-lead",
+      "title": "Reopen the lead from the header",
+      "summary": "Click **Reopen**. If no logged contact exists, the **Mark contacted** dialog opens titled **Reopen this lead?**; otherwise confirm **Reopen lead** in the simple dialog. The lead moves from Lost back to Contacted.",
+      "uiTargets": ["Reopen", "Reopen this lead?", "Reopen lead"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Open stage → Lost → Contacted (on reopen)",
+    "toastCopy": "Moved to Lost. / Moved to Contacted.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "History records the actor, lost reason, and note.",
+      "Reopening returns the lead to active follow-up at Contacted."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can't I add my new lost reason?",
+      "answer": "A new reason must be 60 characters or fewer and must not match an existing or retired reason. Retired reasons need a Founder to restore them."
+    },
+    {
+      "question": "Why is there no Reopen button?",
+      "answer": "Reopening a lost lead needs reopen access plus Manager/Head level or the Founder role. Without it the lead says 'This lead is lost. Reopening needs reopen access.'"
+    },
+    {
+      "question": "Why does Reopen fail with 'The lead could not be reopened.'?",
+      "answer": "The lead may have changed on the server or your session lost reopen permission. Reload the page and check whether the lead is still Lost."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-qualify-a-lead",
+      "title": "How do I qualify a lead?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-put-a-lead-on-hold-and-resume",
+      "title": "How do I put a lead on hold and resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-mark-an-opportunity-lost-and-reopen",
+      "title": "How do I mark an opportunity lost and reopen it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

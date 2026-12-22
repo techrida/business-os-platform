@@ -1,0 +1,190 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-manage-an-employee-record",
+    "title": "How to manage an employee record",
+    "shortTitle": "Manage an employee record",
+    "description": "Open an employee record to edit employment and personal details, manage bank accounts, identity numbers, positions, managers, login links, status changes, exit, and rehire.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "hr",
+      "founder",
+      "management",
+      "all-staff"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/people/[id]",
+    "sidebarPath": "People → Employees → [employee]",
+    "permissions": [
+      "employee.read",
+      "employee.write",
+      "employee.personal.write",
+      "employee.bank.read",
+      "employee.bank.write",
+      "people.structure.manage"
+    ],
+    "prerequisites": [
+      "You hold employee.read for the employee (own scope for yourself, or scope all for other records).",
+      "Editing needs employee.write; personal details need employee.personal.write; bank and IDs need employee.bank.read or employee.bank.write; structure changes need people.structure.manage.",
+      "Saving or revealing identity numbers and bank values needs a recent sign-in (step-up)."
+    ],
+    "keywords": [
+      "employee record",
+      "edit employee",
+      "employment",
+      "personal details",
+      "bank account",
+      "PAN",
+      "citizenship",
+      "SSF",
+      "passport",
+      "assign manager",
+      "assign position",
+      "record exit",
+      "rehire",
+      "link login"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 230,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Header and actions\n\nThe record header shows the employee name, status badge, a Leaving on date badge when an exit date is set in the future, a No login badge when no login is linked, and a Login still active warning when an exited employee's login remains active. Action buttons depend on status and grants.\n\n## Tabs\n\n**Overview** shows Position, Department, Manager, and Line manager. **Employment** shows employment facts plus Positions and Managers assignments with End buttons for people.structure.manage, and opens the edit form from Edit. **Personal** shows gender, birth date, contact details, addresses, and emergency contact. **Bank and IDs** shows identity numbers and bank accounts. **Documents**, **Leave**, **Attendance**, and **Performance** tabs appear when you hold their read grant and the panel exists.",
+  "steps": [
+    {
+      "id": "open-record",
+      "title": "Open the employee record",
+      "summary": "Click a name in the directory or structure tree to open /people/[id]. Use the tabs to switch between Overview, Employment, Personal, Bank and IDs, and the optional Documents, Leave, Attendance, and Performance tabs.",
+      "uiTargets": [
+        "Overview",
+        "Employment",
+        "Personal",
+        "Bank and IDs"
+      ]
+    },
+    {
+      "id": "edit-employment",
+      "title": "Edit employment details",
+      "summary": "With employee.write, click Edit on the header. The Employment tab becomes an edit form for Employee number, Legal name, Preferred name, Work email, Work phone, Employment type, Join date, and Probation ends. Click Save; the record redirects to Employment with an Employee saved notice.",
+      "uiTargets": [
+        "Edit",
+        "Save",
+        "Employee saved."
+      ]
+    },
+    {
+      "id": "change-status",
+      "title": "Activate, suspend, resume, record exit, or rehire",
+      "summary": "With employee.write, use the status buttons: Activate on Onboarding; Suspend on Active (give a Reason and confirm); Resume on Suspended; Record exit on Active or Suspended (Exit date and optional Reason); Rehire on Exited (Employee number, Join date, Employment type, and Keep the same login). The status changes or a new rehired record opens with an Employee added notice.",
+      "uiTargets": [
+        "Activate",
+        "Suspend",
+        "Resume",
+        "Record exit",
+        "Rehire"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Removing login access",
+        "body": "An exited employee whose login is still active shows a Login still active warning. Use Unlink login or deactivate the login in Settings → Users."
+      }
+    },
+    {
+      "id": "assign-structure",
+      "title": "Assign a manager or position",
+      "summary": "With people.structure.manage on a non-exited employee, click Assign manager (choose Manager and From) or Assign position (choose Position, From, and Primary position). To end a current assignment, open the Employment tab and click End in the Positions or Managers table.",
+      "uiTargets": [
+        "Assign manager",
+        "Assign position",
+        "Positions",
+        "Managers",
+        "End"
+      ]
+    },
+    {
+      "id": "manage-login",
+      "title": "Link or unlink the staff login",
+      "summary": "With employee.write, Link login opens a member picker for active staff; Unlink login asks for confirmation and says the employee record will no longer be linked to this login.",
+      "uiTargets": [
+        "Link login",
+        "Unlink login"
+      ]
+    },
+    {
+      "id": "edit-personal",
+      "title": "Edit personal details and emergency contact",
+      "summary": "On the Personal tab with employee.personal.write at scope all, click Edit personal details. Change Gender, Date of birth, Personal email, Personal phone, current and permanent addresses, and Emergency contact name, relationship, and phone, then Save.",
+      "uiTargets": [
+        "Personal",
+        "Edit personal details",
+        "Save"
+      ]
+    },
+    {
+      "id": "manage-ids-bank",
+      "title": "Set identity numbers and manage bank accounts",
+      "summary": "On the Bank and IDs tab, masked identity numbers (PAN, Citizenship, SSF, Passport, Other) show the last four digits. Click Show to reveal a value with a recent sign-in; with employee.write, Set number updates one kind. Bank accounts show Bank, Account name, masked number, and Status; with employee.bank.write click Add bank account, Make primary, or Retire account. If the session needs step-up, the dialog links Sign in again to save this.",
+      "uiTargets": [
+        "Bank and IDs",
+        "Identity numbers",
+        "Show",
+        "Set number",
+        "Bank accounts",
+        "Add bank account",
+        "Make primary",
+        "Retire account",
+        "Sign in again to save this."
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Employee record fields, status, assignments, login link, identity numbers, and bank accounts updated",
+    "toastCopy": "Employee saved. / Status changed. / Exit recorded. / Manager assigned. / Position assigned. / Assignment ended. / Login linked. / Login unlinked. / Personal details saved. / Number saved. / Bank account added. / Primary account changed. / Bank account retired.",
+    "redirectPath": "/people/[id]",
+    "downstreamEffects": [
+      "Status changes update the directory badge and what actions the record offers.",
+      "Assigning a manager changes direct-report visibility for Team attendance, leave calendar, and performance.",
+      "Assigning a position updates the department and position shown on the directory and structure.",
+      "Linking a login lets the staff account use My record and self-service People screens."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving identity numbers or a bank account ask to sign in again?",
+      "answer": "Those values are sensitive and need a recent sign-in (step-up). Click Sign in again to save this, sign in, and return to the Bank and IDs tab."
+    },
+    {
+      "question": "Why does an action say Your roles do not include this change?",
+      "answer": "Your account does not hold the permission for that action (employee.write, employee.personal.write, employee.bank.write, or people.structure.manage). Ask an administrator to grant it."
+    },
+    {
+      "question": "Why does the record say Reload the page and try again?",
+      "answer": "Another change updated the record first (a version conflict). Reload the page, check the current values, and repeat your change."
+    },
+    {
+      "question": "Why is a tab or ?tab= URL missing or not found?",
+      "answer": "A tab only renders when your grants and the record allow it. Opening a known tab you cannot see returns not found; check your grants or the employee's status."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/people-directory-overview",
+      "title": "Employees",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-add-an-employee",
+      "title": "How to add an employee",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-the-employee-structure",
+      "title": "How to read the employee reporting structure",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

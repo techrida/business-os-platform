@@ -1,0 +1,152 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/how-to-adjust-leave-balance",
+    "title": "How to adjust an employee's leave balance",
+    "description": "Add an opening balance, adjustment, or compensatory credit to an employee's append-only leave ledger for an open leave year.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "hr",
+      "founder"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 80,
+    "status": "draft",
+    "mediaStatus": "text-only",
+    "shortTitle": "Adjust leave balance",
+    "estimatedMinutes": 2,
+    "appRoute": "/leave/admin/[employeeId]",
+    "permissions": [
+      "leave.read",
+      "leave.balance.adjust"
+    ],
+    "prerequisites": [
+      "Your account holds leave.balance.adjust and leave.read at all scope.",
+      "The leave year is open, with at least one active leave type and one leave year.",
+      "The employee is onboarding or active."
+    ],
+    "keywords": [
+      "leave",
+      "adjust balance",
+      "opening balance",
+      "adjustment",
+      "compensatory credit",
+      "ledger",
+      "HR",
+      "Nepal"
+    ]
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-adjust-dialog",
+      "title": "Click Adjust balance",
+      "summary": "On /leave/admin click Adjust balance in the header for any employee, or on /leave/admin/[employeeId] click Adjust balance with the employee fixed.",
+      "uiTargets": [
+        "Adjust balance"
+      ]
+    },
+    {
+      "id": "choose-employee-type-year",
+      "title": "Choose Employee, Leave type, and Leave year",
+      "summary": "Pick the Employee unless it is fixed and shown as \"Employee: {name}\". Choose an active Leave type and the Leave year.",
+      "uiTargets": [
+        "Adjust balance",
+        "Employee",
+        "Leave type",
+        "Leave year"
+      ]
+    },
+    {
+      "id": "choose-kind",
+      "title": "Choose the Kind",
+      "summary": "Select Kind: Opening balance, Adjustment, or Compensatory credit.",
+      "uiTargets": [
+        "Kind",
+        "Opening balance",
+        "Adjustment",
+        "Compensatory credit"
+      ]
+    },
+    {
+      "id": "choose-direction-days",
+      "title": "Choose Direction and enter Days",
+      "summary": "Choose Add or Remove and enter Days (for example 1.5). Removing passes the days as a negative value.",
+      "uiTargets": [
+        "Direction",
+        "Add",
+        "Remove",
+        "Days"
+      ]
+    },
+    {
+      "id": "set-date-reason",
+      "title": "Confirm Date and write Reason",
+      "summary": "Pick a Date inside the leave year (defaults to today in Kathmandu time) and write a Reason for the ledger record.",
+      "uiTargets": [
+        "Date",
+        "Reason"
+      ]
+    },
+    {
+      "id": "save-adjustment",
+      "title": "Click Save",
+      "summary": "Click Save. The dialog closes and the ledger and balances refresh.",
+      "uiTargets": [
+        "Save"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Append-only leave balance entry added; the employee's balance updates.",
+    "toastCopy": "Balance adjusted.",
+    "redirectPath": "/leave/admin/[employeeId]",
+    "downstreamEffects": [
+      "POST /v1/leave/adjustments writes a ledger row with source HR and your reason.",
+      "Both /leave/admin and /leave/admin/{employeeId} revalidate.",
+      "Retries after a timeout reuse the same idempotency key, so no duplicate adjustment is recorded."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does saving say \"This leave year is closed.\"?",
+      "answer": "Adjustments require an open leave year. Ask an administrator to use an open year or reopen the year before adjusting."
+    },
+    {
+      "question": "Why is my Date or Days refused?",
+      "answer": "The date must be inside the leave year (\"The date must be inside the leave year.\"), days cannot be zero (\"Enter a number of days other than zero.\"), and Compensatory credit needs days above zero."
+    },
+    {
+      "question": "Why does the balance drop refusal appear?",
+      "answer": "Removing too many days would go below the negative limit the leave policy allows. The message says \"This would take the balance below what the rule allows.\""
+    },
+    {
+      "question": "Why are fields highlighted with \"Check the highlighted fields.\"?",
+      "answer": "One or more required values are missing or invalid, such as no employee, leave type, year, kind, days, date, or reason. Fix the messages shown under each field."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/how-to-view-leave-balances",
+      "title": "How to view leave balances and an employee's balance ledger",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Check the new ledger row and balance."
+    },
+    {
+      "slug": "workspace/people/how-to-run-leave-accrual",
+      "title": "How to run a leave accrual",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Credit earned days for a period."
+    },
+    {
+      "slug": "workspace/people/leave-admin",
+      "title": "Leave Balances & Accruals (Admin) overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Read the adjustment rules and fields."
+    }
+  ]
+}

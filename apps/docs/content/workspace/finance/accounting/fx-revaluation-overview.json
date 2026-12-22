@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/fx-revaluation-overview",
+    "title": "FX revaluation",
+    "shortTitle": "FX revaluation",
+    "description": "Restate open foreign-currency receivables, payables and bank balances at the month's closing rate, with the difference posted and automatically reversed next month.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/revaluation",
+    "sidebarPath": "Finance → Period close → FX revaluation",
+    "permissions": ["fx.revalue", "gl.report.read"],
+    "prerequisites": [],
+    "keywords": ["FX revaluation", "foreign exchange", "USD", "INR", "exchange rate", "month end", "unrealized gain", "unrealized loss", "reversal", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 170,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Period close → FX revaluation (/accounting/revaluation). Each run opens at /accounting/revaluation/[id].",
+    "who": "Finance and Accountant staff with fx.revalue prepare and submit runs; any staff with report read can view them. Submission goes through approval.",
+    "connectsTo": "Open foreign-currency customer invoices, vendor bills and bank accounts supply the balances. Period-end exchange rates from Finance settings calculate the NPR restatement, and the unrealized difference posts to exchange-difference accounts."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "The run calculates open balances and lines for the chosen ended month."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted by a preparer and shown with an Approval panel."
+    },
+    {
+      "label": "Posted",
+      "tone": "success",
+      "branch": "main",
+      "note": "The difference posts on the month's last day."
+    },
+    {
+      "label": "Posted and reversed",
+      "tone": "info",
+      "branch": "main",
+      "note": "The posting reverses on the first day of the next month."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Prepares runs, submits them and approves another person's run."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares and submits runs when granted fx.revalue."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access for resolving approver gaps."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only with report read access."
+    }
+  ],
+  "makerCheckerNote": "Creating a run produces a Draft; submitting sends it for approval and posts only after another Finance person approves. The run keeps its rates, line detail and posted date for audit, and a posted run reverses automatically on the first day of the next month.",
+  "keyRules": [
+    {
+      "title": "Which month can be revalued",
+      "body": "Only months that have ended (end date on or before today) and are not hard closed are offered. The run restates at the rate of the month's last day."
+    },
+    {
+      "title": "What is restated",
+      "body": "Open foreign-currency receivables, payables and bank balances appear as lines with side Receivable, Payable or Bank. Each line shows Open amount in its currency, Carrying NPR, At period-end rate and Difference NPR."
+    },
+    {
+      "title": "Gains and losses",
+      "body": "The run summary totals Gains and Losses in NPR. A missing rate stops the run with FX_RATE_MISSING and names the currencies under Missing."
+    },
+    {
+      "title": "Posting and reversal",
+      "body": "The difference posts on the month's last day (the As of date) and reverses on the first day of the next month. Once reversed the status reads Posted and reversed."
+    }
+  ],
+  "bodyMarkdown": "## Example\n\nHimalayan Traders Pvt. Ltd. has an open USD invoice of USD 10,000.00 carried at NPR 1,32,000.00. At the Shrawan month-end rate of NPR 134.50 per USD the revalued amount is NPR 13,45,000.00, a difference of NPR 25,000.00. The run shows USD 134.50 under Rates and posts the unrealized gain on the last day of Shrawan, reversing on 1 Bhadra.\n\n## Run detail\n\nThe detail page shows Status, As of, Rates, Gains, Losses, Posted on and the Approval panel while awaiting decision. A reversed run explains \"Posted on [date] and reversed on the first day of the next month.\" If no foreign-currency balance exists, the lines panel says \"No foreign-currency balance in this period.\"",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-run-and-post-an-fx-revaluation",
+      "title": "How to run and post an FX revaluation",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/accounting-periods-overview",
+      "title": "Periods and period close",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

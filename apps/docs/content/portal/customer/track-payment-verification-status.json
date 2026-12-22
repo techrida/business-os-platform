@@ -1,0 +1,146 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/track-payment-verification-status",
+    "title": "How do I check whether my payment has been verified?",
+    "shortTitle": "Track payment status",
+    "description": "Check the status of a payment in Billing, read any rejection reason, and see the updated invoice balance after verification.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 1,
+    "appRoute": "/payments",
+    "sidebarPath": "Billing -> Payments",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "You have submitted at least one payment."
+    ],
+    "keywords": [
+      "payment status",
+      "verified",
+      "awaiting verification",
+      "rejection reason",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 320,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-payments",
+      "title": "Open Billing and the Payments tab",
+      "summary": "Select Billing in the top bar and choose the Payments tab.",
+      "uiTargets": [
+        "Billing",
+        "Payments"
+      ]
+    },
+    {
+      "id": "read-table",
+      "title": "Read the payment table",
+      "summary": "Review columns Received, Receipt, Method, Reference, Amount, and Status. A receipt number appears once a payment is verified.",
+      "uiTargets": [
+        "Received",
+        "Receipt",
+        "Method",
+        "Reference",
+        "Amount",
+        "Status"
+      ]
+    },
+    {
+      "id": "filter-payments",
+      "title": "Search or filter by status",
+      "summary": "Use Search payments or the Status filter (All statuses, Awaiting verification, Verified, Not accepted, Withdrawn, Reversed).",
+      "uiTargets": [
+        "Search payments",
+        "Status"
+      ]
+    },
+    {
+      "id": "read-rejection",
+      "title": "Read a rejection reason if shown",
+      "summary": "If a payment shows Not accepted and the company shared a reason, read Rejection reason: {text} under the badge.",
+      "uiTargets": [
+        "Not accepted",
+        "Rejection reason"
+      ]
+    },
+    {
+      "id": "check-invoice",
+      "title": "Open the related invoice",
+      "summary": "Go to Billing -> Invoices and open the invoice to see whether it shows Paid or Partly paid and the new Amount open.",
+      "uiTargets": [
+        "Invoices",
+        "Paid",
+        "Partly paid",
+        "Amount open"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No record change",
+    "redirectPath": "/payments",
+    "downstreamEffects": [
+      "The payments list shows the latest status for each payment.",
+      "A verified payment shows a receipt number.",
+      "The related invoice balance updates after the finance team verifies and allocates the payment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my payment still Awaiting verification?",
+      "answer": "The finance team has not finished checking the payment and its proof yet. Check again later; the status changes once it is verified."
+    },
+    {
+      "question": "Why does my invoice balance look unchanged after I paid?",
+      "answer": "Invoice balances update only after the finance team verifies and allocates the payment to the invoice."
+    },
+    {
+      "question": "Why does a payment show Not accepted?",
+      "answer": "The payment was reviewed and could not be accepted. If the company shared a reason, it appears under the status badge. Check the proof and details, then submit a new payment if needed."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See each payment and its status: Awaiting verification, Verified, Not accepted, Withdrawn, or Reversed.",
+      "Read the receipt number once a payment is verified.",
+      "Read a rejection reason when the company shares one.",
+      "Open the related invoice to see its updated balance."
+    ],
+    "staysInternal": [
+      "How the finance team checks and allocates payments.",
+      "Internal finance notes and controls."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/submit-a-payment-with-proof",
+      "title": "Submit a payment with proof",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Send a new payment with proof."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Check an invoice balance and PDF."
+    },
+    {
+      "slug": "portal/customer/customer-payment-proof-to-verification",
+      "title": "From payment proof to verification",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See how the finance team checks a payment."
+    }
+  ]
+}

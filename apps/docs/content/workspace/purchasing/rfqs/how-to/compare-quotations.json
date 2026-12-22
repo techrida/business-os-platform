@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/rfqs/how-to/compare-quotations",
+    "title": "How do I compare quotations line by line?",
+    "shortTitle": "Compare quotations",
+    "description": "Read the Compare lines matrix of unit prices, line totals in NPR, variances against estimate and lowest price.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/procurement/rfqs/[id]/compare",
+    "sidebarPath": "Purchasing → RFQs → Compare lines",
+    "permissions": [
+      "procurement.sourcing"
+    ],
+    "prerequisites": [
+      "You hold procurement.sourcing.",
+      "At least one quotation is recorded on the RFQ."
+    ],
+    "keywords": [
+      "compare quotations",
+      "Compare lines",
+      "Lowest",
+      "Against estimate",
+      "Against lowest",
+      "NPR",
+      "line total"
+    ],
+    "order": 44
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-compare-lines",
+      "title": "Click Compare lines on the Quotations panel",
+      "summary": "On the RFQ open the Quotations panel and click Compare lines to open /procurement/rfqs/[id]/compare.",
+      "uiTargets": [
+        "Quotations",
+        "Compare lines"
+      ]
+    },
+    {
+      "id": "read-matrix",
+      "title": "Read the comparison matrix",
+      "summary": "The first column Line shows description and \"qty uom · estimate NPR\". Each vendor group shows Unit price, Line total (NPR), Against estimate and Against lowest, with badges Lowest, Recommended, quantity note \"Quantity differs: N\" and \"Not quoted\". Summary rows below show Subtotal, Tax, Total, Delivery days, Warranty, Terms and Score.",
+      "uiTargets": [
+        "Line",
+        "Unit price",
+        "Line total (NPR)",
+        "Against estimate",
+        "Against lowest",
+        "Lowest",
+        "Recommended"
+      ]
+    },
+    {
+      "id": "phone-cards-and-back",
+      "title": "On phone width read one card per vendor, then go back",
+      "summary": "On a phone-width screen the same data appears as one card per vendor. Click Back to the RFQ to return to the RFQ detail.",
+      "uiTargets": [
+        "Back to the RFQ"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Read-only comparison; no records change",
+    "redirectPath": "/procurement/rfqs/[id]/compare",
+    "downstreamEffects": [
+      "Figures are shown in NPR (Nepalese Rupees) before tax at each quotation's exchange rate.",
+      "Use the Lowest and variance columns to decide scores and the recommended quotation."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does it say \"No quotations to compare yet\"?",
+      "answer": "No quotation has been recorded or converted on this RFQ yet (\"Record a quotation on the RFQ first.\"). Enter a quotation or convert a clean vendor submission, then return to Compare lines."
+    },
+    {
+      "question": "Why can I not open Compare lines?",
+      "answer": "The whole sourcing hub needs procurement.sourcing. Without it the API returns 403 \"Your roles do not include sourcing\". Ask an administrator for the grant or have Procurement compare the quotations."
+    },
+    {
+      "question": "Why does the page say \"The comparison did not load\"?",
+      "answer": "The comparison query failed to load. Refresh the page; if it persists, confirm the RFQ still exists and has at least one quotation."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/record-quotation",
+      "title": "How do I enter or revise a vendor's quotation?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a vendor quotation with its document and line items, or revise a non-recommended quotation while the RFQ is open."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/score-and-recommend",
+      "title": "How do I score quotations and recommend one?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Score quotations from 0 to 100 and recommend a winner with a reason, emergency rationale or fewer-quotes exception."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/overview",
+      "title": "RFQs & Sourcing Comparison",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Open RFQs for approved purchase requests, capture quotations, compare lines, score vendors and recommend a winner."
+    }
+  ]
+}

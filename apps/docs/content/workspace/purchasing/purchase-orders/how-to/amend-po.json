@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-orders/how-to/amend-po",
+    "title": "How do I amend a purchase order?",
+    "shortTitle": "Amend a purchase order",
+    "description": "Amend quantities, prices, payment terms or terms and conditions on an open PO, either directly or via approval.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "procurement",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/procurement/orders/[id]",
+    "sidebarPath": "Purchasing → Purchase orders → Amend order",
+    "permissions": [
+      "procurement.po.issue"
+    ],
+    "prerequisites": [
+      "You hold procurement.po.issue.",
+      "The PO is Issued, Partly received or Fully received."
+    ],
+    "keywords": [
+      "amend PO",
+      "purchase order amendment",
+      "quantity change",
+      "price change",
+      "amendment pending",
+      "approval",
+      "new version"
+    ],
+    "order": 54
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-amend-dialog",
+      "title": "Click Amend order",
+      "summary": "Click Amend order. The dialog \"Amend {number}\" explains that a raised total or changed payment terms or terms and conditions waits for approval and keeps the current version until then; any other change becomes the next version straight away.",
+      "uiTargets": [
+        "Amend order",
+        "Amend {number}"
+      ]
+    },
+    {
+      "id": "change-lines-and-terms",
+      "title": "Change line quantities or prices and optional terms",
+      "summary": "For each changed line set Quantity and/or Unit price (the quantity cannot go below received plus cancelled). Optionally change Payment terms (days) (\"Sent only if you change it.\") and Terms and conditions (\"Printed on the PDF. A change waits for approval.\"). Enter a required Reason.",
+      "uiTargets": [
+        "Quantity",
+        "Unit price",
+        "Payment terms (days)",
+        "Terms and conditions",
+        "Reason"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "One change per line",
+        "body": "Each line can be changed only once in an amendment, and a changed line must really change. Review every line before submitting."
+      }
+    },
+    {
+      "id": "submit-amendment",
+      "title": "Click Submit amendment",
+      "summary": "Click Submit amendment. The done message says either \"The changes were applied. Version {n} was issued.\" or \"These changes need approval first. The order is marked amendment pending, and stays as it was, until they are approved or rejected.\"",
+      "uiTargets": [
+        "Submit amendment"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Issued/Partly received/Fully received → new version, or → Amendment pending until Inbox decides",
+    "toastCopy": "The changes were applied. Version {n} was issued. / These changes need approval first. The order is marked amendment pending, and stays as it was, until they are approved or rejected.",
+    "redirectPath": "/procurement/orders/[id]",
+    "downstreamEffects": [
+      "An applied change creates the next version with its own PDF; status returns to its prior open state after approval.",
+      "When approval is needed the order shows Amendment pending and the banner \"An amendment is waiting for approval\" (\"New receipts are paused until then.\").",
+      "Approvers decide PO amendments in Work → Inbox."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why did the platform refuse my amendment?",
+      "answer": "422 PO_AMENDMENT_INVALID: \"The platform refused these changes. A line cannot be ordered below what has been received plus cancelled, a changed line must really change, and each line can be changed once.\" Adjust the lines and resubmit."
+    },
+    {
+      "question": "Why does a higher total need approval and who approves?",
+      "answer": "A higher total or a change to payment terms or terms and conditions moves the order to Amendment pending. If nobody can approve, NO_ELIGIBLE_APPROVER says \"These changes need approval, but nobody can approve them right now. Nothing was changed…\"."
+    },
+    {
+      "question": "Why can I not amend this PO at all?",
+      "answer": "Amend is allowed only on Issued, Partly received and Fully received. Drafts are issued, not amended; other statuses (cancelled, short-closed, amendment pending) refuse with \"This purchase order's status does not allow that. Reload to see where it stands.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/issue-po",
+      "title": "How do I issue a purchase order?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Issue a draft PO raised from an approved commitment, optionally edit its terms and generate version 1 with its PDF."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/how-to/download-po-pdf",
+      "title": "How do I view or download a purchase order PDF?",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Open the Versions panel to preview or download the PDF of any issued version of a purchase order."
+    },
+    {
+      "slug": "workspace/purchasing/receiving/how-to/record-goods-receipt",
+      "title": "How do I record a goods receipt (full or partial)?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Save a draft goods receipt for a purchase order with quantities, inspection notes and serial numbers where required."
+    },
+    {
+      "slug": "workspace/purchasing/bills/how-to/enter-vendor-bill",
+      "title": "How do I enter a vendor bill for a PO or without an order?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Key in a vendor bill for a purchase order or with no order, upload the invoice file, and set VAT, TDS and expense accounts."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-orders/overview",
+      "title": "Purchase Orders",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Track purchase orders raised automatically on commitment approval: issue, versions, PDFs, vendor change, amendments and close-outs."
+    }
+  ]
+}

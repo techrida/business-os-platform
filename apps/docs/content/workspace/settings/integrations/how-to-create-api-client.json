@@ -1,0 +1,101 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/integrations/how-to-create-api-client",
+    "title": "How to create an API client and copy its token",
+    "shortTitle": "Create API client",
+    "description": "Create an API (Application Programming Interface) client for an external system, choose its allowed actions and expiry, and copy the one-time token.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/integrations/api-clients",
+    "sidebarPath": "Settings → Integrations → API clients",
+    "permissions": ["integrations.api_clients.write"],
+    "prerequisites": [
+      "You are signed in with permission to create API clients (Founder).",
+      "You know which external system will use the token and which actions it needs."
+    ],
+    "keywords": ["API client", "API token", "client id", "token address", "scope", "expires", "copy token"],
+    "lastVerified": "2026-12-21",
+    "order": 451,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-api-clients",
+      "title": "Open API clients",
+      "summary": "In the sidebar, go to Settings → Integrations → API clients. The page lists existing clients and has a New API client button in the header.",
+      "uiTargets": ["Settings → Integrations → API clients", "New API client"]
+    },
+    {
+      "id": "open-new-client-dialog",
+      "title": "Click New API client",
+      "summary": "Click New API client to open the creation dialog. It asks for a Name, the actions the client may perform, and an expiry.",
+      "uiTargets": ["New API client"]
+    },
+    {
+      "id": "fill-client-details",
+      "title": "Name the client, tick allowed actions, and choose expiry",
+      "summary": "Enter a Name (for example, Company website). Under May do, tick only the actions the external system needs. Under Expires choose 30 days, 90 days (default), 1 year, or No expiry. Click Create.",
+      "uiTargets": ["Name", "May do", "Expires", "30 days", "90 days", "1 year", "No expiry", "Create"],
+      "callout": {
+        "tone": "warning",
+        "title": "Grant only what is needed",
+        "body": "Each client may do only what is ticked for it. Grant the smallest set of actions the external system needs."
+      }
+    },
+    {
+      "id": "copy-token-and-close",
+      "title": "Copy the token, client id, and details, then click Done",
+      "summary": "The dialog switches to API client {name} created with the notice This token is shown once. Copy it now. Click Copy beside the token, and copy Client id, Token address, and Scope. Click Done when finished; the dialog closes only after Done, close, or Escape.",
+      "uiTargets": ["Copy", "Client id", "Token address", "Scope", "Done"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No client → Active API client",
+    "toastCopy": "Copied.",
+    "redirectPath": "/settings/integrations/api-clients",
+    "downstreamEffects": [
+      "The client appears in the table with status Active, its allowed actions, expiry, and rate limit.",
+      "The token cannot be viewed again after the creation dialog closes.",
+      "The external system can send data using the token only for the ticked actions."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "I closed the dialog without copying the token. Can I see it again?",
+      "answer": "No. The token is shown once. Revoke that client if it is unused and create a new API client to get a new token."
+    },
+    {
+      "question": "Why is the May do list empty or disabled?",
+      "answer": "The dialog shows Nothing can be given to an API client yet. when no public actions are available to grant. You cannot create a client until actions exist."
+    },
+    {
+      "question": "The Copy button said it could not copy. What should I do?",
+      "answer": "The toast explains the token could not be copied. Select the token text in the dialog and copy it manually before clicking Done."
+    },
+    {
+      "question": "Why did my request arrive twice or get refused?",
+      "answer": "Each client has a request limit shown in the table (up to N requests a minute, M a day). Requests over the limit are refused, and the token only allows the actions ticked under May do."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/integrations/api-clients-overview",
+      "title": "API clients overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review client statuses, scopes, expiry, and rules."
+    },
+    {
+      "slug": "workspace/settings/integrations/how-to-revoke-api-client",
+      "title": "How to revoke an API client",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Permanently stop a client token from being accepted."
+    }
+  ]
+}

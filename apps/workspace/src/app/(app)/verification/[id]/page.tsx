@@ -186,6 +186,7 @@ export default async function VerificationCasePage({
       canReject={canReject(c)}
       approvalProblems={approvalProblems(c, approvalFiles)}
       reloadHref={path}
+      partyKind={c.partyKind}
     />
   ) : null;
   return (

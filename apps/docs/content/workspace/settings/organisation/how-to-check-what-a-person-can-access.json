@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/how-to-check-what-a-person-can-access",
+    "title": "How to check what a person can access",
+    "shortTitle": "Check a person's access",
+    "description": "Pick a colleague by name or email on Access → Check a person to read a clear report of every area they can see, do or assign to.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/access/check",
+    "sidebarPath": "Settings → Organisation → Access",
+    "permissions": [
+      "admin.roles.read"
+    ],
+    "prerequisites": [
+      "Your roles include access read permission.",
+      "You opened Settings → Organisation → Access and switched to the Check a person tab."
+    ],
+    "keywords": [
+      "check a person",
+      "access report",
+      "what can they see",
+      "can assign to",
+      "why",
+      "read-only"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 33,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-check-person",
+      "title": "Open Access and switch to Check a person",
+      "summary": "On Settings → Organisation → Access click the Check a person tab. You can also open /settings/access/check directly.",
+      "uiTargets": [
+        "Check a person"
+      ]
+    },
+    {
+      "id": "pick-person",
+      "title": "Pick the person by name or email",
+      "summary": "Search for the colleague by name or email and select them. The report is read-only and writes nothing.",
+      "uiTargets": [
+        "Check a person"
+      ]
+    },
+    {
+      "id": "read-report",
+      "title": "Read the report and follow Change this if needed",
+      "summary": "Review the table (or mobile cards) with columns Area, Can see, Can also, Can assign to and Why. The Why column explains which role or department rule grants the access. Click Change this for {area} to jump to the editor if you hold write access.",
+      "uiTargets": [
+        "Area",
+        "Can see",
+        "Can also",
+        "Can assign to",
+        "Why",
+        "Change this for {area}"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No records changed (read-only report)",
+    "redirectPath": "/settings/access/check",
+    "downstreamEffects": [
+      "Nothing is written and no audit event is created by viewing the report.",
+      "Change this links take you to the area or role editor to make a change if you have permission."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say the person could not be found?",
+      "answer": "No active user matches that name or email. Check the spelling or use the person's work email."
+    },
+    {
+      "question": "Why do some areas appear hidden or empty for this person?",
+      "answer": "The report shows areas the person's roles and department rules can reach. Areas with no reach, or roles that are hidden, are omitted or marked accordingly."
+    },
+    {
+      "question": "Can I change access from here?",
+      "answer": "No. Check a person is strictly read-only. Use the Change this for {area} link to open the editor with write access, or ask a Founder."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/access-overview",
+      "title": "Access",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand the three tabs, review dialog and assignment rules."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-change-who-can-see-an-area",
+      "title": "How to change who can see an area",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit area access, assignment rules and hand-overs."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-edit-role-permissions",
+      "title": "How to edit a role's permissions",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Change what a role can do and reset it to defaults."
+    }
+  ]
+}

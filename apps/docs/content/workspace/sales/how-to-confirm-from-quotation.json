@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-confirm-from-quotation",
+    "title": "How to confirm an accepted quotation into a sales order",
+    "shortTitle": "Confirm from quotation",
+    "description": "Create a numbered sales order and its billing schedule from an accepted quotation, optionally filing a customer purchase order as evidence.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/sales-orders",
+    "sidebarPath": "Sales → Sales orders",
+    "permissions": ["sales_order.confirm"],
+    "prerequisites": [
+      "The customer has accepted the quotation and no confirmed or completed order exists for it.",
+      "The quotation's evidence policy is satisfied, or you have the evidence file ready to upload.",
+      "The customer is within their credit limit, or someone with credit override access is available."
+    ],
+    "keywords": ["sales order", "confirm", "accepted quotation", "billing schedule", "evidence", "purchase order"],
+    "lastVerified": "2026-12-21",
+    "order": 11,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-confirm-dialog",
+      "title": "Open Sales orders and click Confirm from quotation",
+      "summary": "Go to Sales → Sales orders and select Confirm from quotation in the page header. The Confirm a sales order dialog opens and explains that confirming the accepted quotation creates the order and its billing schedule.",
+      "uiTargets": ["Sales → Sales orders", "Confirm from quotation"]
+    },
+    {
+      "id": "pick-accepted-quotation",
+      "title": "Choose the accepted quotation",
+      "summary": "In the Accepted quotation field, search by quotation number or customer and pick the quotation. Each option reads number · customer · total. When more than 50 quotations exist, the field searches the server as you type.",
+      "uiTargets": ["Accepted quotation"],
+      "callout": {
+        "tone": "info",
+        "title": "Only accepted quotations are listed",
+        "body": "A quotation becomes available once the customer accepts it and it has no confirmed or completed order yet."
+      }
+    },
+    {
+      "id": "attach-evidence",
+      "title": "Optionally attach an evidence document",
+      "summary": "Use Evidence document to attach the customer purchase order or other supporting file. The upload is kept with the order and must finish before Confirm order becomes available.",
+      "uiTargets": ["Evidence document", "Confirm order"]
+    },
+    {
+      "id": "confirm-order",
+      "title": "Click Confirm order",
+      "summary": "Select Confirm order in the dialog footer. Cancel closes the dialog without changing anything.",
+      "uiTargets": ["Confirm order", "Cancel"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "None → Confirmed (numbered order created with the advance line Ready to bill)",
+    "toastCopy": "Order confirmed",
+    "redirectPath": "/sales-orders/[id]",
+    "downstreamEffects": [
+      "The new order opens at /sales-orders/[id] with its number, fiscal year and Billing milestones timeline.",
+      "The advance billing line becomes billable at once; other steps start as Planned.",
+      "Foreign-currency orders store their NPR (Nepalese Rupee) snapshot, exchange rate, source and rate date at confirmation."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the quotation picker say no accepted quotations are waiting?",
+      "answer": "Only quotations in Accepted status without a confirmed or completed order appear. Once the customer accepts a quotation it shows here; if the list failed to load, use the Reload the sales orders link."
+    },
+    {
+      "question": "Why is confirmation refused for customer evidence?",
+      "answer": "It cannot be confirmed yet: the customer accepted in the portal and a staff member must first confirm their evidence on the quotation. Open the quotation, confirm the evidence, then try again. Nothing was confirmed."
+    },
+    {
+      "question": "Why does an error mention a draft order from another revision?",
+      "answer": "A draft order from another revision of this quotation is already waiting. Open that draft from the sales orders list and confirm it there instead; nothing was confirmed here."
+    },
+    {
+      "question": "Why was my uploaded file not filed with the order?",
+      "answer": "If the order was already confirmed, the file was not filed with it. Open the order from the sales orders list; evidence can still be added when you mark a billing step billable."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-confirm-draft-order",
+      "title": "How to confirm a draft sales order from its page",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-override-credit-hold",
+      "title": "How to override a credit hold and confirm the order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/sales/sales-orders",
+      "title": "Sales orders",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

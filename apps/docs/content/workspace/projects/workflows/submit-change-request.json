@@ -1,0 +1,126 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/submit-change-request",
+    "title": "How do I submit a change request for approval (including a signed addendum)?",
+    "shortTitle": "Submit a change request",
+    "description": "Send a saved impact assessment for internal approval, uploading a signed addendum first when the change exceeds NPR 1,00,000.00 in magnitude.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/change-requests/[crId]",
+    "sidebarPath": "Projects → Project → Change Requests → Request detail",
+    "permissions": [
+      "change_request.submit",
+      "project.milestone.write"
+    ],
+    "prerequisites": [
+      "The change request is Assessing with Pricing and Scope impact saved.",
+      "You hold submit access; above NPR 1,00,000.00 magnitude a signed addendum document is ready."
+    ],
+    "keywords": [
+      "submit change request",
+      "signed addendum",
+      "NPR 1,00,000",
+      "internal approval",
+      "security scan",
+      "confirm submission"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 330,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-submit-for-approval",
+      "title": "Click Submit for approval",
+      "summary": "Open the change request detail and click Submit for approval in the header. It appears when you can submit, the status is Assessing and both pricing and scope impact are saved.",
+      "uiTargets": [
+        "Submit for approval"
+      ]
+    },
+    {
+      "id": "review-dialog-addendum",
+      "title": "Review the dialog and add the signed addendum if required",
+      "summary": "The dialog asks \"Send the saved impact assessment for internal approval?\" When the magnitude is above NPR 1,00,000.00 it asks for the Signed addendum document. Click Choose signed addendum, upload it and wait for a clean scan; \"Check scan again\" appears if the scan stalls.",
+      "uiTargets": [
+        "Choose signed addendum",
+        "Check scan again"
+      ],
+      "callout": {
+        "tone": "warning",
+        "title": "Scan must pass",
+        "body": "The requirement text says \"Required. The document must pass its security scan before submission.\" Confirm stays disabled until the signed addendum is clean."
+      }
+    },
+    {
+      "id": "confirm-submission",
+      "title": "Click Confirm submission",
+      "summary": "Confirm with Confirm submission (disabled tooltip \"Complete the required fields first.\") or Cancel. The toast says \"Submitted for approval.\"",
+      "uiTargets": [
+        "Confirm submission",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Assessing → Internal approval (pending_internal_approval)",
+    "toastCopy": "Submitted for approval.",
+    "downstreamEffects": [
+      "The change_request approval workflow starts and routes by magnitude band.",
+      "The detail page shows the Internal approval timeline; project changes are locked while approval runs.",
+      "Withdraw remains available during internal and customer approval."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Submit for approval hidden?",
+      "answer": "It requires submit access, status Assessing and a saved pricing choice and scope impact. Finish and save the assessment first."
+    },
+    {
+      "question": "Why is Confirm submission disabled?",
+      "answer": "The required signed addendum is still uploading or has not passed its security scan. Wait for a clean status; if the scan stalls use Check scan again."
+    },
+    {
+      "question": "When is a signed addendum required?",
+      "answer": "Whenever the priced magnitude is above NPR 1,00,000.00, for an addition or a descope alike. The assessment form warns you before you reach this dialog."
+    },
+    {
+      "question": "Why did submission fail with a conflict?",
+      "answer": "A 409 means the request changed while the dialog was open; the message asks you to reload. Reload the detail page, confirm the assessment and submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/change-requests",
+      "title": "Change Requests",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/assess-change-request",
+      "title": "How do I record the impact assessment of a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/withdraw-change-request",
+      "title": "How do I withdraw a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/apply-change-request",
+      "title": "How do I apply an approved change request?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

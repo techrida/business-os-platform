@@ -1,0 +1,121 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/reassign-project-manager",
+    "title": "How do I reassign a project's Project Manager?",
+    "shortTitle": "Reassign project manager",
+    "description": "Hand a live project to another Project Manager with a required reason; lifecycle permissions recalculate for the new manager.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "pmo"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/projects/[id]",
+    "sidebarPath": "Projects → Project → Overview → Reassign PM",
+    "permissions": [
+      "project.reassign_pm"
+    ],
+    "prerequisites": [
+      "The project is not Completed or Cancelled.",
+      "You have a Founder, Management or PMO role and project.reassign_pm access.",
+      "Another staff user is ready to take over and you know the reason."
+    ],
+    "keywords": [
+      "reassign project manager",
+      "change PM",
+      "project manager",
+      "handover project",
+      "project reassignment"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 210,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "click-reassign-pm",
+      "title": "Click Reassign PM",
+      "summary": "On the project Overview action bar click Reassign PM.",
+      "uiTargets": [
+        "Reassign PM"
+      ]
+    },
+    {
+      "id": "pick-new-manager",
+      "title": "Pick the new Project Manager",
+      "summary": "Choose the replacement in the Project Manager picker. The current manager is excluded from the list.",
+      "uiTargets": [
+        "Project Manager"
+      ]
+    },
+    {
+      "id": "enter-reason",
+      "title": "Enter the reason",
+      "summary": "A Reason is required so the reassignment is recorded.",
+      "uiTargets": [
+        "Reason"
+      ]
+    },
+    {
+      "id": "confirm-reassign",
+      "title": "Click Reassign PM to confirm",
+      "summary": "Confirm the dialog. The toast says \"Project updated\" and the project manager is replaced immediately.",
+      "uiTargets": [
+        "Reassign PM",
+        "Cancel"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Lifecycle controls recalculate",
+        "body": "After reassignment the action bar recalculates for the new manager, for example Activate Project visibility on a Planned project."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Project Manager replaced; project status unchanged",
+    "toastCopy": "Project updated",
+    "downstreamEffects": [
+      "The new Project Manager receives manager-scoped controls such as activation and assignment.",
+      "The previous manager remains on the team roster unless removed separately."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the dialog say \"Choose a project manager.\" or \"Enter a reason.\"?",
+      "answer": "Both the new manager and a reason are required. Pick a different staff user and fill the Reason field."
+    },
+    {
+      "question": "Why is Reassign PM not shown?",
+      "answer": "The button needs Founder, Management or PMO role plus project.reassign_pm access, and the project cannot be Completed or Cancelled."
+    },
+    {
+      "question": "Why did the reassignment fail?",
+      "answer": "The API returned an error as a toast and inline alert, often a stale version. Reload the project and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/plan-project-and-team",
+      "title": "How do I edit a project's scope, dates and team roster?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/reassign-proposed-pm",
+      "title": "How do I reassign the proposed Project Manager on a handover?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

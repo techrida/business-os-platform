@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/v082/people-go-live-checklist-overview",
+    "title": "People go-live checklist",
+    "shortTitle": "Go-live checklist",
+    "description": "See which People setup items are empty or not confirmed before real use, and open each remaining item to complete it.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/people/go-live",
+    "sidebarPath": "Settings → People → Go-live checklist",
+    "permissions": ["people.retention.manage"],
+    "prerequisites": [
+      "You are signed in with permission to view the people go-live checklist."
+    ],
+    "keywords": [
+      "go-live checklist",
+      "people setup",
+      "not ready",
+      "not confirmed",
+      "empty",
+      "adviser confirmation",
+      "ready for real use"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 481,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → People → Go-live checklist (/settings/people/go-live)",
+    "who": "Founder or HR staff with permission to view the go-live checklist.",
+    "connectsTo": "People setup pages such as attendance, leave types and retention, which each item links to."
+  },
+  "stateFlow": [
+    {
+      "label": "Empty",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The setting has no values yet and blocks go-live."
+    },
+    {
+      "label": "Not confirmed",
+      "tone": "warning",
+      "branch": "main",
+      "note": "A value exists but has not been confirmed."
+    },
+    {
+      "label": "Done",
+      "tone": "success",
+      "branch": "main",
+      "note": "The item is complete."
+    },
+    {
+      "label": "Ready",
+      "tone": "success",
+      "branch": "main",
+      "note": "No blocking item remains; an adviser must still confirm the values."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can view the checklist and follow Open links to fix items."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Can view the checklist and fix People setup items."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Requires checklist permission."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Readiness heading",
+      "body": "The page heading is Not ready for real use while a blocking item is not Done. When all blocking items are Done, it changes to Ready. An adviser must still confirm the values."
+    },
+    {
+      "title": "Row badges",
+      "body": "Each row names a checklist item and shows a badge: Empty, Not confirmed, or Done. Empty is shown as an error, Not confirmed as a warning, and Done as success."
+    },
+    {
+      "title": "Optional items",
+      "body": "Rows that do not block go-live carry the text Optional beside their badge."
+    },
+    {
+      "title": "Open a row to fix it",
+      "body": "Any row that is not Done shows an Open button linking to the setting page where the value is maintained. Complete the value there and return to the checklist."
+    }
+  ],
+  "bodyMarkdown": "## Page layout\n\nThe page title is **Go-live checklist** with the description \"What is still empty or unconfirmed before real use.\" A single list shows each item's label, status badge, optional marker and Open button. All items are read-only here; each links to the page that owns the setting.",
+  "related": [
+    {
+      "slug": "workspace/settings/v082/attendance-settings-overview",
+      "title": "Attendance settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Configure devices, device users and check-in rules."
+    },
+    {
+      "slug": "workspace/settings/people/retention-overview",
+      "title": "Retention",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Set retention periods for private people data."
+    },
+    {
+      "slug": "workspace/settings/people/leave-types-overview",
+      "title": "Leave types",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Configure leave types, rules and the leave year."
+    }
+  ]
+}

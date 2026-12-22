@@ -1,0 +1,81 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/opportunities/how-to-hand-over-an-opportunity-to-another-owner",
+    "title": "How do I hand an opportunity over to another owner?",
+    "shortTitle": "Hand over an opportunity",
+    "description": "Change a deal's owner from the Deal summary panel and move its open follow-ups to the new owner.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/opportunities/[id]",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["crm.opportunity.write"],
+    "prerequisites": [
+      "You can edit the opportunity, the deal is open (not Won or Lost), and the owners list offers more than one person."
+    ],
+    "keywords": ["opportunity owner", "handover", "change owner", "follow-ups", "deal"],
+    "lastVerified": "2026-12-21",
+    "order": 55,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-deal-summary-owner",
+      "title": "Open the Deal summary panel",
+      "summary": "Go to CRM → Opportunities, open the deal, and find **Owner** in the **Deal summary** panel. Click **Change owner**.",
+      "uiTargets": ["CRM → Opportunities", "Deal summary", "Owner", "Change owner"]
+    },
+    {
+      "id": "choose-new-owner",
+      "title": "Choose the new owner",
+      "summary": "Search by name in the **Change owner** picker and select the new person. The hint explains that the previous owner's open follow-ups move to the new owner.",
+      "uiTargets": ["Change owner", "Search by name"]
+    },
+    {
+      "id": "save-owner",
+      "title": "Click Save owner",
+      "summary": "Click **Save owner**. If the deal stays in your scope, the page refreshes with a toast. If it moves outside your scope, Business OS returns you to the Opportunities list with a handover toast.",
+      "uiTargets": ["Save owner"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Opportunity owner reassigned; previous owner's open follow-ups moved",
+    "toastCopy": "Owner changed to `<name>`. The previous owner's open follow-ups moved to them.",
+    "redirectPath": "/opportunities/[id]",
+    "downstreamEffects": [
+      "Open follow-ups on the deal are assigned to the new owner.",
+      "The Deal history and audit log record the ownership change."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Choose who owns this opportunity.'?",
+      "answer": "Click Save owner only after selecting a person in the Change owner picker. An empty picker is refused with that message."
+    },
+    {
+      "question": "Why does the field say 'The new owner …'?",
+      "answer": "The API ownership assignment rule refused that person for this deal. Read the reason under the field and choose another person."
+    },
+    {
+      "question": "Why did saving fail or offer Reload?",
+      "answer": "A stale 409 response means the deal changed after you opened it; click Reload and retry. Other failures show 'The owner could not be changed.'"
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/activities/how-to-schedule-a-follow-up",
+      "title": "How do I schedule a follow-up on a lead or opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/overview",
+      "title": "Opportunities overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

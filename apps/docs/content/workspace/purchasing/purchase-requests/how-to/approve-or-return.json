@@ -1,0 +1,136 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/purchase-requests/how-to/approve-or-return",
+    "title": "How do I approve, return or reject a purchase request?",
+    "shortTitle": "Decide a purchase request",
+    "description": "Decide a purchase request in Work Inbox by approving, returning it for changes or rejecting it with a reason.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "management",
+      "finance",
+      "accountant",
+      "founder",
+      "operations_head",
+      "procurement"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/inbox/[id]",
+    "sidebarPath": "Work → Inbox",
+    "permissions": [
+      "approvals.requests.act"
+    ],
+    "prerequisites": [
+      "You hold approvals.requests.act at the step you are deciding (department head; Management for an emergency step).",
+      "The request is in Awaiting approval."
+    ],
+    "keywords": [
+      "approve purchase request",
+      "return request",
+      "reject request",
+      "Inbox",
+      "approval timeline",
+      "Who acted",
+      "department head"
+    ],
+    "order": 33
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-approval-item",
+      "title": "Open the approval item in Work → Inbox",
+      "summary": "Go to Work → Inbox and open the request (/inbox/[id]). Review the request details, Who acted and the approval timeline before deciding.",
+      "uiTargets": [
+        "Work → Inbox",
+        "Who acted"
+      ]
+    },
+    {
+      "id": "approve",
+      "title": "Approve the request",
+      "summary": "Click Approve, review the \"Approve request\" dialog (\"Your approval is recorded. If another step is required, the request goes to the next approver.\"), optionally add a Comment (\"Anything the requester should know\") and click Approve.",
+      "uiTargets": [
+        "Approve",
+        "Comment"
+      ]
+    },
+    {
+      "id": "return-for-changes",
+      "title": "Or return it for changes",
+      "summary": "Click Return for changes, fill the required Reason for return (\"Describe what needs to change\") in the \"Return request for changes\" dialog and confirm. The request becomes Returned for editing.",
+      "uiTargets": [
+        "Return for changes",
+        "Reason for return"
+      ]
+    },
+    {
+      "id": "reject",
+      "title": "Or reject the request",
+      "summary": "Click Reject, fill the required Reason for rejection in the \"Reject request\" dialog and confirm. The request becomes Rejected and cannot be reopened.",
+      "uiTargets": [
+        "Reject",
+        "Reason for rejection"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Awaiting approval → Department approved (or Management step / Returned / Rejected)",
+    "toastCopy": "Approval recorded (or the decision error toast)",
+    "redirectPath": "/inbox",
+    "downstreamEffects": [
+      "Final approval moves the request to Department approved; an emergency request continues to Management.",
+      "The Who acted log records the action, date and any delegate (\"by / for\").",
+      "Procurement can now click Start RFQ on a department-approved request.",
+      "A returned request emails the requester to edit and resubmit; a rejected request is closed."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the decision say \"Decision not recorded\"?",
+      "answer": "The toast shows the refusal reason, such as a missing required comment or reason, a stale version (reload the inbox item) or that you are not an approver at this step."
+    },
+    {
+      "question": "Why is a second approval step shown?",
+      "answer": "Emergency purchases go to the department head, then to Management; the Inbox shows an Emergency review chip. Approving the first step moves the request to the next approver."
+    },
+    {
+      "question": "Can I undo a rejection?",
+      "answer": "No. A rejected request ends approval and cannot be reopened. Use Return for changes if the requester should fix and resubmit it."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/create-and-submit",
+      "title": "How do I create and submit a purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Fill request details and line items, save the draft, attach supporting files and submit it for approval."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/how-to/edit-and-resubmit",
+      "title": "How do I edit and resubmit a returned purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Edit a purchase request returned for changes, save the edits and resubmit it for a fresh approval cycle."
+    },
+    {
+      "slug": "workspace/purchasing/rfqs/how-to/open-rfq",
+      "title": "How do I open an RFQ from an approved purchase request?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Start an RFQ from a department-approved purchase request, set the Kathmandu deadline and invite approved vendors."
+    },
+    {
+      "slug": "workspace/purchasing/purchase-requests/overview",
+      "title": "Purchase Requests",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
+    }
+  ]
+}

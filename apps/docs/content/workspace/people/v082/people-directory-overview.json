@@ -1,0 +1,161 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/people-directory-overview",
+    "title": "Employees",
+    "shortTitle": "Employee directory",
+    "description": "Browse and search the employee directory, filter by status or incomplete records, and move to the reporting structure or gaps list.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "people",
+    "roles": [
+      "all-staff",
+      "management",
+      "hr",
+      "founder"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/people",
+    "sidebarPath": "People → Employees",
+    "permissions": [
+      "employee.directory.read",
+      "employee.read",
+      "employee.write",
+      "people.structure.manage"
+    ],
+    "prerequisites": [
+      "You are signed in with employee.directory.read, which every staff role holds at scope all.",
+      "Adding employees needs employee.write; the Gaps tab needs people.structure.manage."
+    ],
+    "keywords": [
+      "employees",
+      "directory",
+      "staff list",
+      "search employees",
+      "status filter",
+      "incomplete records",
+      "structure",
+      "gaps",
+      "Nepal"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 210,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Directory tabs\n\n**Employees** opens at /people from **People → Employees**. The hub draws **Directory** at /people, **Structure** at /people/structure with employee.directory.read, and **Gaps** at /people/gaps with people.structure.manage. With fewer than two visible tabs, no tab bar is drawn.\n\n## Directory table\n\nThe table is captioned Employees and lists No., Name, Position, Department, Manager, and Status. Status badges are Onboarding, Active, Suspended, and Exited. Click a name to open the employee record at /people/[id]. The result count reads how many employees are shown of the total, and the pager changes pages and rows per page.\n\n## Search, status, and incomplete records\n\n**Search employees** searches by name or employee number. The **Status** multi-select filters by one or more statuses (All statuses when none). With employee.read at scope all, an **Incomplete (N)** button appears when incomplete employee records exist; it toggles the incomplete filter and preserves the other filters.\n\n## Adding employees\n\nHolders of employee.write see **Add employee** in the header and in the empty state. It opens /people/new.",
+  "atAGlance": {
+    "where": "People → Employees (/people), with Structure at /people/structure, Gaps at /people/gaps, Add employee at /people/new, and each record at /people/[id]",
+    "who": "Any staff member can browse the directory; HR and admins with employee.write add and edit records; people.structure.manage handles structure and gaps",
+    "connectsTo": "Employee records and their tabs, departments and positions in Settings, reporting lines, attendance, leave, performance reviews, and documents"
+  },
+  "stateFlow": [
+    {
+      "label": "Onboarding",
+      "tone": "info",
+      "branch": "main",
+      "note": "New record; can be activated, linked to a login, and assigned a manager or position."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Current employee; can be suspended or exited."
+    },
+    {
+      "label": "Suspended",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Can be resumed or exited."
+    },
+    {
+      "label": "Exited",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Record is historical; a rehire creates a new record."
+    },
+    {
+      "label": "Filtered empty",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "No employees match; Clear filters restores the full list."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Employee directory read is granted at scope all by default; cannot add or edit records."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Views the directory; editing and structure changes need extra grants."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Proposed holder of employee.write, employee.read all, and people.structure.manage; grants come through Settings → Access."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds every People permission at scope all by default."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Search and filters stay in the URL",
+      "body": "Search, status, incomplete, rows, and page are kept as URL parameters, so a filtered view can be reloaded or shared."
+    },
+    {
+      "title": "Incomplete filter needs scope all",
+      "body": "The Incomplete (N) button and count appear only when employee.read is granted at scope all and at least one incomplete record exists."
+    },
+    {
+      "title": "Newest records last",
+      "body": "The directory description says Everyone on the staff, newest records last; the table order follows the API list."
+    },
+    {
+      "title": "Structure and Gaps tabs are separate",
+      "body": "Structure shows the reporting lines tree; Gaps lists records or settings that need fixing and requires people.structure.manage."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-add-an-employee",
+      "title": "How to add an employee",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create an employee record with employment details and an optional login link."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-manage-an-employee-record",
+      "title": "How to manage an employee record",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit employment, personal, bank, and ID tabs, and run status, manager, position, login, exit, and rehire actions."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-use-the-employee-structure",
+      "title": "How to read the employee reporting structure",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Read the reporting lines tree and open employee records from it."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-fix-people-gaps",
+      "title": "How to fix people gaps",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Review missing managers, missing positions, incomplete records, and login mismatches."
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/how-to-record-promise-to-pay",
+    "title": "How to record a customer's promise to pay",
+    "shortTitle": "Record a promise to pay",
+    "description": "Record the date a customer promised to pay an open invoice, with an optional note, replacing any earlier open promise.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/invoices/[id]",
+    "sidebarPath": "Sales → Invoices",
+    "permissions": ["payment.record"],
+    "prerequisites": [
+      "The invoice is issued and money is still owed (an open item).",
+      "You hold payment.record on the invoice's customer (Accountant or Finance; Founder all)."
+    ],
+    "keywords": ["promise to pay", "payment promise", "collection call", "promised date", "missed promise", "collections"],
+    "lastVerified": "2026-12-21",
+    "order": 53,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "review-promise-panel",
+      "title": "Open the Promise to pay panel",
+      "summary": "On the issued invoice at /invoices/[id], find the Promise to pay panel in the action row. Read the open promise (Promised for {date}, note and Recorded by) or No open promise to pay, and check Earlier promises badges Kept, Missed or Replaced.",
+      "uiTargets": ["Promise to pay", "Record promise", "Earlier promises"]
+    },
+    {
+      "id": "open-promise-dialog",
+      "title": "Click Record promise",
+      "summary": "Select Record promise to open the Record a promise to pay dialog. If a promise is already open the dialog notes that this replaces the promise for {date}. If the invoice owes nothing the button is disabled with its tooltip reason.",
+      "uiTargets": ["Record promise", "Record a promise to pay"]
+    },
+    {
+      "id": "pick-promised-date",
+      "title": "Pick the Promised date",
+      "summary": "Promised date is required and cannot be before today in Kathmandu time. The dialog explains that if it passes with money still owed, a collection call is planned.",
+      "uiTargets": ["Promised date"]
+    },
+    {
+      "id": "add-note-and-record",
+      "title": "Optionally add a note and click Record promise",
+      "summary": "Type an optional Note (up to 1000 characters), then click Record promise in the footer; the pending label reads Recording.",
+      "uiTargets": ["Note", "Record promise", "Recording"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No open promise or open promise → New open promise on the invoice",
+    "toastCopy": "Promise to pay recorded.",
+    "downstreamEffects": [
+      "The new promise becomes the open one with Promised for {date}, note and Recorded by.",
+      "Any previous open promise moves to Earlier promises as Replaced.",
+      "A missed promise later shows on the receivables aging row as Missed promise to pay: {date} on {invoice}; an open one shows Promised to pay by {date} on {invoice}."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Record promise disabled?",
+      "answer": "Nothing is owed on this invoice, so it cannot take a promise to pay. If you do not hold payment.record on the customer, the button is not shown at all."
+    },
+    {
+      "question": "Why is my promised date or note refused?",
+      "answer": "The date must be today or later in Kathmandu time and the note at most 1000 characters. Field errors mark the input, and a refusal shows the toast Check the promise to pay."
+    },
+    {
+      "question": "Why does the dialog say a promise is being replaced?",
+      "answer": "Another promise was already open on this invoice. Recording a new one replaces it, and the old promise moves to Earlier promises with the Replaced badge."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-read-aging",
+      "title": "How to read the receivables aging report",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/how-to-send-reminder-now",
+      "title": "How to send a payment reminder now",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/sales/receivables-reminders",
+      "title": "Payment reminders, holds & promises to pay",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

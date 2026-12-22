@@ -1,0 +1,114 @@
+{
+  "frontmatter": {
+    "slug": "workspace/purchasing/payment-requests/how-to/submit-or-cancel-payment-request",
+    "title": "How do I submit or cancel a draft payment request?",
+    "shortTitle": "Submit or cancel a request",
+    "description": "Submit a draft payment request to its approvers or cancel it with a reason kept in the audit trail.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "purchasing",
+    "lastVerified": "2026-12-21",
+    "status": "published",
+    "mediaStatus": "text-only",
+    "roles": [
+      "finance",
+      "founder"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/payables/payment-requests/[id]",
+    "sidebarPath": "Finance → Payments → Payment requests → draft",
+    "permissions": [
+      "payables.payment.request"
+    ],
+    "prerequisites": [
+      "You hold payables.payment.request and can manage this draft request.",
+      "The paying company bank account is still active."
+    ],
+    "keywords": [
+      "submit payment request",
+      "cancel draft",
+      "approvals inbox",
+      "approval does not send money",
+      "reason",
+      "audit trail"
+    ],
+    "order": 82
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "submit-draft",
+      "title": "Submit the draft for approval",
+      "summary": "Open the draft request and click Submit for approval. The \"Submit for approval\" dialog warns \"Send this request to its approvers. The requester, bill enterers and bill approvers cannot approve it. Approval does not send money.\" Confirm with Submit for approval. Done: \"The request was sent to the approvals inbox. Approval records the instruction to pay; it does not send money.\"",
+      "uiTargets": [
+        "Submit for approval"
+      ]
+    },
+    {
+      "id": "cancel-draft",
+      "title": "Or cancel the draft with a reason",
+      "summary": "Click Cancel draft. In the \"Cancel draft\" dialog (\"Cancel this draft and keep its reason in the audit trail.\") enter the required Reason and click Cancel draft. Done: \"The draft payment request was cancelled. No money was sent.\"",
+      "uiTargets": [
+        "Cancel draft",
+        "Reason"
+      ]
+    },
+    {
+      "id": "approver-decides",
+      "title": "Approver decides in Work → Inbox",
+      "summary": "The approver opens the request from Work → Inbox (/inbox/{approvalRequestId}) and approves, returns or rejects it.",
+      "uiTargets": [
+        "Work → Inbox",
+        "Approve",
+        "Return",
+        "Reject"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Awaiting approval (then Approved or Rejected); or Draft → Cancelled",
+    "toastCopy": "The request was sent to the approvals inbox. Approval records the instruction to pay; it does not send money. / The draft payment request was cancelled. No money was sent.",
+    "redirectPath": "/payables/payment-requests/[id]",
+    "downstreamEffects": [
+      "Submitted requests await approval in Inbox; approval moves them to Approved and makes them ready for Record payment.",
+      "Cancelled drafts keep their cancellation reason under Request facts and release the claimed bill balances."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not submit or cancel this request?",
+      "answer": "Only a draft can be submitted or cancelled: \"The payment request changed. Reload to see its status. Only a draft can be submitted or cancelled.\" Reload to check the current status."
+    },
+    {
+      "question": "Why does submit fail about the bank account?",
+      "answer": "The paying account may have been retired since the draft was saved: BANK_ACCOUNT_INVALID \"This bank account is not an active account of your company.\" Create a new draft with an active account."
+    },
+    {
+      "question": "Why does nobody qualify as approver?",
+      "answer": "422 NO_ELIGIBLE_APPROVER: \"No eligible Finance approver is available. The requester, bill enterer and bill approvers cannot approve this request. Ask an administrator to check the approvers.\""
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/create-payment-request",
+      "title": "How do I create a payment request for approved bills?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Build a draft payment request for one vendor and currency from approved bills with a verified bank account, then review it."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/record-vendor-payout",
+      "title": "How do I record a vendor payment (payout) after paying the bank?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Record a payout on an approved payment request after paying the bank, with amounts per bill and clean proof files."
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/overview",
+      "title": "Payment Requests & Vendor Payouts",
+      "type": "overview",
+      "estimatedMinutes": 5,
+      "description": "Create and approve instructions to pay approved vendor bills, record payouts after bank payment and confirm them with maker-checker."
+    }
+  ]
+}

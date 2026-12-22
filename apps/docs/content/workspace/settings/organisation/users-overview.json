@@ -1,0 +1,158 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/organisation/users-overview",
+    "title": "Users",
+    "shortTitle": "Users",
+    "description": "Invite colleagues, review who has access, change roles and account status, and resolve flagged sign-in accounts.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "management",
+      "hr"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/settings/users",
+    "sidebarPath": "Settings → Organisation → Users",
+    "permissions": [
+      "admin.users.read",
+      "admin.users.invite"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "users",
+      "invite",
+      "roles",
+      "deactivate",
+      "lock",
+      "flagged users",
+      "password reset",
+      "two-step sign-in",
+      "ZITADEL"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 10,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Organisation → Users (/settings/users), plus /settings/users/new and /settings/users/flagged",
+    "who": "Staff with user read or invite access. Role and status actions follow the grants held, and only status-changers see Flagged users.",
+    "connectsTo": "Departments, Access permissions, approval groups, the sign-in identity provider and every record a person created."
+  },
+  "stateFlow": [
+    {
+      "label": "Invited",
+      "tone": "info",
+      "branch": "main",
+      "note": "Invitation email sent; person has not finished setting up sign-in."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Can sign in and use the roles granted."
+    },
+    {
+      "label": "Locked",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Red Locked badge with an until time after repeated failures or an admin lock."
+    },
+    {
+      "label": "Deactivated",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Signed out and cannot sign in until reactivated; records stay."
+    },
+    {
+      "label": "Invitation cancelled",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Invitation link stops working; Invite again prefills the form."
+    },
+    {
+      "label": "Flagged",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Closed in Business OS until an identity review is resolved."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Manages users, roles, status and the self-profile setting."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews users and can act where grants allow."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reviews user directory and department placement where granted."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "List, filters and counts",
+      "body": "Stat cards show Total, Active, Invited and Inactive users. Filters cover Search users (name or email), Department, Role, Status and Sort users (Name, Last active, Newest), with page sizes of 5, 10, 25 or 50."
+    },
+    {
+      "title": "Add user panels",
+      "body": "The Add New User page has three panels: 01 · The basics (First name, Last name, Work email), 02 · Roles (optional Department and Level plus Roles checkboxes) and 03 · Onboarding (email invitation to set up sign-in). Sending creates the sign-in account in the identity provider (ZITADEL)."
+    },
+    {
+      "title": "Row actions depend on grants",
+      "body": "Actions include Check access, Edit roles, picture editor, Send password reset email, Reset two-step sign-in, Lock or Unlock, Deactivate or Reactivate, Cancel invitation and Invite again. The API refuses self-account and last-admin changes."
+    },
+    {
+      "title": "Self-profile setting",
+      "body": "A Profiles card visible only to holders of the settings write permission toggles users.self_profile_edit (Allow people to change their picture and name)."
+    },
+    {
+      "title": "Flagged users review",
+      "body": "Flagged users lists people closed in Business OS because a change to their sign-in account may not have finished. Check the identity provider, fix any error, then Resolve the flag."
+    }
+  ],
+  "bodyMarkdown": "## Row actions and confirmations\n\nRole edits save with \"Roles saved.\" or \"All roles removed.\" Password resets ask \"Send a password reset email?\" and two-step resets ask \"Reset two-step sign-in?\". Deactivating asks \"Deactivate this user?\" and explains the person is signed out until reactivated while their records stay. Cancelling an invitation asks \"Cancel invitation?\" and explains the link stops working; **Invite again** prefills the Add user form.",
+  "related": [
+    {
+      "slug": "workspace/settings/organisation/how-to-invite-a-new-user",
+      "title": "How to invite a new user",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add a colleague, assign roles and send the email invitation."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-change-user-roles-or-account-status",
+      "title": "How to change a user's roles or account status",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Edit roles, reset sign-in, lock, deactivate or cancel an invitation."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-resolve-a-flagged-user",
+      "title": "How to resolve a flagged user",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Check the identity account and clear the review flag."
+    },
+    {
+      "slug": "workspace/settings/organisation/departments-overview",
+      "title": "Departments",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Organise people into departments and set their levels."
+    }
+  ]
+}

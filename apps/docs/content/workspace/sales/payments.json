@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "workspace/sales/payments",
+    "title": "Customer payments (receipts)",
+    "shortTitle": "Customer payments",
+    "description": "Record customer payments with proof, verify or reject them, reverse receipts and allocate verified amounts across open invoices.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "sales",
+    "roles": ["accountant", "finance", "management", "founder"],
+    "estimatedMinutes": 6,
+    "appRoute": "/payments",
+    "sidebarPath": "Finance → Payments → Customer receipts",
+    "permissions": ["payment.read", "payment.record", "payment.verify", "payment.allocate"],
+    "prerequisites": [],
+    "keywords": ["payment", "receipt", "RCPT", "proof", "bank slip", "verify", "reject", "reverse", "allocate", "deallocate", "TDS", "advance"],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Payments → Customer receipts (/payments, /payments/new and /payments/[id])",
+    "who": "Accountant and Finance record payments and allocate; Finance verifies, rejects and reverses, and a verifier can never be the recorder.",
+    "connectsTo": "Issued invoices and debit notes, the Receivables aging report, and payment proofs uploaded from the Customer Portal."
+  },
+  "stateFlow": [
+    {
+      "label": "Awaiting verification",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Recorded with proof by Accountant or Finance or submitted from the Customer Portal; unnumbered."
+    },
+    {
+      "label": "Verified",
+      "tone": "success",
+      "branch": "main",
+      "note": "A second Finance user verified it; gets an RCPT number, a receipt PDF, the NPR snapshot and becomes allocatable."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Terminal; a reason is kept and customer invoices stay open."
+    },
+    {
+      "label": "Withdrawn",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Customer Portal action only; the workspace shows the badge and filter value but has no Withdraw button."
+    },
+    {
+      "label": "Reversed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Terminal; undoes every allocation, reopens invoices and keeps the reason. No longer allocatable."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Records payments with proof and allocates or deallocates verified payments. Cannot verify its own recorded payment."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Verifies, rejects and reverses payments recorded by someone else, and allocates or deallocates verified payments."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads payments, proofs and allocations."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission at all scopes, still barred from verifying a payment they recorded."
+    }
+  ],
+  "makerCheckerNote": "The person who records a payment can never verify it. Verification requires another Finance user; the API refuses self-verification with 403 separation_of_duties, and the database enforces the same rule. Verified payments can only be reversed with a reason, and allocations are never deleted — deallocation adds a reversal row.",
+  "keyRules": [
+    {
+      "title": "Methods and proof",
+      "body": "Payments use Bank transfer, QR payment, Wire transfer, Cheque or Cash. Proof is required: up to 10 PDF or image files, each non-empty and within the upload size limit, stored against the customer."
+    },
+    {
+      "title": "TDS withheld settles the invoice",
+      "body": "Tax Deducted at Source (TDS) withheld by the customer can be entered with its withholding code. The amount that settles an invoice is cash plus TDS withheld, even though TDS is not cash."
+    },
+    {
+      "title": "Verification freezes NPR and issues a receipt",
+      "body": "Verifying freezes the NPR (Nepalese Rupee) amount at the verify-day exchange rate, takes the next RCPT number with its fiscal year, issues the receipt and emits the verified event."
+    },
+    {
+      "title": "Allocate same customer and currency only",
+      "body": "A verified payment can be allocated across up to 50 open invoices or debit notes of the same customer and currency, never above an invoice's open amount or the payment's remaining amount."
+    },
+    {
+      "title": "Duplicate bank reference is a warning",
+      "body": "When a bank reference matches existing payments, the form warns with clickable matches and requires ticking This is a different payment. Record it anyway before saving."
+    },
+    {
+      "title": "No Withdraw button in the workspace",
+      "body": "Withdrawn appears as a status badge and filter, and the Customer Portal can withdraw a submitted proof, but the workspace offers only Verify, Reject and Reverse."
+    }
+  ],
+  "bodyMarkdown": "## The receipt lifecycle\n\nA payment starts as **Awaiting verification** when recorded by staff or submitted from the Customer Portal. A different Finance user verifies or rejects it. A verified payment receives an **RCPT** number and can then be allocated to open invoices and debit notes.\n\n### Allocations and reversals\n\nEach allocation is a row against an invoice. Deallocating adds a negative reversal row with the reason instead of deleting the original. Reversing a verified payment undoes all of its allocations and reopens the affected invoices.\n\n### Customer advances\n\nMoney received that is not yet allocated stays visible as the customer's advance in the Allocate this payment panel and on the customer's statement.",
+  "related": [
+    {
+      "slug": "workspace/sales/how-to-record-customer-payment",
+      "title": "How to record a customer payment with proof",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Enter payment details and proof, then confirm in the review dialog."
+    },
+    {
+      "slug": "workspace/sales/how-to-verify-or-reject-payment",
+      "title": "How to verify or reject a submitted payment",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Check proof and confirm or reject another user's recorded payment."
+    },
+    {
+      "slug": "workspace/sales/how-to-allocate-payment",
+      "title": "How to allocate a verified payment across invoices",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Spread a verified payment over open invoices and debit notes."
+    },
+    {
+      "slug": "workspace/sales/receivables-aging",
+      "title": "Receivables aging & customer statement",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See open balances left after allocations."
+    }
+  ]
+}

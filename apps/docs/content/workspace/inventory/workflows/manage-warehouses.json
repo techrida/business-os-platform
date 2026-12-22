@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/workflows/manage-warehouses",
+    "title": "How do I add, edit, set default or retire a warehouse?",
+    "shortTitle": "Manage warehouses",
+    "description": "Add warehouses, edit their address and default status, and retire warehouses that are no longer used while keeping their history.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "operations_head"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/warehouses",
+    "sidebarPath": "Inventory → Items → Warehouses",
+    "permissions": [
+      "inventory.warehouse.manage"
+    ],
+    "prerequisites": [
+      "You hold inventory warehouse manage access. The first warehouse becomes default automatically; another warehouse must exist before changing the default."
+    ],
+    "keywords": [
+      "add warehouse",
+      "edit warehouse",
+      "default warehouse",
+      "retire warehouse",
+      "warehouse address",
+      "country"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 180,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-add-warehouse",
+      "title": "Open Warehouses and click Add warehouse",
+      "summary": "Go to Inventory → Items → Warehouses and click Add warehouse in the header.",
+      "uiTargets": [
+        "Inventory → Items → Warehouses",
+        "Add warehouse"
+      ]
+    },
+    {
+      "id": "fill-warehouse",
+      "title": "Fill Code, Name, Address, City and Country",
+      "summary": "Code is required (maximum 20) and fixed once added. Name is required (maximum 120). Address, City and Country are optional; Country uses the country select. Tick Make this the default warehouse if this should be the default.",
+      "uiTargets": [
+        "Code",
+        "Name",
+        "Address",
+        "City",
+        "Country",
+        "Make this the default warehouse"
+      ]
+    },
+    {
+      "id": "save-warehouse",
+      "title": "Click Save warehouse",
+      "summary": "The toast confirms \"Added {code} {name}.\" The new row appears in the table; the first warehouse becomes default automatically.",
+      "uiTargets": [
+        "Save warehouse",
+        "Cancel"
+      ]
+    },
+    {
+      "id": "open-warehouse-detail",
+      "title": "Click a Code to open the warehouse",
+      "summary": "Open the detail page to see the address, active location count and the Locations panel.",
+      "uiTargets": [
+        "Warehouse Code"
+      ]
+    },
+    {
+      "id": "edit-warehouse",
+      "title": "Click Edit to update details or move the default",
+      "summary": "Edit has no Code field. Change Name, Address, City or Country, or tick Make this the default warehouse on a non-default warehouse, then click Save changes. The toast confirms \"Saved {name}.\"",
+      "uiTargets": [
+        "Edit",
+        "Save changes"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Moving the default",
+        "body": "There is no unset-default control. To change the default, edit another warehouse and tick Make this the default warehouse."
+      }
+    },
+    {
+      "id": "retire-warehouse",
+      "title": "Click Retire and confirm",
+      "summary": "The dialog asks \"Retire {code name}?\" with \"It is no longer offered when stock is received or moved. Its history stays.\" Confirm Retire warehouse for the toast \"Retired {code} {name}.\" The default warehouse cannot be retired.",
+      "uiTargets": [
+        "Retire",
+        "Retire warehouse"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Warehouse added or edited; default flag can move; Active → Retired",
+    "toastCopy": "Added {code} {name}. / Saved {name}. / Retired {code} {name}.",
+    "downstreamEffects": [
+      "A retired warehouse hides its header and location actions but keeps its history.",
+      "When either Address or City is given, the other becomes required and Country defaults to NP."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why did clicking Warehouses send me to /inventory/items?",
+      "answer": "Your roles lack inventory warehouse manage access. Ask an administrator for the grant; the page guard redirects to Items without it."
+    },
+    {
+      "question": "Why does Code say \"That code is already used by another warehouse.\"?",
+      "answer": "Warehouse codes must be unique. Use a different code; the code is fixed once the warehouse is saved."
+    },
+    {
+      "question": "Why can I not retire the default warehouse?",
+      "answer": "The default warehouse must exist. Edit another warehouse and tick Make this the default warehouse first, then retire the old one."
+    },
+    {
+      "question": "What does a stale conflict look like?",
+      "answer": "If someone else saved the warehouse first, the edit returns a stale conflict with a Reload link so you can load the latest values."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/warehouses",
+      "title": "Warehouses & Locations",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/workflows/manage-warehouse-locations",
+      "title": "How do I add, edit, retire or restore a warehouse location?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/workflows/check-stock-on-hand",
+      "title": "How do I check stock on hand by warehouse or location?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/payments-made-overview",
+    "title": "Payments made",
+    "shortTitle": "Payments made",
+    "description": "See every vendor, employee and tax payment recorded, with its status, proof files, batch and related bills or request.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/payables/payouts",
+    "sidebarPath": "Finance → Payments → Vendor payments",
+    "permissions": ["payables.payout.record", "payables.payout.confirm"],
+    "prerequisites": [],
+    "keywords": ["payments made", "vendor payments", "payout", "confirm", "withdraw", "reverse", "proof", "advance", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 634,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## List and detail\n\nThe **Payments made** list shows **Number**, **Payee**, **Paid on**, **Reference**, **Amount** and **Status**, with search (number, reference or vendor) and a status filter. A recorded payment without a number shows Recorded payment. Opening a payment shows its facts, the bills, taxes or employee items it paid, proof files and actions.\n\n## Proof files\n\nThe **Proof** panel lists each attached bank slip or receipt with its size and virus-scan status. Clean files open in a preview with a download option. A payment cannot be confirmed without a proof file that passed the scan.",
+  "atAGlance": {
+    "where": "Finance → Payments → Vendor payments (/payables/payouts), titled Payments made",
+    "who": "Staff with payables payout record or payables payout confirm live grants; the record grant records withdrawals, the confirm grant confirms, rejects and reverses.",
+    "connectsTo": "Payment requests, payment batches, employee payables, tax payouts and vendor advances set against bills."
+  },
+  "stateFlow": [
+    {
+      "label": "Recorded",
+      "tone": "info",
+      "branch": "main",
+      "note": "Money recorded; waiting for a second person to confirm."
+    },
+    {
+      "label": "In a batch",
+      "tone": "info",
+      "branch": "main",
+      "note": "A batched payment is confirmed or cancelled from its batch page."
+    },
+    {
+      "label": "Confirmed",
+      "tone": "success",
+      "branch": "main",
+      "note": "Numbered and settled; can be reversed later with a reason."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Refused by the confirmer with a reason; nothing was settled."
+    },
+    {
+      "label": "Withdrawn",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Withdrawn by the person who recorded it; nothing was settled."
+    },
+    {
+      "label": "Reversed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Confirmed payment reversed; bills, claims or taxes become unpaid again."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Records and confirms payments; a second person confirms because separation of duties applies."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Confirms or reverses payments with the confirm grant."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Visible and able to confirm when granted the relevant live grants."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Access depends on live grants."
+    }
+  ],
+  "makerCheckerNote": "A payment is recorded by one person and confirmed by another. The API refuses self-confirmation with \"You recorded this payment, so someone else must confirm it.\" When nobody else may confirm, the confirmer can give a sole-eligible reason. Only the person who recorded a payment can withdraw it.",
+  "keyRules": [
+    {
+      "title": "Statuses",
+      "body": "Badges read Recorded, Confirmed, Rejected, Withdrawn and Reversed. Confirming numbers the payment, settles its bills and cannot be edited afterwards."
+    },
+    {
+      "title": "In a batch",
+      "body": "When a payment is in a batch that is not confirmed, the detail page says \"This payment is in batch {number}. Confirm or cancel it there.\" and hides the direct confirm, reject, withdraw and reverse commands."
+    },
+    {
+      "title": "Proof required to confirm",
+      "body": "Proof can be added when recording a payment; up to 5 files. A bank slip or receipt is required and must pass the virus scan before confirmation."
+    },
+    {
+      "title": "Reasons recorded",
+      "body": "Reject and Reverse require a reason. Withdraw needs no reason but only shows to the person who recorded it. The payment detail keeps rejection and reversal reasons, recorded by, confirmed by, sole-eligible reason and batch link."
+    },
+    {
+      "title": "Payee kinds",
+      "body": "Payments can go to a vendor, an employee (pay or collect, with a Direction and Items paid table) or a tax authority (with a Taxes paid table). Foreign currency payments also show Amount in NPR."
+    },
+    {
+      "title": "Applying a vendor advance",
+      "body": "A confirmed payment with a single advance line shows an Advance panel with the advance amount, still open amount and purchase order. With record access, choose a bill and an amount up to the outstanding advance and click Set against bill."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-prepare-and-confirm-a-payment-batch",
+      "title": "How to prepare and confirm a payment batch",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-request-an-advance-on-a-purchase-order",
+      "title": "How to request an advance on a purchase order",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/employee-payables-overview",
+      "title": "Employee payables",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/confirm-reject-withdraw-payout",
+      "title": "How do I confirm, reject or withdraw a vendor payout?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/purchasing/payment-requests/how-to/reverse-payout",
+      "title": "How do I reverse a vendor payout?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/vendor-bank-change-verification",
+    "title": "From your bank change request to company verification",
+    "shortTitle": "Bank change verification",
+    "description": "See what happens after you request a different bank account: the company verifies the account with you before using it for any payment.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/vendor/bank-account",
+    "sidebarPath": "Account -> Bank account",
+    "permissions": [],
+    "prerequisites": [
+      "Your vendor account is fully approved.",
+      "You can confirm the account with the company by phone or other agreed contact."
+    ],
+    "keywords": [
+      "bank account change",
+      "verification",
+      "call-back",
+      "vendor portal",
+      "payment"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 300,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "request-change",
+      "title": "Submit the bank account request",
+      "summary": "Open Account -> Bank account, fill Bank name, optional Branch, Account name, Account number, Account number again, and optional SWIFT code, then select Request change.",
+      "uiTargets": [
+        "Account",
+        "Bank account",
+        "Request change"
+      ]
+    },
+    {
+      "id": "see-confirmation",
+      "title": "Check the confirmation alert",
+      "summary": "The page shows We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it. The form clears.",
+      "uiTargets": [
+        "We received your request"
+      ]
+    },
+    {
+      "id": "company-verifies",
+      "title": "The company verifies the account with you",
+      "summary": "The company contacts you to confirm the new account before it is used. Another company representative checks the request as an additional safeguard.",
+      "uiTargets": [
+        "Account"
+      ]
+    },
+    {
+      "id": "account-used",
+      "title": "The new account is used for payment",
+      "summary": "Only after verification is the new account used for payments. The portal does not show a request history or status page, so the company confirmation is your record.",
+      "uiTargets": []
+    }
+  ],
+  "outcome": {
+    "stateChange": "Bank account request submitted -> Verified by the company",
+    "toastCopy": "We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it.",
+    "redirectPath": "/vendor/bank-account",
+    "downstreamEffects": [
+      "The company team sees the proposed account and contacts you to verify it.",
+      "Payments continue to the previously verified account until the new one is verified.",
+      "The portal shows no request list; you receive one confirmation alert when you send the request."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the company contact me after I submit a bank change?",
+      "answer": "The company verifies a new bank account with you before using it for payment. Confirm the account details directly with the person who contacts you."
+    },
+    {
+      "question": "How do I know if my request was verified?",
+      "answer": "The Vendor Portal does not show a request status screen. The company confirms with you before paying into the new account."
+    },
+    {
+      "question": "Why was my request rejected on the form?",
+      "answer": "Check that both account numbers match, use 6 to 34 letters, digits, or hyphens without spaces, and enter an 8 or 11 character SWIFT code only if applicable."
+    },
+    {
+      "question": "Why is the Bank account tab missing?",
+      "answer": "For an account to request this, your vendor account must be fully approved."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Submit a new bank account request with the bank name, account holder, account number, and optional SWIFT code.",
+      "See a confirmation alert with the bank name and last four digits.",
+      "Confirm the new account with the company when they contact you."
+    ],
+    "staysInternal": [
+      "How the company verifies a proposed bank account before use.",
+      "Internal finance controls and review steps."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/request-a-bank-account-change",
+      "title": "Request a bank account change",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Step-by-step bank change form."
+    },
+    {
+      "slug": "portal/vendor/account",
+      "title": "Vendor Account, Company Papers and Bank Account",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview of Account tabs and rules."
+    }
+  ]
+}

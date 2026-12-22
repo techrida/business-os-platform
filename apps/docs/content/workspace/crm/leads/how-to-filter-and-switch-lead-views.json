@@ -1,0 +1,86 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-filter-and-switch-lead-views",
+    "title": "How do I filter leads and switch between Table and Board views?",
+    "shortTitle": "Filter leads and switch views",
+    "description": "Search and filter leads by source, owner, and status, and switch between the Table view and the stage Board view.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/leads",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.read"],
+    "prerequisites": [
+      "You can read leads in the Workspace."
+    ],
+    "keywords": ["leads", "filter", "board", "table", "view", "search", "status"],
+    "lastVerified": "2026-12-21",
+    "order": 33,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-leads-filters",
+      "title": "Open CRM → Leads and use the filter bar",
+      "summary": "In the sidebar choose CRM → Leads. Filter with **Search leads**, **Source** (All sources), **Owner** (All owners), and in Table view **Status** (All statuses). Every change applies instantly and updates the URL.",
+      "uiTargets": ["CRM → Leads", "Search leads", "Source", "Owner", "Status"]
+    },
+    {
+      "id": "switch-table-and-board",
+      "title": "Switch between Table and Board views",
+      "summary": "Use the **View** switch to pick **Table** (/leads) or **Board** (/leads?view=board). The Board has no Status filter because its columns are the pipeline stages; scroll sideways to see all columns.",
+      "uiTargets": ["View", "Table", "Board"],
+      "callout": {
+        "tone": "info",
+        "title": "Large boards are capped",
+        "body": "If more than 200 leads match, the board shows the first 200 and asks you to search or filter to narrow it down."
+      }
+    },
+    {
+      "id": "page-through-results",
+      "title": "Change rows per page or page through results",
+      "summary": "In Table view choose **5**, **10**, or **20** rows per page and use the pagination controls. If nothing matches, click **Clear filters** to reset.",
+      "uiTargets": ["5", "10", "20", "Clear filters"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "View and filters reflected in the URL",
+    "toastCopy": "",
+    "redirectPath": "/leads",
+    "downstreamEffects": [
+      "Refreshing or sharing the URL keeps the same filters and view.",
+      "Table rows and Board columns show only matching leads within your record scope."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include leads'?",
+      "answer": "Your live grants do not include lead read access. Ask an administrator to update your role or permissions in Settings → Access."
+    },
+    {
+      "question": "Why is the Owner filter missing?",
+      "answer": "The Owner filter is hidden when the people directory cannot be read. Ask an administrator to check your access to the staff directory."
+    },
+    {
+      "question": "Why does the Board show fewer leads than the table?",
+      "answer": "The Board renders at most 200 matching cards at a time. Filter by source, owner, or search text to narrow the set."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-move-a-lead-on-the-board",
+      "title": "How do I move a lead on the pipeline board?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/create-a-lead",
+      "title": "How to create a new lead",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

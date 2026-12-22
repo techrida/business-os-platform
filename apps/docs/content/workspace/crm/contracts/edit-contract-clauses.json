@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/contracts/edit-contract-clauses",
+    "title": "How to edit and save a contract's clauses",
+    "shortTitle": "Edit contract clauses",
+    "description": "Update clause titles and text, resolve merge fields on save, and unblock the contract's lifecycle actions.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "pmo", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/contracts/[id]",
+    "sidebarPath": "CRM → Contracts",
+    "permissions": ["contract.draft"],
+    "prerequisites": [
+      "You have contract.draft and the API capability contract.can.edit (typically a Draft or Returned version).",
+      "You can open the contract with contract.read."
+    ],
+    "keywords": ["contract", "clauses", "merge fields", "Save", "template", "edit"],
+    "lastVerified": "2026-12-21",
+    "order": 53,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Merge fields\n\nClause text can include merge fields in `{{…}}` form. When you save, the server resolves them and returns the canonical text, which replaces the editor. If a field name does not exist, saving is refused with the field name in the error so you can correct it.",
+  "steps": [
+    {
+      "id": "open-clauses",
+      "title": "Open the Clauses panel",
+      "summary": "Go to CRM → Contracts, open the contract, and find the Clauses panel. Read-only viewers see clauses as a list; editors see editable fields.",
+      "uiTargets": ["CRM → Contracts", "Clauses"]
+    },
+    {
+      "id": "edit-title-text",
+      "title": "Edit each clause's Title and Text",
+      "summary": "Update each clause's Title (up to 200 characters) and Text (up to 20,000 characters). You can use merge fields in {{…}} form; the server resolves them when you save.",
+      "uiTargets": ["Title", "Text"]
+    },
+    {
+      "id": "save",
+      "title": "Click Save and wait for Saved.",
+      "summary": "Click Save in the Clauses panel and wait through Saving…. The status line shows Saved., the canonical text with resolved merge fields replaces the editor, and lifecycle buttons unlock.",
+      "uiTargets": ["Save", "Saved."]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Clauses updated on the current version; version advances",
+    "toastCopy": "Saved.",
+    "redirectPath": "/contracts/{id}",
+    "downstreamEffects": [
+      "The canonical text with resolved merge fields replaces the editor.",
+      "The read-only view shows The clauses differ from the template. when clausesEdited is true.",
+      "Submit, Revise, Discard draft, and Terminate unlock once the editor is clean."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is saving refused with The text uses a field that does not exist?",
+      "answer": "The clause text contains a {{…}} merge field that does not exist. Check the field name and save again; the message names the unknown field."
+    },
+    {
+      "question": "Why does the page say This contract version can no longer be changed?",
+      "answer": "The version moved on (for example it is approved or superseded). Use Reload to see its current state, then revise to a new version if a change is needed."
+    },
+    {
+      "question": "Why are the Submit, Revise, Discard, and Terminate buttons disabled?",
+      "answer": "The clause editor has unsaved changes or a save is in flight. Buttons show reasons such as Save the clauses before submitting., Save the clauses before changing the contract., or Save the clauses before discarding. Save first."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/contracts/submit-a-contract-for-approval",
+      "title": "How to submit a contract for approval",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Submit the saved draft to its approval route."
+    },
+    {
+      "slug": "workspace/crm/contracts/revise-a-contract",
+      "title": "How to revise a contract into a new version",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create a new draft version when the current one can no longer be edited."
+    },
+    {
+      "slug": "workspace/crm/contracts/overview",
+      "title": "Contracts overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See clause rules, templates, and lifecycle states."
+    }
+  ]
+}

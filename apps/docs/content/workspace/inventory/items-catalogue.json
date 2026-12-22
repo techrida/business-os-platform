@@ -1,0 +1,242 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/items-catalogue",
+    "title": "Items Catalogue",
+    "shortTitle": "Items catalogue",
+    "description": "Maintain the goods and services you buy, stock and sell, including codes, tracking, units, categories, tax defaults and dated sale prices.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "procurement",
+      "warehouse",
+      "operations_officer",
+      "hr"
+    ],
+    "estimatedMinutes": 5,
+    "appRoute": "/inventory/items",
+    "sidebarPath": "Inventory → Items",
+    "permissions": [
+      "catalogue.read",
+      "catalogue.write",
+      "catalogue.price.write",
+      "inventory.cost.read",
+      "inventory.stock.read"
+    ],
+    "prerequisites": [
+      "Units and active item categories are configured for stock items."
+    ],
+    "keywords": [
+      "item",
+      "catalogue",
+      "stock item",
+      "non-stock item",
+      "service",
+      "HS code",
+      "tax code",
+      "warranty",
+      "sale price",
+      "retire item"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 40,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## List, detail and edit\n\nThe Items list searches code, name, brand or model and filters Type, Category and Status. Its table shows Code, Name with Retired badge when applicable, Type, Tracking, Unit, Category, Price (or No price) and Available for stock items (or Not counted). New item opens the form; Edit opens the same form with Code read-only. Successful create and edit redirect to the item detail page.\n\n## Item detail panels\n\nDetails lists Type, Tracking, Unit, Category, HS code, Tax code (Set or None), Brand, Model, Warranty (N months or None), Sold, Purchased and optional Standard cost in NPR. Prices shows Currency, Price, From, Added and the In force badge. Stock items also show Stock by warehouse with On hand, Reserved, Available and a Total row, plus Recent movements showing the last 10 movements with running balance and optional Value; both link to All movements.\n\n## Who needs which permission\n\nViewing needs catalogue read access; users without it see \"Your roles do not include the item list.\" Adding or editing needs catalogue write access; New item and Edit show their own role alerts otherwise. The Add price button is driven by the item response can.price flag, and the price action enforces catalogue price write access. Standard cost requires cost read access.",
+  "atAGlance": {
+    "where": "Inventory → Items (/inventory/items). Create, detail and edit open at /inventory/items/new, /inventory/items/[id] and /inventory/items/[id]/edit.",
+    "who": "Almost all staff can view the catalogue. Founder, Finance, Accountant and Procurement can add or change items by default; Founder, Management and Finance can add sale prices; cost readers and stock readers see extra facts.",
+    "connectsTo": "Warehouses & Locations, Stock on Hand, Stock Movements, Purchasing, Sales and Quotations."
+  },
+  "stateFlow": [
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "A newly created item starts Active and is offered on new documents."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Hidden from new documents but kept on documents that already name it. Items are never deleted."
+    },
+    {
+      "label": "Restored",
+      "tone": "success",
+      "branch": "main",
+      "note": "Restore returns a retired item to Active in one press without a confirmation dialog."
+    },
+    {
+      "label": "Price added",
+      "tone": "info",
+      "branch": "main",
+      "note": "Each sale price is a new dated row; existing prices are never edited."
+    },
+    {
+      "label": "Price in force",
+      "tone": "success",
+      "branch": "exception",
+      "note": "Per currency, the newest price whose From date is on or before today. Older rows stay as history."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access: items, prices, cost and stock facts."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Views items and adds dated sale prices; does not edit item master data by default."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates and edits items, adds prices and reads standard cost."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates and edits items and reads standard cost; no price writing by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads items and prices to quote customers."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the catalogue only."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the catalogue for delivery planning."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads items and standard cost by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates and edits items for purchasing; no price writing or cost by default."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads items for receiving and packing."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads items for field work."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the catalogue only."
+    }
+  ],
+  "makerCheckerNote": "Item changes are permission-checked and saved with optimistic locking, so two editors cannot silently overwrite each other. Retiring never deletes an item, and sale prices are append-only; a correction is a new dated price row.",
+  "keyRules": [
+    {
+      "title": "Stock item, non-stock item or service",
+      "body": "Stock items can be serial- or batch-tracked and need a category. Non-stock items and services force tracking to Not tracked with the hint \"Serial numbers and batches are for stock items only.\" HS code is hidden for services."
+    },
+    {
+      "title": "Append-only dated prices",
+      "body": "Add price appends a Currency (NPR, INR, USD), Price and From date row. The newest started price per currency shows the In force badge today. Duplicate currency and start date is rejected."
+    },
+    {
+      "title": "Retire, never delete",
+      "body": "Retire asks for confirmation and shows Retired {code}. on success. Existing documents keep the retired item. Restore is one press and shows Restored {code}. The list Status filter defaults to Active when none is picked."
+    },
+    {
+      "title": "Cost and stock are gated",
+      "body": "Standard cost on the detail panel and form appears only with inventory cost read access; stock items send a hidden blank to clear an old standard cost. Stock by warehouse and Recent movements need stock read access; without it the panel says roles do not include stock levels."
+    },
+    {
+      "title": "Duplicate and field guards",
+      "body": "A code clash shows \"That code is already used by another item.\" and a duplicate price date shows \"A price in this currency already starts on that date.\" HS code must be 4 to 10 digits, warranty a whole number 0 to 240, and amounts at most 2 decimals."
+    },
+    {
+      "title": "Form submission safety",
+      "body": "Create and edit both use an idempotency key per mount or dialog open to prevent double submission. Edit sends a hidden version for optimistic locking and conflicts mark the form stale for reload."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/warehouses",
+      "title": "Warehouses & Locations",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Set up where items are stored."
+    },
+    {
+      "slug": "workspace/inventory/stock-on-hand",
+      "title": "Stock on Hand",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See current stock per item."
+    },
+    {
+      "slug": "workspace/inventory/workflows/create-item",
+      "title": "How do I add a stock item, non-stock item or service?",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Create a catalogue item."
+    },
+    {
+      "slug": "workspace/inventory/workflows/edit-item",
+      "title": "How do I edit an existing item?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Change item details without touching the code."
+    },
+    {
+      "slug": "workspace/inventory/workflows/add-item-price",
+      "title": "How do I add a dated sale price to an item?",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Append a dated sale price row."
+    }
+  ]
+}

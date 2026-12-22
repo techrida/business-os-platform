@@ -1,0 +1,144 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/read-order-payment-schedule",
+    "title": "How do I see the payment schedule milestones for my order?",
+    "shortTitle": "Read order payment schedule",
+    "description": "Open a confirmed order from the Milestones tab to see each payment milestone, its share, amount, planned date, status, and linked invoice.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 2,
+    "appRoute": "/milestones/[id]",
+    "sidebarPath": "Projects -> Milestones -> Order",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "Your company has at least one confirmed order."
+    ],
+    "keywords": [
+      "payment schedule",
+      "order milestones",
+      "invoice",
+      "milestones",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 340,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-milestones",
+      "title": "Open the Milestones tab",
+      "summary": "Select Projects and choose the Milestones tab, or open the Milestones tab from the Milestones page.",
+      "uiTargets": [
+        "Projects",
+        "Milestones"
+      ]
+    },
+    {
+      "id": "find-order",
+      "title": "Find your order under Payment schedule milestones",
+      "summary": "Scroll to Payment schedule milestones and find the order row with columns Order, Confirmed, Total, and Milestones, for example 2 of 3 invoiced.",
+      "uiTargets": [
+        "Payment schedule milestones",
+        "Order",
+        "Confirmed",
+        "Total",
+        "Milestones"
+      ]
+    },
+    {
+      "id": "open-order",
+      "title": "Select the order number",
+      "summary": "Select the order number to open the order page titled Order {number}.",
+      "uiTargets": [
+        "Order {number}"
+      ]
+    },
+    {
+      "id": "read-schedule",
+      "title": "Read the milestone table",
+      "summary": "Review columns Milestone, Share, Amount, Planned, Status, and Invoice. Status is Upcoming, Reached, or Invoiced. An invoiced row links to the invoice and shows its due date.",
+      "uiTargets": [
+        "Milestone",
+        "Share",
+        "Amount",
+        "Planned",
+        "Status",
+        "Invoice"
+      ]
+    },
+    {
+      "id": "open-invoice",
+      "title": "Open a linked invoice",
+      "summary": "Select the invoice number in an Invoiced row to open that invoice and check its payment status and PDF.",
+      "uiTargets": [
+        "Invoiced",
+        "Invoice number"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "No record change",
+    "redirectPath": "/milestones/[id]",
+    "downstreamEffects": [
+      "No records change; this page is read-only.",
+      "Opening a linked invoice shows its payment status and PDF."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see No orders yet?",
+      "answer": "Orders appear after you accept a quotation and the company confirms the order. Check again after confirmation."
+    },
+    {
+      "question": "Why does the order say it has no milestones?",
+      "answer": "The order has not been given a payment schedule yet. Contact your company contact if you expected one."
+    },
+    {
+      "question": "Why does an order link say Order not found?",
+      "answer": "The order is not available for your account. Return to Your milestones and choose an order from the list."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See each confirmed order with its confirmation date, total, and invoice progress.",
+      "Open an order to view each payment milestone, share, amount, planned date, and status.",
+      "Follow the linked invoice from an invoiced milestone."
+    ],
+    "staysInternal": [
+      "How the company prepares and issues invoices for each milestone.",
+      "Internal accounting entries."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/milestones",
+      "title": "Delivery Milestones and Payment Schedule",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Overview of both milestone sections."
+    },
+    {
+      "slug": "portal/customer/view-an-invoice-and-download-its-pdf",
+      "title": "View an invoice and download its PDF",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Read an invoice and save its PDF."
+    },
+    {
+      "slug": "portal/customer/quotation-to-sales-order-handoff",
+      "title": "From quotation to confirmed order",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See how an accepted quotation becomes an order."
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/imports-overview",
+    "title": "Bulk CSV imports overview",
+    "shortTitle": "Bulk CSV imports",
+    "description": "Preview and import customers or vendors from a UTF-8 CSV (Comma-Separated Values) file with row validation and duplicate skipping.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "procurement", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/imports/customers",
+    "sidebarPath": "CRM → Customers → Import from CSV",
+    "permissions": ["customer.write", "vendor.write"],
+    "prerequisites": [],
+    "keywords": ["import", "CSV", "bulk import", "customers", "vendors", "template", "duplicate", "preview"],
+    "lastVerified": "2026-12-21",
+    "order": 20,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Customers → Import from CSV (/imports/customers) or Vendors → Import from CSV (/imports/vendors)",
+    "who": "Sales imports customers; Procurement imports vendors; Founder has both grants by default.",
+    "connectsTo": "Customers, Vendors, and vendor KYB (Know Your Business) verification."
+  },
+  "stateFlow": [
+    { "label": "Previewed", "tone": "info", "branch": "main", "note": "File parsed and validated; nothing created yet." },
+    { "label": "Imported", "tone": "success", "branch": "main", "note": "Valid rows created in one transaction; committing twice returns the same result." },
+    { "label": "Expired", "tone": "neutral", "branch": "exception", "note": "Preview older than 7 days is cleared and its rows deleted." },
+    { "label": "Row: Ready to import", "tone": "info", "branch": "main", "note": "Valid row status before commit." },
+    { "label": "Row: Created", "tone": "success", "branch": "main", "note": "Row created on commit." },
+    { "label": "Row: Already exists", "tone": "warning", "branch": "exception", "note": "Duplicate skipped; matched on PAN/VAT or name." },
+    { "label": "Row: Needs fixing", "tone": "error", "branch": "exception", "note": "Invalid row skipped and listed in the error report." }
+  ],
+  "roleMatrix": [
+    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Imports customers from CSV with customer write access." },
+    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Imports vendors from CSV with vendor write access." },
+    { "role": "founder", "view": true, "create": true, "approve": false, "note": "Full access to both customer and vendor imports." }
+  ],
+  "keyRules": [
+    {
+      "title": "Limits and exact header",
+      "body": "Each file must be UTF-8 CSV (Comma-Separated Values), up to 2 MB and 2,000 rows. The header row must match the template columns exactly. The file itself is never stored; only the batch record of rows read is kept."
+    },
+    {
+      "title": "Nothing happens until Import",
+      "body": "Uploading creates a preview only. Review every row, download the error report if needed, then click Import. Valid rows are created in one transaction and duplicates are rechecked at commit time."
+    },
+    {
+      "title": "Duplicates are skipped",
+      "body": "Customers match on PAN (Permanent Account Number) or VAT (Value Added Tax) number when present, otherwise on company name. Vendors match on PAN, or on company name when a foreign vendor has no PAN. Matching rows are skipped as Already exists."
+    },
+    {
+      "title": "Seven-day preview window",
+      "body": "A preview that is not imported within 7 days expires and its rows are deleted; upload the file again to continue. Committing the same preview twice returns the same result and creates nothing new."
+    },
+    {
+      "title": "Vendors start unverified",
+      "body": "Imported vendors are created unverified and still need documents, KYB verification, and approval before they can trade fully."
+    }
+  ],
+  "bodyMarkdown": "## Templates and formats\n\nDownload the template from the import page. Customers use columns `legal_name, pan_vat_no, industry, address_line, address_city, address_country, contact_name, contact_email, contact_phones, contact_country`; required are `legal_name, address_line, address_city, address_country, contact_email, contact_country`. Vendors use `legal_name, kind, pan, vat_registered, country, address_line, address_city, contact_name, contact_email, contact_phone, contact_country`; only `legal_name` is required.\n\n### Nepal formats\n\nUse two-letter ISO country codes (NP for Nepal, US for the United States). For vendors an empty country means Nepal. Write phones as `+<country code> <number>` such as `+977 9812345678`; separate multiple numbers with semicolons; the first is primary. PAN numbers in Nepal are 9 digits (for example, 601234567).",
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-import-customers-from-csv",
+      "title": "How do I bulk import customers from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-import-vendors-from-csv",
+      "title": "How do I bulk import vendors from a CSV file?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/how-to-review-and-commit-a-csv-import",
+      "title": "How do I review an import preview and commit the valid rows?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

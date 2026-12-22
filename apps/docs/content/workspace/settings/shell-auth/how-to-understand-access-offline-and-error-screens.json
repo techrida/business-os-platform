@@ -1,0 +1,106 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/how-to-understand-access-offline-and-error-screens",
+    "title": "What the access, offline, and error screens mean",
+    "shortTitle": "Access & error screens",
+    "description": "Understand what to do on no-access, staff-only, settings-denied, sign-in error, offline, and session-unavailable screens.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 3,
+    "appRoute": "/no-access",
+    "sidebarPath": "Sign-in and access pages",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in or trying to sign in to the Business OS Workspace."
+    ],
+    "keywords": ["no access", "staff only", "settings denied", "auth error", "offline", "session check temporarily unavailable", "Retry"],
+    "lastVerified": "2026-12-21",
+    "order": 468,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "no-access-screen",
+      "title": "On You don't have access yet, ask for a role",
+      "summary": "The /no-access screen says You don't have access yet and explains your account is signed in but has not been given a role yet. Ask an administrator to grant you a role. You can click Sign in with a different account or Sign out.",
+      "uiTargets": ["You don't have access yet", "Sign in with a different account", "Sign out"]
+    },
+    {
+      "id": "staff-only-screen",
+      "title": "On This is the staff workspace, use the right account",
+      "summary": "The /staff-only screen appears for a signed-in account that does not belong to the staff area, such as a customer or vendor account. If you think you should have access, contact your account manager, or sign in with a different account or sign out.",
+      "uiTargets": ["This is the staff workspace", "Sign in with a different account", "Sign out"]
+    },
+    {
+      "id": "settings-denied-screen",
+      "title": "On You don't have access to Settings, ask the Founder",
+      "summary": "The /settings/denied screen says You don't have access to Settings and asks you to ask the Founder if you need something changed. Click Back to overview to leave the Settings area.",
+      "uiTargets": ["You don't have access to Settings", "Ask the Founder if you need something changed.", "Back to overview"]
+    },
+    {
+      "id": "sign-in-error-screen",
+      "title": "On We could not sign you in, note the code and try again",
+      "summary": "The /auth/error page says Something went wrong while signing in. Please try again. Note the Error code badge (idp_error, callback_failed, or unknown) and click Try again to return to sign-in.",
+      "uiTargets": ["We could not sign you in", "Error code:", "Try again"]
+    },
+    {
+      "id": "offline-screen",
+      "title": "On You are offline, wait for the connection",
+      "summary": "The /offline page says The connection is lost. This page will try again when it is back. It is served by the service worker without reading the network, and it retries automatically when the connection returns.",
+      "uiTargets": ["You are offline", "The connection is lost. This page will try again when it is back."]
+    },
+    {
+      "id": "session-unavailable-notice",
+      "title": "On Session check temporarily unavailable, click Retry",
+      "summary": "If Business OS could not confirm your sign-in just now, a notice says We could not confirm your sign-in just now. Retry in a moment. Click Retry (it shows Retrying… while pending). Nothing was lost and you remain signed in; your cookie is kept.",
+      "uiTargets": ["Session check temporarily unavailable", "Retry", "Retrying…"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Blocked or interrupted access → Clear next step",
+    "redirectPath": "/",
+    "downstreamEffects": [
+      "A role grant lets a no-access account enter the Workspace on its next sign-in.",
+      "Retry on the session notice rechecks your sign-in without losing your cookie.",
+      "The offline page reloads your work once the connection returns."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "I'm signed in but the Workspace sends me to /no-access. Why?",
+      "answer": "Your account belongs to the staff organisation but has no role yet. An administrator must grant you at least one role before you can use the Workspace."
+    },
+    {
+      "question": "Why do I see This is the staff workspace with my customer or vendor account?",
+      "answer": "That area is only for the company team. Use the Customer or Vendor Portal for external access, sign in with a staff account, or ask your account manager if you believe you should have access."
+    },
+    {
+      "question": "What does the error code badge on We could not sign you in mean?",
+      "answer": "idp_error means the identity provider reported an error, callback_failed means the callback step failed, and unknown covers anything else. Click Try again to restart sign-in; quote the code if you ask for help."
+    },
+    {
+      "question": "Does Session check temporarily unavailable sign me out?",
+      "answer": "No. Your cookie is retained and you remain signed in. Click Retry when it is available again; it shows Retrying… while the check is pending."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/auth-and-access-states-overview",
+      "title": "Signing in, sign-out, and access states overview",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "See how each access state is triggered."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-sign-in-and-sign-out",
+      "title": "How to sign in and sign out",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Sign in through the identity provider and sign out safely."
+    }
+  ]
+}

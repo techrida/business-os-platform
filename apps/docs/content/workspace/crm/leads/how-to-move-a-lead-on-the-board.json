@@ -1,0 +1,93 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-move-a-lead-on-the-board",
+    "title": "How do I move a lead on the pipeline board?",
+    "shortTitle": "Move a lead on the board",
+    "description": "Drag a lead card to another stage or use the card's Move form to advance it, including logging contact before Contacted.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/leads?view=board",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": [
+      "You can edit this lead and the lead has at least one allowed stage move.",
+      "To move to Contacted, be ready to log a call, email, or meeting."
+    ],
+    "keywords": ["lead", "board", "drag", "move", "pipeline", "contacted", "stage"],
+    "lastVerified": "2026-12-21",
+    "order": 34,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-leads-board",
+      "title": "Open the Leads board",
+      "summary": "Go to CRM → Leads and switch the view to **Board** (/leads?view=board). Each column is a stage; the hint explains that you can drag a card to a column or use Move on a card.",
+      "uiTargets": ["CRM → Leads", "Board", "Move"]
+    },
+    {
+      "id": "drag-card-to-stage",
+      "title": "Drag the card to an allowed column",
+      "summary": "Drag a card onto a column. Dropping on **Contacted** opens the **Mark contacted** dialog to log the contact; dropping on another allowed stage opens the card's **Move** form with that stage preset.",
+      "uiTargets": ["New", "Contacted", "Qualified", "Move"],
+      "callout": {
+        "tone": "info",
+        "title": "System and closed columns refuse drops",
+        "body": "Converted, system-set stages, and Lost never accept a drag. Use Convert on the lead page for Converted, record actions for Lost, and the record page for Qualify."
+      }
+    },
+    {
+      "id": "confirm-move-or-use-keyboard",
+      "title": "Confirm with Move or use the Move form without dragging",
+      "summary": "Click **Move** inside the card's Move form. Without dragging, open **Move** on a card, choose the target in **Move to**, fill a **Reason** and **Note** when the stage needs one (On Hold), and click **Move**.",
+      "uiTargets": ["Move to", "Reason", "Note", "Move"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Lead stage updated to the chosen stage",
+    "toastCopy": "Moved to `<Stage>`.",
+    "redirectPath": "/leads?view=board",
+    "downstreamEffects": [
+      "The card moves to its new column and the lead's history records the stage change.",
+      "Moving to Contacted also logs the call, email, or meeting you entered in the Mark contacted dialog."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Move control missing on a card?",
+      "answer": "Either the lead has no allowed moves left from its current stage, or you have read-only access. Allowed moves come from the API per lead and your permissions."
+    },
+    {
+      "question": "Why can't I drag a card to Qualified or Lost?",
+      "answer": "Qualify and Mark lost are not board actions. Open the lead record to qualify it or mark it lost with a reason."
+    },
+    {
+      "question": "Why did the card snap back after dropping?",
+      "answer": "The lead changed on the server after the board loaded. The toast shows the conflict with a Reload action; reload the board to get the latest stage and moves."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-mark-a-lead-contacted",
+      "title": "How do I mark a lead as contacted?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-filter-and-switch-lead-views",
+      "title": "How do I filter leads and switch between Table and Board views?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-put-a-lead-on-hold-and-resume",
+      "title": "How do I put a lead on hold and resume it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

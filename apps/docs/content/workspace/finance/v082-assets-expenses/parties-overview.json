@@ -1,0 +1,155 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/v082-assets-expenses/parties-overview",
+    "title": "Parties",
+    "shortTitle": "Parties",
+    "description": "See every customer, vendor and partner organization in one directory with roles, codes, PAN/VAT and missing-detail flags.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["sales", "procurement", "finance", "founder", "management"],
+    "estimatedMinutes": 4,
+    "appRoute": "/parties",
+    "sidebarPath": "CRM → Parties",
+    "permissions": ["customer.read", "vendor.read", "partners.read"],
+    "prerequisites": [],
+    "keywords": ["parties", "customer", "vendor", "partner", "PAN", "VAT", "legacy code", "directory", "incomplete"],
+    "lastVerified": "2026-12-22",
+    "order": 640,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Directory columns\n\nThe **Parties** table shows **Organization** (legal name, party code and any Legacy codes), **Roles**, **PAN/VAT**, **Location**, **Legal form** and **Updated**. Role badges read Customer, Vendor and Partner; an **Incomplete** badge warns that an address is missing or a Nepal party lacks a 9-digit PAN/VAT. Location shows the city and country, or just the country when no city is set. Legal form reads Company, Proprietor or Foreign.\n\n## Opening records\n\nClick a legal name to open the party page, where shared contacts, roles and readiness details live. A party that holds the Customer role also opens a customer record, and one that holds the Vendor role opens a vendor record.",
+  "atAGlance": {
+    "where": "CRM → Parties (/parties)",
+    "who": "Sales, Procurement and Finance staff with a live read grant; staff with any customer, vendor or partner write grant can add parties and see New party.",
+    "connectsTo": "Customer and vendor records, shared contacts, spreadsheet imports and party readiness checks."
+  },
+  "stateFlow": [
+    {
+      "label": "Directory loaded",
+      "tone": "info",
+      "branch": "main",
+      "note": "Rows load with result count and page controls."
+    },
+    {
+      "label": "No parties yet.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Shown on an empty directory with add and import actions."
+    },
+    {
+      "label": "No parties match.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Filters hid every row; Clear filters resets search, role and incomplete."
+    },
+    {
+      "label": "There are no more parties.",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Shown when a page number is past the end, with a link back to the first page."
+    },
+    {
+      "label": "Your roles do not include parties",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Shown without a live read grant; other load errors offer Reload parties."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Views and creates parties with customer write."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Views and creates parties with vendor write."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews party details, PAN/VAT and readiness."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Access follows live grants; can hold all three read and write grants."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read access depends on live grants."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "One organization, many roles",
+      "body": "A party is one organization that can hold Customer, Vendor and Partner roles at once. Contacts belong to the organization and are shared by every role."
+    },
+    {
+      "title": "Search and filters",
+      "body": "Search matches legal name, party code, PAN/VAT or legacy code. Role filters All roles, Customer, Vendor or Partner; Incomplete only narrows to parties with visible missing details. Page sizes are 10, 25, 50 and 100."
+    },
+    {
+      "title": "Incomplete flag",
+      "body": "A row is flagged Incomplete when its address line or city is missing, or when its country is Nepal and PAN/VAT is not a 9-digit number. Contacts without email or phone are flagged on the party page."
+    },
+    {
+      "title": "Legal form and currency defaults",
+      "body": "On creation, country NP defaults to legal form Company and currency NPR; India defaults to INR; other countries default to Foreign and USD. The person can change both."
+    },
+    {
+      "title": "Imports and write access",
+      "body": "Import from spreadsheet opens /imports for any party reader. New party appears only when the person holds customer write, vendor write or partners write."
+    },
+    {
+      "title": "Live read grants",
+      "body": "The Parties menu entry and page check live customer read, vendor read or partners read grants. Without one the page shows the access denial alert."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-create-a-new-party",
+      "title": "How to create a new party",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/v082-assets-expenses/how-to-manage-party-roles-and-contacts",
+      "title": "How to manage party roles and contacts",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/customers/overview",
+      "title": "Customers overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/purchasing/vendors/overview",
+      "title": "Vendors overview",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/crm/customers/imports-overview",
+      "title": "Bulk CSV imports",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

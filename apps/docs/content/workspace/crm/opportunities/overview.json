@@ -1,0 +1,94 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/opportunities/overview",
+    "title": "Opportunities overview",
+    "shortTitle": "Opportunities",
+    "description": "Track qualified deals from discovery through quotation and close, with stage moves, credit holds, activities, and quotations.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "finance", "accountant", "pmo", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/opportunities",
+    "sidebarPath": "CRM → Opportunities",
+    "permissions": ["crm.opportunity.read"],
+    "prerequisites": [],
+    "keywords": ["opportunity", "deal", "pipeline", "stage", "credit hold", "reopen", "quotation", "won"],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "CRM → Opportunities",
+    "who": "Sales owns deals; Management, Finance, and Accountant read all; PMO reads own; Founder has full access.",
+    "connectsTo": "Leads, Customers, Quotations, Sales Orders, Activities, and Invoices."
+  },
+  "stateFlow": [
+    { "label": "Qualified", "tone": "neutral", "branch": "main", "note": "Converted lead opens here carrying value and requirement." },
+    { "label": "Requirement Received", "tone": "info", "branch": "main", "note": "User moves the deal here from Qualified." },
+    { "label": "Proposal Sent", "tone": "info", "branch": "main", "note": "User moves the deal here after sharing the proposal." },
+    { "label": "Quotation Sent", "tone": "info", "branch": "main", "note": "Set by the system when a quotation is sent to the customer." },
+    { "label": "Negotiation", "tone": "warning", "branch": "main", "note": "User moves here from Quotation Sent to negotiate terms." },
+    { "label": "Won", "tone": "success", "branch": "main", "note": "Set by the system when the customer accepts a quotation; final." },
+    { "label": "On Hold", "tone": "warning", "branch": "exception", "note": "Only from Negotiation with reason and note; Resume returns to held stage." },
+    { "label": "Lost", "tone": "error", "branch": "exception", "note": "Closes the deal and cancels open quotations; managers can reopen to Qualified." }
+  ],
+  "roleMatrix": [
+    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Own-scope deals; advances stages, edits details, and starts quotations." },
+    { "role": "management", "view": true, "create": false, "approve": true, "note": "Reads all deals and can override credit holds." },
+    { "role": "finance", "view": true, "create": false, "approve": true, "note": "Reads all deals, reviews credit position, and can override credit holds." },
+    { "role": "accountant", "view": true, "create": false, "approve": false, "note": "Reads all deals for invoicing and order context." },
+    { "role": "pmo", "view": true, "create": false, "approve": false, "note": "Own-scope read access for delivery context." },
+    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access, including reopen, owner changes, and credit overrides." }
+  ],
+  "keyRules": [
+    {
+      "title": "System stages cannot be set by hand",
+      "body": "Qualified → Requirement Received → Proposal Sent and Quotation Sent → Negotiation are manual moves. Quotation Sent is set when a quotation is sent, and Won is set when the customer accepts; the stage panel notes that sending and accepting quotations update the stage automatically."
+    },
+    {
+      "title": "On Hold only from Negotiation",
+      "body": "Only Negotiation has a user edge to On Hold. Resume returns the deal to the stage it was held at (legacy holds return to Negotiation). Quotations cannot be sent or accepted while the deal is On Hold."
+    },
+    {
+      "title": "Lost cancels open quotations",
+      "body": "Marking an opportunity Lost requires a reason and note and cancels every live quotation on the deal (Draft, Returned, Submitted, Approved, Sent). Reopening moves it back to Qualified and needs reopen access."
+    },
+    {
+      "title": "Credit hold blocks sales orders",
+      "body": "If open receivables plus confirmed uninvoiced orders plus this deal's accepted quotation exceed the customer's credit limit in NPR (Nepalese Rupee), a Credit hold warning appears. Only users with credit override access see the amounts and Override credit hold; an override covers one quotation version at one order value and needs a reason."
+    },
+    {
+      "title": "Starting quotations follows deal reach",
+      "body": "Only the deal's owner, their department, or the person who created its lead can start a quotation. The header offers New quotation, Edit quotation, or Choose a draft depending on existing editable drafts."
+    }
+  ],
+  "bodyMarkdown": "## Working with opportunities\n\nThe **Opportunities** list at /opportunities shows summary cards (Active pipeline, Qualified, Negotiation, On hold, Won) when unfiltered, a **Table | Board** view switch, and filters for search, stage, and owner. Each deal page shows the stage timeline, **Deal summary**, **Deal history**, **Quotations**, and **Activities** panels.\n\n### Deal handover\n\nWhen you hand a deal to another owner, the previous owner's open follow-ups move to the new owner. If the new owner is outside your scope, Business OS returns you to the Opportunities list and confirms the handover in a toast.",
+  "related": [
+    {
+      "slug": "workspace/crm/opportunities/how-to-progress-an-opportunity-stage",
+      "title": "How do I move an opportunity through its pipeline stages?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/opportunities/how-to-override-a-credit-hold-on-an-opportunity",
+      "title": "How do I override a credit hold on an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-convert-a-lead-to-an-opportunity",
+      "title": "How do I convert a qualified lead to an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/activities/overview",
+      "title": "Activities & follow-ups overview",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/customers/how-to-import-vendors-from-csv",
+    "title": "How do I bulk import vendors from a CSV file?",
+    "shortTitle": "Import vendors from CSV",
+    "description": "Upload a UTF-8 CSV (Comma-Separated Values) file of vendors, validate it against the template, and create a preview.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["procurement", "founder"],
+    "estimatedMinutes": 2,
+    "appRoute": "/imports/vendors",
+    "sidebarPath": "Purchasing → Vendors",
+    "permissions": ["vendor.write"],
+    "prerequisites": [
+      "You are signed in with vendor write access (Procurement or Founder by default).",
+      "You prepared a UTF-8 CSV file with the exact vendors header row, up to 2 MB and 2,000 rows."
+    ],
+    "keywords": ["import vendors", "CSV", "bulk import", "vendor template", "unverified"],
+    "lastVerified": "2026-12-21",
+    "order": 22,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-vendor-import",
+      "title": "Open Import vendors from CSV",
+      "summary": "From the Vendors hub click **Import from CSV**, or open /imports/vendors directly. The page shows **Upload a file** and **Recent imports**.",
+      "uiTargets": ["Vendors", "Import from CSV", "Upload a file", "Recent imports"]
+    },
+    {
+      "id": "download-template-and-fill",
+      "title": "Download the vendor template and fill rows",
+      "summary": "Click **Download the template** for vendors-import-template.csv. Only `legal_name` is required. Use two-letter country codes, leave `country` empty for Nepal, and write phones as +977 … separated by semicolons.",
+      "uiTargets": ["Download the template", "CSV file"]
+    },
+    {
+      "id": "choose-file-and-check",
+      "title": "Choose the CSV file and click Check the file",
+      "summary": "Pick your file in **CSV file** and click **Check the file** to validate it and open the preview. Duplicates match on PAN (Permanent Account Number), or on company name when a foreign vendor has no PAN, and are skipped as Already exists.",
+      "uiTargets": ["CSV file", "Check the file"],
+      "callout": {
+        "tone": "info",
+        "title": "Vendors need verification later",
+        "body": "Each valid row creates one vendor in unverified state. Imported vendors still need documents, KYB (Know Your Business) verification, and approval."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "New vendor import batch created as Previewed (nothing imported yet)",
+    "toastCopy": "Check <fileName>",
+    "redirectPath": "/imports/result/[id]",
+    "downstreamEffects": [
+      "The batch appears in Recent imports as Not imported yet.",
+      "Each valid row will create one unverified vendor when you commit the preview.",
+      "Matching vendors already on file are skipped as Already exists."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I see 'Your roles do not include importing vendors'?",
+      "answer": "Vendor bulk import needs vendor write access, held by Procurement and Founder by default. Ask an administrator for the right access."
+    },
+    {
+      "question": "Why was my file not accepted?",
+      "answer": "Check that it is a CSV file sent as a file upload, no larger than 2 MB and 2,000 rows. The alert The file was not accepted explains the exact refusal."
+    },
+    {
+      "question": "Where do row problems show?",
+      "answer": "Row-level problems are listed on the import preview page under Needs fixing. Fix those rows in the CSV and upload the corrected file again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/customers/how-to-review-and-commit-a-csv-import",
+      "title": "How do I review an import preview and commit the valid rows?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/crm/customers/imports-overview",
+      "title": "Bulk CSV imports overview",
+      "type": "overview",
+      "estimatedMinutes": 3
+    }
+  ]
+}

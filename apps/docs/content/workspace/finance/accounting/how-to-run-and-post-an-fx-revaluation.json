@@ -1,0 +1,112 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-run-and-post-an-fx-revaluation",
+    "title": "How to run and post an FX revaluation",
+    "shortTitle": "Run FX revaluation",
+    "description": "Choose an ended month, review the revalued foreign-currency lines and rates, submit the run for approval and confirm it posts and reverses on schedule.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/revaluation",
+    "sidebarPath": "Finance → Period close → FX revaluation",
+    "permissions": ["fx.revalue", "gl.report.read"],
+    "prerequisites": [
+      "Your roles include fx.revalue to create and submit a run.",
+      "A fiscal year exists with a month that has ended and is not hard closed.",
+      "Exchange rates exist for every foreign currency with open balances."
+    ],
+    "keywords": ["FX revaluation", "month end", "exchange rate", "USD", "INR", "gain", "loss", "submit", "approval", "reverse", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 171,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-revaluation",
+      "title": "Open Finance → Period close → FX revaluation",
+      "summary": "Go to /accounting/revaluation. The page explains that open foreign-currency receivables, payables and bank balances are restated at the rate of the month's last day, with the difference posted on that day and reversed on the first day of the next month.",
+      "uiTargets": ["Finance → Period close → FX revaluation"]
+    },
+    {
+      "id": "run-for-period",
+      "title": "Choose the ended month and click Run",
+      "summary": "In Prepare a revaluation, pick Period from the ended, non-hard-closed months (newest first) and click Run. If no month has ended yet, the panel says \"No month has ended yet.\"",
+      "uiTargets": ["Prepare a revaluation", "Period", "Run"],
+      "callout": {
+        "tone": "warning",
+        "title": "Missing exchange rate",
+        "body": "If a currency has no rate for the month end, the run stops and names the currency under Missing. Enter the rate, then run again."
+      }
+    },
+    {
+      "id": "review-run",
+      "title": "Review Status, As of, Rates, Gains, Losses and lines",
+      "summary": "The revaluation detail page opens in Draft. Check As of, the Rates used (for example USD 134.50), Gains and Losses, and each line's Item, Side, Currency, Open amount, Carrying NPR, At period-end rate and Difference. If nothing is open, the panel says \"No foreign-currency balance in this period.\"",
+      "uiTargets": ["Revaluation", "Status", "As of", "Rates", "Gains", "Losses", "Revaluation lines"]
+    },
+    {
+      "id": "submit-run",
+      "title": "Click Submit to send the run for approval",
+      "summary": "In Draft status click Submit. The page confirms \"The revaluation was submitted for approval.\" and the run moves to Waiting for approval with the Approval panel.",
+      "uiTargets": ["Submit", "Waiting for approval", "Approval"]
+    },
+    {
+      "id": "approve-and-verify-posting",
+      "title": "Have another Finance person approve it and check the posted status",
+      "summary": "The approver decides the Approval panel. Once posted, Status shows Posted and Posted on shows the posting date; when the automatic reversal runs on the first day of the next month, the status becomes Posted and reversed and the page explains the reversal.",
+      "uiTargets": ["Approval", "Posted", "Posted on", "Posted and reversed"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Draft → Waiting for approval → Posted → Posted and reversed",
+    "toastCopy": "The revaluation was submitted for approval.",
+    "redirectPath": "/accounting/revaluation",
+    "downstreamEffects": [
+      "The revaluation run list shows the period with its As of date, status, gains and losses in NPR.",
+      "Once posted, the revalued balances and exchange difference appear in the ledger for that month and feed the trial balance and statements.",
+      "The reversal on the first day of the next month restores carrying values and closes the revaluation item on the period checklist."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Run fail with FX_RATE_MISSING?",
+      "answer": "One or more foreign currencies with open balances have no exchange rate for the month end. The error names the missing currencies; add the rates in Finance settings and run again."
+    },
+    {
+      "question": "Why is the month I want missing from the Period list?",
+      "answer": "Only months whose end date is on or before today and whose status is not hard closed can be revalued. Check the fiscal year on Finance → Period close → Periods."
+    },
+    {
+      "question": "Why can I not see Submit or the Revaluation page?",
+      "answer": "Viewing needs fx.revalue or report read permission; creating and submitting needs fx.revalue. Only a Draft run shows Submit."
+    },
+    {
+      "question": "Why does the line list say \"No foreign-currency balance in this period.\"?",
+      "answer": "There were no open USD, INR or other foreign-currency receivables, payables or bank balances on the month's last day."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/fx-revaluation-overview",
+      "title": "FX revaluation",
+      "type": "overview",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-complete-the-period-close-checklist",
+      "title": "How to complete the period close checklist",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-manage-fiscal-years-and-periods",
+      "title": "How to manage fiscal years and periods",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

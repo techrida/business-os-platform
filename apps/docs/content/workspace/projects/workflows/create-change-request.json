@@ -1,0 +1,137 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-change-request",
+    "title": "How do I raise a change request?",
+    "shortTitle": "Create a change request",
+    "description": "Raise a scope or commercial change request with a title, description, reason and optional attachments, then open it for assessment.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/projects/[id]/change-requests",
+    "sidebarPath": "Projects → Project → Change Requests → New change request",
+    "permissions": [
+      "change_request.create",
+      "project.milestone.write"
+    ],
+    "prerequisites": [
+      "The project is not Completed or Cancelled.",
+      "You hold change request create access; attaching files also needs milestone write access."
+    ],
+    "keywords": [
+      "change request",
+      "CR",
+      "new change request",
+      "scope change",
+      "reason",
+      "attachments",
+      "raise change"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 310,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-new-request-dialog",
+      "title": "Open Change Requests and click New change request",
+      "summary": "On the project Change Requests tab click New change request. The action appears only with create access.",
+      "uiTargets": [
+        "Change Requests tab",
+        "New change request"
+      ]
+    },
+    {
+      "id": "enter-title-description-reason",
+      "title": "Enter Title, Description and Reason",
+      "summary": "Title is required (maximum 200 characters), Description is required (maximum 20,000 characters) and Reason is required (maximum 5,000 characters).",
+      "uiTargets": [
+        "Title",
+        "Description",
+        "Reason"
+      ]
+    },
+    {
+      "id": "add-attachments",
+      "title": "Optionally add Attachments",
+      "summary": "Upload files with the attachment control and wait for every scan to pass. Without upload permission the control is disabled with \"Document upload permission is required to add attachments.\"",
+      "uiTargets": [
+        "Attachments"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Clean files before create",
+        "body": "Create request stays disabled until required fields are complete, no upload is running and every attachment is clean."
+      }
+    },
+    {
+      "id": "create-request",
+      "title": "Click Create request",
+      "summary": "Confirm with Create request (disabled tooltip \"Complete the required fields first.\"). The toast says \"Change request created.\" and the browser opens the new request detail page.",
+      "uiTargets": [
+        "Create request",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Submitted change request (origin Staff)",
+    "toastCopy": "Change request created.",
+    "redirectPath": "/projects/[id]/change-requests/[crId]",
+    "downstreamEffects": [
+      "The request appears in the Change requests list with origin Staff; portal-originated requests show Customer.",
+      "The detail page opens so the Project Manager can record the impact assessment."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Create request disabled?",
+      "answer": "Complete Title, Description and Reason, wait for any upload to finish and ensure every attachment passes its scan. The tooltip says \"Complete the required fields first.\""
+    },
+    {
+      "question": "Why does the attachments control say \"Document upload permission is required to add attachments.\"?",
+      "answer": "Adding attachments needs milestone write access in addition to change request create access. You can still create the request without attachments."
+    },
+    {
+      "question": "Why do I not see New change request?",
+      "answer": "Your roles lack change request create access, or the project is Completed or Cancelled. Assigned Project Managers with own or department scope and PMO or Operations Head with all scope hold it by default."
+    },
+    {
+      "question": "Why did the dialog show an API error toast?",
+      "answer": "The server rejected the request. Read the toast message, correct the values and submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/change-requests",
+      "title": "Change Requests",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/assess-change-request",
+      "title": "How do I record the impact assessment of a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/workflows/submit-change-request",
+      "title": "How do I submit a change request for approval (including a signed addendum)?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/withdraw-change-request",
+      "title": "How do I withdraw a change request?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

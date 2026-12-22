@@ -36,6 +36,7 @@ it('renders an enabled approve control from real provided uploads, and visible s
         idempotencyKey: '55555555-5555-4555-8555-555555555555',
         canReject: true,
         approvalProblems: problems,
+        partyKind: 'customer',
       }),
     );
   expect(render(approvalProblems(c, files))).toMatch(
@@ -48,4 +49,26 @@ it('renders an enabled approve control from real provided uploads, and visible s
   expect(blocked).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Approve customer<\/button>/);
   expect(blocked).toContain('Other supporting document: the scan is pending.');
   expect(blocked).toMatch(/<button(?![^>]*disabled)[^>]*>Reject<\/button>/);
+});
+
+it('names a vendor case as a vendor in the approval copy (DOC-08c)', () => {
+  const approveControl = (partyKind: 'customer' | 'vendor') =>
+    renderToStaticMarkup(
+      createElement(ReviewForm, {
+        caseId: '11111111-1111-4111-8111-111111111111',
+        version: 3,
+        reloadHref: '/verification/test',
+        idempotencyKey: '55555555-5555-4555-8555-555555555555',
+        canReject: true,
+        approvalProblems: [],
+        partyKind,
+      }),
+    );
+  expect(approveControl('vendor')).toMatch(
+    /<button(?![^>]*disabled)[^>]*>Approve vendor<\/button>/,
+  );
+  expect(approveControl('vendor')).not.toContain('Approve customer');
+  expect(approveControl('customer')).toMatch(
+    /<button(?![^>]*disabled)[^>]*>Approve customer<\/button>/,
+  );
 });

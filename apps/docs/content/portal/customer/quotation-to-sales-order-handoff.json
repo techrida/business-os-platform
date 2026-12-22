@@ -1,0 +1,147 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/quotation-to-sales-order-handoff",
+    "title": "From sending a quotation to your accepted sales order",
+    "shortTitle": "Quote to accepted order",
+    "description": "Follow the full journey from a quotation the company sends you, through your acceptance and documents, to a confirmed order and payment schedule.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": [
+      "customer_admin",
+      "customer_user"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/quotations/[id]",
+    "sidebarPath": "Quotations",
+    "permissions": [],
+    "prerequisites": [
+      "The company has sent your company a quotation."
+    ],
+    "keywords": [
+      "quotation",
+      "sales order",
+      "acceptance",
+      "confirmation",
+      "payment schedule"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 350,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "company-sends-quotation",
+      "title": "The company sends you a quotation",
+      "summary": "A sent quotation appears in Quotations with the badge Awaiting your response and on your Home to-do list.",
+      "uiTargets": [
+        "Quotations",
+        "Awaiting your response"
+      ]
+    },
+    {
+      "id": "customer-accepts",
+      "title": "You review and accept the quotation",
+      "summary": "Open the quotation, review the document and PDF, then type your full name, tick the confirmation box, and select Accept quotation or Accept and send. A success alert says Thank you. Your acceptance is recorded.",
+      "uiTargets": [
+        "Accept quotation",
+        "Accept and send"
+      ]
+    },
+    {
+      "id": "company-checks-evidence",
+      "title": "The company checks your acceptance and documents",
+      "summary": "While the company checks your documents, the quotation banner says What happens next. If documents are missing, the Send the documents we need panel appears so you can upload them; a success alert says Thank you. We received your documents.",
+      "uiTargets": [
+        "What happens next",
+        "Send the documents we need"
+      ]
+    },
+    {
+      "id": "acceptance-confirmed",
+      "title": "Your acceptance is confirmed",
+      "summary": "Once everything is checked, the banner reads Acceptance confirmed and explains that the company will be in touch about delivery and billing.",
+      "uiTargets": [
+        "Acceptance confirmed"
+      ]
+    },
+    {
+      "id": "order-becomes-visible",
+      "title": "Your order and payment schedule appear",
+      "summary": "After the company confirms the order, your open projects, project milestones, and the order payment schedule under Projects -> Milestones become visible. The Milestones section says Each confirmed order is billed in milestones.",
+      "uiTargets": [
+        "Projects",
+        "Milestones",
+        "Payment schedule milestones"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Quotation sent -> Accepted -> Acceptance confirmed -> Order confirmed",
+    "toastCopy": "Thank you. Your acceptance is recorded.",
+    "redirectPath": "/quotations/[id]",
+    "downstreamEffects": [
+      "The quotation leaves your to-do list and shows Accepted.",
+      "Once confirmed, the order appears under Payment schedule milestones with its billing schedule.",
+      "Project delivery milestones become available for tracking and sign-off."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why can I not accept the quotation?",
+      "answer": "The quotation may be expired, already answered, replaced, or withdrawn. The alert on the quotation page explains the status."
+    },
+    {
+      "question": "Why is my order not showing under Milestones yet?",
+      "answer": "The order appears only after the company confirms your acceptance and creates the order. Wait for the Acceptance confirmed banner, then check again."
+    },
+    {
+      "question": "Why does the company still ask for documents after I accepted?",
+      "answer": "Some orders need documents such as a purchase order or signed contract before confirmation. Upload them from Send the documents we need."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Review the quotation and accept it online with your full name and confirmation checkbox.",
+      "Send any documents the company needs, such as a purchase order or signed contract.",
+      "Follow the status of your acceptance until it is confirmed.",
+      "See the confirmed order and its payment schedule under Milestones."
+    ],
+    "staysInternal": [
+      "How the company checks your acceptance and prepares the order.",
+      "Internal review and billing setup steps."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/accept-a-quotation",
+      "title": "Accept a quotation",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Complete the acceptance form step by step."
+    },
+    {
+      "slug": "portal/customer/send-quotation-documents-after-acceptance",
+      "title": "Send documents after acceptance",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Upload documents the company still needs."
+    },
+    {
+      "slug": "portal/customer/read-order-payment-schedule",
+      "title": "Read an order payment schedule",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Understand the order billing milestones."
+    },
+    {
+      "slug": "portal/customer/quotes-and-approvals",
+      "title": "Review and approve quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Overview of reviewing a quotation."
+    }
+  ]
+}

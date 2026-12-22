@@ -1,0 +1,128 @@
+{
+  "frontmatter": {
+    "slug": "portal/vendor/deliveries",
+    "title": "Delivery Notices",
+    "shortTitle": "Deliveries",
+    "description": "Send delivery notices against open purchase orders with challan details, files, and sent quantities, and withdraw a notice before it is received.",
+    "type": "portal",
+    "app": "portal-vendor",
+    "module": "portal",
+    "roles": [
+      "vendor_user"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/vendor/deliveries",
+    "sidebarPath": "Deliveries",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Vendor Portal.",
+      "Sending or withdrawing needs a fully approved vendor account and an open purchase order."
+    ],
+    "keywords": [
+      "delivery notice",
+      "challan",
+      "dispatch",
+      "goods",
+      "vendor portal",
+      "withdraw"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Deliveries list\n\nThe page title is **Deliveries**. The table shows **Purchase order**, **Challan**, **Dispatched**, **Status**, and **Actions**. Statuses are **Sent**, **Received**, and **Withdrawn**. Fully approved accounts see **Tell us about a delivery** and can open **Withdraw** on a Sent row.\n\nAfter sending, the page shows **Delivery notice sent.** After withdrawing, it shows **Delivery notice withdrawn.** If a receipt has already started, it shows **This delivery notice can no longer be withdrawn.**\n\n### Sending a delivery notice\n\nThe new notice page asks for **Purchase order**, **Challan number**, **Dispatch date**, optional **Expected arrival**, file slots starting with **Challan** and optional **Photo 1** onwards with **Add another file**, and **Quantity sent** for each line under **What is on the way**. Select **Send delivery notice**. If you have no open purchase orders, the page says **You have no open purchase orders to deliver against.**",
+  "atAGlance": {
+    "where": "Vendor Portal -> Deliveries",
+    "who": "Vendor accounts can view their notices. Sending and withdrawing need full approval.",
+    "connectsTo": "Purchase orders, Bills, and the company receiving team."
+  },
+  "stateFlow": [
+    {
+      "label": "Sent",
+      "tone": "info",
+      "branch": "main",
+      "note": "Notice submitted; can be withdrawn while still Sent."
+    },
+    {
+      "label": "Received",
+      "tone": "success",
+      "branch": "main",
+      "note": "The company has started or completed a goods receipt."
+    },
+    {
+      "label": "Withdrawn",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Cancelled before the company started a receipt."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Challan file is required",
+      "body": "The first file slot is the challan, a PDF or picture. Add optional goods photos and up to 10 files in total."
+    },
+    {
+      "title": "Quantities use ordered lines",
+      "body": "After choosing an order, the page shows its lines and asks for Quantity sent on each line."
+    },
+    {
+      "title": "Withdrawal has a short window",
+      "body": "You can withdraw only while a notice shows Sent. Once the company starts a receipt, the notice can no longer be withdrawn."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why can I not send or withdraw a delivery notice?",
+      "answer": "Sending and withdrawing need a fully approved vendor account. Read-only accounts can view delivery notices."
+    },
+    {
+      "question": "Why does it say I have no open purchase orders?",
+      "answer": "You need an order in Issued or Partly received status to send a delivery notice. Check Purchase orders for an open order."
+    },
+    {
+      "question": "Why can I no longer withdraw my notice?",
+      "answer": "The company has already started a goods receipt from it, so it shows Received or can no longer be withdrawn."
+    },
+    {
+      "question": "Why was my notice not sent?",
+      "answer": "Check the challan file, challan number, dispatch date, and quantities. The dispatch date cannot be in the future, and the expected date cannot be before dispatch."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See delivery notices you sent, grouped by purchase order, with challan and dispatch details.",
+      "Send a delivery notice for an open order with challan number, dates, file uploads, and quantities sent.",
+      "Withdraw a notice while it still shows Sent, before the company starts a receipt from it."
+    ],
+    "staysInternal": [
+      "How the company records goods receipts and updates stock.",
+      "Internal receiving checks and receiving notes."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/vendor/send-or-withdraw-a-delivery-notice",
+      "title": "Send or withdraw a delivery notice",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Step-by-step delivery notice workflow."
+    },
+    {
+      "slug": "portal/vendor/purchase-orders",
+      "title": "Purchase Orders and Acknowledgement",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Review the order a delivery refers to."
+    },
+    {
+      "slug": "portal/vendor/purchase-order-to-delivery-and-receipt",
+      "title": "From purchase order to delivery and receipt",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "See what happens after you send a notice."
+    }
+  ]
+}

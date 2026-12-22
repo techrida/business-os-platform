@@ -1,0 +1,71 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/leads/how-to-qualify-a-lead",
+    "title": "How do I qualify a lead?",
+    "shortTitle": "Qualify a lead",
+    "description": "Confirm a Contacted lead is qualified so it can be converted into a customer, contact, and opportunity.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "marketing", "finance", "accountant", "founder"],
+    "estimatedMinutes": 1,
+    "appRoute": "/leads/[id]",
+    "sidebarPath": "CRM → Leads",
+    "permissions": ["crm.lead.write"],
+    "prerequisites": [
+      "You can edit the lead and it is at the Contacted stage."
+    ],
+    "keywords": ["lead", "qualify", "qualified", "stage move", "convert"],
+    "lastVerified": "2026-12-21",
+    "order": 36,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "steps": [
+    {
+      "id": "open-qualify-dialog",
+      "title": "Click Qualify on the lead",
+      "summary": "Go to CRM → Leads, open a Contacted lead, and click **Qualify** in the header. From the table you can also use **Quick action → Qualify**. The confirm dialog is titled **Qualify this lead?**.",
+      "uiTargets": ["CRM → Leads", "Qualify", "Qualify this lead?"]
+    },
+    {
+      "id": "confirm-qualify",
+      "title": "Click Qualify lead",
+      "summary": "Click **Qualify lead** in the confirmation dialog. The stage moves to Qualified and the lead becomes ready for conversion.",
+      "uiTargets": ["Qualify lead"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Contacted → Qualified",
+    "toastCopy": "Moved to Qualified.",
+    "redirectPath": "/leads/[id]",
+    "downstreamEffects": [
+      "The lead header adds **Convert to opportunity**.",
+      "The table quick action changes to **Convert lead**, linking to the conversion section of the lead."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is the Qualify button missing?",
+      "answer": "Qualify is offered only when the lead is at Contacted and your live grants allow the move. Mark the lead contacted first if it is still New."
+    },
+    {
+      "question": "Why does the dialog stay open with a Reload action?",
+      "answer": "The lead changed on the server while the dialog was open (stale version). Click Reload to refresh the lead and try qualifying again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/crm/leads/how-to-convert-a-lead-to-an-opportunity",
+      "title": "How do I convert a qualified lead to an opportunity?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/crm/leads/how-to-mark-a-lead-contacted",
+      "title": "How do I mark a lead as contacted?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    }
+  ]
+}

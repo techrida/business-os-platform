@@ -1,0 +1,78 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/people/how-to-set-retention-period",
+    "title": "How to set a retention period for private data",
+    "shortTitle": "Set retention period",
+    "description": "Choose how many months to keep each class of private people data, or leave the period empty to keep everything and stop collection.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "hr"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/people/retention",
+    "sidebarPath": "Settings → People → Retention",
+    "permissions": ["people.retention.manage"],
+    "prerequisites": [
+      "You are signed in with permission to manage people retention settings.",
+      "You have agreed how long each private data class should be kept."
+    ],
+    "keywords": ["retention period", "keep for months", "check-in photos", "leave evidence", "employee files", "performance reviews", "cleanup"],
+    "lastVerified": "2026-12-21",
+    "order": 432,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-retention",
+      "title": "Open Retention",
+      "summary": "In the sidebar, go to Settings → People → Retention. Each row represents a private data class: Check-in photos, Check-in locations, Device punches, Leave evidence, Employee files, and Performance reviews.",
+      "uiTargets": ["Settings → People → Retention"]
+    },
+    {
+      "id": "set-or-clear-retention",
+      "title": "Enter a retention period and save",
+      "summary": "In the row for the data class, enter a whole number of months from 1 to 600 in Keep for (months), or leave it empty to keep everything and stop collecting that data. Click Save beside the row and review the last-run text that appears.",
+      "uiTargets": ["Keep for (months)", "Save", "Last run:", "Retention not set"],
+      "callout": {
+        "tone": "warning",
+        "title": "Empty keeps everything",
+        "body": "An empty period keeps all data in that class and stops photos, locations, and medical papers from being collected."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Retention not set → Retention period saved",
+    "toastCopy": "Retention period saved.",
+    "redirectPath": "/settings/people/retention",
+    "downstreamEffects": [
+      "Data older than the configured months is removed by the next cleanup run for that class.",
+      "Leaving the field empty shows Retention cleared. Nothing will be removed. and stops collection.",
+      "The row shows the last-run summary once a cleanup has run."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Save reject my retention value?",
+      "answer": "Enter a whole number of months from 1 to 600, or leave the field empty. Decimals, negative numbers, zero, and values over 600 are rejected."
+    },
+    {
+      "question": "What happens when I leave Keep for (months) empty?",
+      "answer": "The period is cleared: nothing is removed, and collection of photos, locations, and medical papers for that class stops."
+    },
+    {
+      "question": "What does Retention not set mean?",
+      "answer": "No saved period exists for that data class yet. It behaves as keep everything until you enter and save a number of months."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/people/retention-overview",
+      "title": "Retention overview",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "See all data classes and retention outcomes."
+    }
+  ]
+}

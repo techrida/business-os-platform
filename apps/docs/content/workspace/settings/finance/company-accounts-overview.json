@@ -1,0 +1,135 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/company-accounts-overview",
+    "title": "Bank and expense accounts",
+    "shortTitle": "Bank and expense accounts",
+    "description": "Maintain the company bank accounts offered on payment requests and the expense accounts offered on bill lines, including retire and reactivate.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": [
+      "founder",
+      "finance",
+      "accountant"
+    ],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/company-accounts",
+    "sidebarPath": "Settings → Finance → Bank and expense accounts",
+    "permissions": [
+      "settings.finance.write",
+      "admin.settings.write"
+    ],
+    "prerequisites": [],
+    "keywords": [
+      "company bank accounts",
+      "expense accounts",
+      "payment requests",
+      "bill lines",
+      "retire account",
+      "reactivate",
+      "last four digits",
+      "5100"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 50,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Settings → Finance → Bank and expense accounts (/settings/company-accounts)",
+    "who": "Finance and Accountant staff with finance settings write, plus the Founder.",
+    "connectsTo": "Payment requests, vendor payouts, vendor bills and their expense line accounts."
+  },
+  "stateFlow": [
+    {
+      "label": "Active bank account",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered on new payment requests in its currency."
+    },
+    {
+      "label": "Active expense account",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered on new bill lines."
+    },
+    {
+      "label": "Retired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "No longer offered; documents already using it keep its name."
+    },
+    {
+      "label": "Reactivated",
+      "tone": "info",
+      "branch": "main",
+      "note": "A retired account becomes Active again."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access to bank and expense account lists."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Adds, renames, retires and reactivates accounts when granted finance settings write."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains accounts used on bills and payments."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Only the last four characters are kept",
+      "body": "Company bank accounts are \"Offered on payment requests. Only the last four characters of each account number are kept.\" Tables display Account ending as ····1234. Never enter a full account number."
+    },
+    {
+      "title": "Bank account fields",
+      "body": "Add a bank account with Name (placeholder Operating account), Bank name, Last four characters of the account number (four letters or digits, for example 4821) and Currency from the enabled currencies."
+    },
+    {
+      "title": "Expense account fields",
+      "body": "Expense accounts are \"Offered on bill lines. The code is fixed once added; the name can change.\" Add one with Code (placeholder 5100, fixed once added) and Name (placeholder Office supplies). A duplicate code returns \"That code is already used\"."
+    },
+    {
+      "title": "Retiring keeps existing documents",
+      "body": "Retire {label}? explains the account is no longer offered on new payment requests or new bills, documents already using it keep showing its name, you can reactivate it later, and a draft payment request using a retired bank account must be created again from an active account before it can be submitted."
+    },
+    {
+      "title": "Rename inline",
+      "body": "Click a row's rename control to edit New name for {label} and click Save name. Renaming changes how the account appears without touching past documents' amounts."
+    },
+    {
+      "title": "Empty states",
+      "body": "Bank panel: \"No bank accounts yet — Add the account your payments leave from above, for example your main operating account.\" Expense panel: \"No expense accounts yet — Add the first expense account above, for example 5100 Office supplies.\""
+    }
+  ],
+  "bodyMarkdown": "## Two panels\n\nThe **Company bank accounts** panel has an active table *Company bank accounts in use* and a *Retired* table with columns Name, Bank, Account ending, Currency, Status (Active or Retired) and actions. The **Expense accounts** panel has *Expense accounts in use* and *Retired* tables with Code, Name, Status and actions.",
+  "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-manage-company-bank-and-expense-accounts",
+      "title": "How to manage company bank and expense accounts",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Add, rename, retire and reactivate bank and expense accounts."
+    },
+    {
+      "slug": "workspace/settings/finance/numbering-overview",
+      "title": "Document numbering",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand document counters and the memo prefix."
+    }
+  ]
+}

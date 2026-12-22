@@ -1,0 +1,115 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/how-to-submit-and-review-a-stock-count",
+    "title": "How do I submit and review a stock count?",
+    "shortTitle": "Submit and review a count",
+    "description": "Freeze counted quantities by submitting a count, then review the variance and either close it or raise one stock adjustment from the differences.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": ["founder", "warehouse", "accountant", "operations_head"],
+    "estimatedMinutes": 3,
+    "appRoute": "/inventory/counts/[id]",
+    "sidebarPath": "Inventory → Stock tasks → Counts",
+    "permissions": ["inventory.count.enter", "inventory.count.manage"],
+    "prerequisites": [
+      "The count is in Counting status with every line counted.",
+      "The submitter holds inventory.count.enter; the reviewer holds inventory.count.manage.",
+      "The reviewer is someone other than the only counter.",
+      "A clean signed count sheet is attached if the count has differences."
+    ],
+    "keywords": [
+      "submit count",
+      "review count",
+      "variance",
+      "count sheet",
+      "separation of duties",
+      "stock adjustment",
+      "count closed"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 270,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## What happens on Review\n\nReview compares counted quantities and serials with the system balances captured in the same warehouse places. With no quantity variance and no missing or unexpected serials, the count closes immediately. With differences, Review requires a clean attached count sheet, creates one stock adjustment with reason Count variance, note \"Stock count {number}\" and source Stock count, and submits it to the normal approval workflow. The count then shows **Adjustment waiting** with a link to the adjustment and closes automatically once that adjustment is approved or rejected.",
+  "steps": [
+    {
+      "id": "submit-count",
+      "title": "Click Submit and confirm",
+      "summary": "On the Counting count select Submit. The dialog asks \"Submit this count?\" and warns \"The system quantities are read now and the count can no longer be changed.\" Choose Submit. Every line must be counted or the API lists how many remain.",
+      "uiTargets": ["Submit", "Submit this count?"],
+      "callout": {
+        "tone": "warning",
+        "title": "Submit freezes the count",
+        "body": "After submit, lines become read-only. You can no longer correct counted quantities; only Review or Cancel follow."
+      }
+    },
+    {
+      "id": "attach-signed-sheet",
+      "title": "Attach the signed count sheet while in Counting or Submitted",
+      "summary": "In the Count sheet panel choose or drop a file in the drop zone (\"Choose a count sheet or drop a file\") and wait for its scan to finish. The panel reads \"Attach the signed count sheet before review\" until a clean file exists. Remove a file with its Remove button if needed.",
+      "uiTargets": ["Count sheet", "Choose a count sheet or drop a file", "Attach the signed count sheet before review"]
+    },
+    {
+      "id": "open-review",
+      "title": "A different reviewer opens the Submitted count",
+      "summary": "When the count is Submitted the page shows the Review panel. With differences it reads \"Review creates one stock adjustment for the differences. It goes to the approvers with the count sheet attached.\" With no differences it reads \"No differences. Review closes the count.\"",
+      "uiTargets": ["Submitted", "Review"]
+    },
+    {
+      "id": "click-review",
+      "title": "Click Review",
+      "summary": "Select Review. If there are no differences the count changes to Closed. If there are differences it moves to Adjustment waiting and the Facts show an Adjustment link. Open that adjustment to follow its approval.",
+      "uiTargets": ["Review", "Closed", "Adjustment waiting", "Adjustment"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Counting → Submitted → Closed (no differences) or Adjustment waiting (differences) → Closed",
+    "toastCopy": "The count updates with the new status badge; the page refreshes in place.",
+    "redirectPath": "/inventory/counts/[id]",
+    "downstreamEffects": [
+      "Submitted counts show system quantities, variance per line, variance percentage and, for cost readers, variance value in NPR (Nepalese Rupee).",
+      "Review with differences creates one submitted stock adjustment carrying the clean count sheet as evidence.",
+      "The count stays Adjustment waiting until that adjustment is approved or rejected, then closes and keeps the adjustment link."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does Submit say some lines are not counted?",
+      "answer": "Submit requires a count on every line. The API message names the number left: \"Enter a count for every line before you submit (N left).\" Save the remaining counted quantities first."
+    },
+    {
+      "question": "Why does Review say \"Someone other than the only counter must review this count.\"?",
+      "answer": "Separation of Duties (SoD: one person prepares, another approves) blocks the only person who entered counted lines from reviewing the count. Ask a different count manager to review it."
+    },
+    {
+      "question": "Why does Review refuse with an evidence message?",
+      "answer": "A count with differences needs at least one clean signed count sheet: \"Attach the signed count sheet, and wait until it has been checked, before you review a count with differences.\" Attach the sheet and wait for its scan."
+    },
+    {
+      "question": "Why does Review say a serial is recorded elsewhere?",
+      "answer": "An unexpected serial matched a unit recorded elsewhere, for example \"Serial SN-0001 of CAB-01 is recorded elsewhere. Move or correct it, then review again.\" Resolve the serial conflict before reviewing."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/stock-counts",
+      "title": "Stock Counts",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-enter-and-save-count-lines",
+      "title": "How do I enter and save counted quantities?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/inventory/v082/stock-adjustments",
+      "title": "Stock Adjustments",
+      "type": "overview",
+      "estimatedMinutes": 4
+    }
+  ]
+}

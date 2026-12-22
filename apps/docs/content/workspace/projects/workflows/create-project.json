@@ -1,0 +1,164 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-project",
+    "title": "How do I create a project manually (or quick-add a customer)?",
+    "shortTitle": "Create a project",
+    "description": "Create a manual internal or customer project when there is no accepted handover, optionally adding a new customer inline.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "pmo"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects",
+    "sidebarPath": "Projects → Projects → Create Project",
+    "permissions": [
+      "project.create",
+      "customer.write"
+    ],
+    "prerequisites": [
+      "You hold project.create and a role of Founder, Management or PMO.",
+      "A staff user is ready to act as Project Manager. Quick-add customer also needs customer write access."
+    ],
+    "keywords": [
+      "create project",
+      "manual project",
+      "internal project",
+      "quick-add customer",
+      "add customer",
+      "project manager",
+      "description"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 160,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-create-dialog",
+      "title": "Click Create Project",
+      "summary": "Go to Projects → Projects and click Create Project. The dialog explains \"Create a customer or internal project without an accepted handover.\"",
+      "uiTargets": [
+        "Projects → Projects",
+        "Create Project"
+      ]
+    },
+    {
+      "id": "fill-name-type",
+      "title": "Enter Name and choose Type",
+      "summary": "Name is required (maximum 200 characters). Type defaults to Service and offers Service, Hardware, Software and Mixed.",
+      "uiTargets": [
+        "Name",
+        "Type"
+      ]
+    },
+    {
+      "id": "choose-or-add-customer",
+      "title": "Choose a customer, or add one inline",
+      "summary": "Leave Customer empty for an internal project (placeholder \"Internal project\"), or pick an existing customer. With customer write access you can type a name and click Add Customer \"{name}\", fill the Add Customer dialog and get a Customer created toast; the new customer is selected automatically.",
+      "uiTargets": [
+        "Customer",
+        "Add Customer \"{name}\"",
+        "Customer name",
+        "Contact name",
+        "Contact email"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "Quick-add customer",
+        "body": "Add Customer creates the customer and their first contact, then returns you to the project dialog with the customer selected. It needs customer write access."
+      }
+    },
+    {
+      "id": "choose-project-manager",
+      "title": "Choose the Project Manager",
+      "summary": "Pick a staff user in the required Project Manager picker.",
+      "uiTargets": [
+        "Project Manager"
+      ]
+    },
+    {
+      "id": "optional-sales-order",
+      "title": "Optionally link a Sales Order ID",
+      "summary": "Enter a Sales Order ID only if a customer is chosen. Without a customer the form asks you to choose the customer for this sales order; an invalid ID also shows a validation message.",
+      "uiTargets": [
+        "Sales Order ID"
+      ]
+    },
+    {
+      "id": "enter-description",
+      "title": "Enter the Description",
+      "summary": "Description is required (up to 2,000 characters). It becomes the project scope and the audit reason for manual creation.",
+      "uiTargets": [
+        "Description"
+      ]
+    },
+    {
+      "id": "create-project",
+      "title": "Click Create Project",
+      "summary": "Confirm with Create Project. The toast says \"Project created\" and the browser opens /projects/{id}. The list shows the new project as Draft with Budget Status Pending.",
+      "uiTargets": [
+        "Create Project",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft project with origin Manual",
+    "toastCopy": "Project created",
+    "redirectPath": "/projects/[id]",
+    "downstreamEffects": [
+      "The new project opens on its Overview tab with Draft status and Pending budget status.",
+      "You can now edit the plan and team or create the baseline budget."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Create Project missing from the Projects page?",
+      "answer": "The button needs project.create AND a Founder, Management or PMO role. The API enforces the same check, so a missing role hides the button."
+    },
+    {
+      "question": "What do the field errors mean?",
+      "answer": "The dialog validates: \"Enter a project name (up to 200 characters)\", \"Choose a project type\", \"Choose a customer or leave this empty for an internal project\", \"Choose a project manager\", \"Enter a valid sales order ID\", \"Enter a description (up to 2,000 characters)\" and \"Choose the customer for this sales order\"."
+    },
+    {
+      "question": "Why does an alert say \"Some customer or staff choices could not be loaded.\"?",
+      "answer": "The customer or staff directory failed to load, so some pickers may be incomplete. Reload the page and try again; the warning does not stop the rest of the dialog loading."
+    },
+    {
+      "question": "Why did creation fail with \"Could not create project\"?",
+      "answer": "The API rejected the request. Read the inline alert for the API message, correct the field and submit again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/plan-project-and-team",
+      "title": "How do I edit a project's scope, dates and team roster?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/projects/workflows/create-baseline-budget",
+      "title": "How do I create and submit the baseline project budget?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/projects/sales-handovers",
+      "title": "Sales-to-Delivery Handovers",
+      "type": "overview",
+      "estimatedMinutes": 5
+    }
+  ]
+}

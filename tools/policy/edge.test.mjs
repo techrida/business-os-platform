@@ -233,13 +233,37 @@ test('no site answers for a bare registrable domain such as techrida.com', () =>
   assert.doesNotMatch(caddyfile, /^\s*(https?:\/\/)?techrida\.com\b/m);
 });
 
-test('the entry host imports site_tls and redirects with 308 to the workspace host', () => {
+test('the entry host serves the docs portal and redirects every other path to the workspace host', () => {
   const entry = siteBlocks.find((b) => b.label === '{$ENTRY_HOST:bos.localhost}');
   assert.ok(entry, 'ENTRY_HOST site');
   assert.ok(entry.lines.includes('import site_tls'));
-  assert.ok(entry.lines.includes('redir https://{$APP_HOST:app.localhost}{uri} 308'));
-  assert.deepEqual(entry.children, []);
-  assert.equal(entry.lines.length, 2);
+  const matcher = entry.lines.find((line) => line.startsWith('@docs path '));
+  assert.ok(matcher, 'the @docs path matcher');
+  assert.deepEqual(matcher.split(/\s+/).slice(1), [
+    'path',
+    '/docs',
+    '/docs/*',
+    '/api/docs-search',
+    '/api/docs-media/*',
+    '/api/docs-cms/*',
+    '/_next/*',
+    '/icon.svg',
+    '/demo-shots/*',
+  ]);
+  const [docs] = findBlocks(entry, /^handle @docs$/);
+  assert.ok(docs, 'the docs handle');
+  assert.equal(findBlocks(docs, /^reverse_proxy \{\$DOCS_UPSTREAM:docs:3005\}$/).length, 1);
+  // The redirect sits inside the catch-all handle, not at the top of the site: Caddy runs a top-level redir before
+  // any handle, which would answer /docs with the redirect too.
+  const redirect = 'redir https://{$APP_HOST:app.localhost}{uri} 308';
+  assert.equal(
+    entry.lines.includes(redirect),
+    false,
+    'the redirect must not be a site-level directive',
+  );
+  const [rest] = findBlocks(entry, /^handle$/);
+  assert.ok(rest, 'the catch-all handle');
+  assert.deepEqual(rest.lines, [redirect]);
 });
 
 test('the global servers block trusts only CADDY_TRUSTED_PROXIES, strictly', () => {
@@ -323,7 +347,7 @@ test('every reverse_proxy sends X-Forwarded-For as {client_ip}', () => {
   assert.ok(normalizing.has('node_upstream_anonymous'), 'node_upstream_anonymous');
 
   const proxies = siteBlocks.flatMap((b) => findBlocks(b, /^reverse_proxy /));
-  assert.equal(proxies.length, 11, 'reverse_proxy blocks with a body');
+  assert.equal(proxies.length, 12, 'reverse_proxy blocks with a body');
   const bare = siteBlocks.flatMap(allLines).filter((l) => l.startsWith('reverse_proxy '));
   assert.deepEqual(bare, [], 'no reverse_proxy without a body');
   for (const proxy of proxies) {

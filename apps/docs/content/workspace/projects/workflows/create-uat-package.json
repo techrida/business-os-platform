@@ -1,0 +1,149 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/workflows/create-uat-package",
+    "title": "How do I create a UAT package?",
+    "shortTitle": "Create UAT package",
+    "description": "Build a draft UAT package with a title, optional milestone, up to 500 test cases and clean attachments ready to send to the customer.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "pmo",
+      "operations_head"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/uat",
+    "sidebarPath": "Projects → Project → UAT → Create UAT package",
+    "permissions": [
+      "uat.write",
+      "project.milestone.write"
+    ],
+    "prerequisites": [
+      "The project is open and you hold UAT write access.",
+      "At least one titled test case is ready; attachments need milestone write access and must scan clean."
+    ],
+    "keywords": [
+      "UAT package",
+      "user acceptance testing",
+      "test case",
+      "expected result",
+      "milestone",
+      "attachments",
+      "create draft",
+      "acceptance testing"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 360,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-create-package",
+      "title": "Open the UAT tab and click Create UAT package",
+      "summary": "Open Projects → Projects → project → UAT. Click Create UAT package in the header when packages exist, or use the empty-state action. The dialog explains \"Prepare a draft test package before sending it to the customer.\"",
+      "uiTargets": [
+        "UAT tab",
+        "Create UAT package"
+      ]
+    },
+    {
+      "id": "enter-title-milestone",
+      "title": "Enter the Package title and optionally link a Milestone",
+      "summary": "Package title is required (maximum 200 characters, placeholder \"Checkout acceptance\"). Optionally pick a production Milestone in the combobox (placeholder \"Find a milestone\").",
+      "uiTargets": [
+        "Package title",
+        "Milestone"
+      ]
+    },
+    {
+      "id": "add-test-cases",
+      "title": "Add test cases",
+      "summary": "Under Test cases fill Test case 1 title (required, maximum 300), optional Steps (maximum 10,000) and optional Expected result (maximum 5,000). Click Add test case for more (up to 500) and Remove to delete extras when more than one exists.",
+      "uiTargets": [
+        "Test cases",
+        "Add test case",
+        "Test case 1 title",
+        "Steps",
+        "Expected result",
+        "Remove"
+      ],
+      "callout": {
+        "tone": "info",
+        "title": "At least one titled case",
+        "body": "A package needs a title and at least one test case with a title. Empty or untitled test cases keep Create draft disabled."
+      }
+    },
+    {
+      "id": "attach-files",
+      "title": "Optionally upload Attachments",
+      "summary": "Use the attachment upload control to add supporting files. Without milestone write access the attachment area shows \"Document upload permission is required to attach files.\" Wait for uploads to finish and scans to pass.",
+      "uiTargets": [
+        "Attachments"
+      ]
+    },
+    {
+      "id": "create-draft",
+      "title": "Click Create draft",
+      "summary": "Create draft enables only when the title and test cases are valid, uploads have finished and every attachment is clean. The toast says \"UAT draft created.\" and the package panel appears with a Draft badge.",
+      "uiTargets": [
+        "Create draft",
+        "Cancel"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "— → Draft UAT package",
+    "toastCopy": "UAT draft created.",
+    "downstreamEffects": [
+      "The draft package appears in the UAT tab with its test cases and attachments.",
+      "When ready, Send to customer moves it to Sent and the project to UAT."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Create draft disabled?",
+      "answer": "Hover for the reason: \"Wait for file uploads to finish.\", \"Wait for all attachment scans to finish successfully.\", \"Enter a package title and at least one titled test case.\" or \"Create this package as a draft.\""
+    },
+    {
+      "question": "Why can I not attach files?",
+      "answer": "Attachment uploads need milestone write access in addition to UAT write access. The note reads \"Document upload permission is required to attach files.\""
+    },
+    {
+      "question": "Why did the server action show an error toast?",
+      "answer": "The server rejected the save, for example a stale version or missing permission. Read the toast message and retry; a 409 asks you to reload."
+    },
+    {
+      "question": "Why are the write controls missing on a Completed or Cancelled project?",
+      "answer": "Read-only projects disable all UAT capabilities, including creating packages."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/uat",
+      "title": "UAT & Waiver",
+      "type": "overview",
+      "estimatedMinutes": 6
+    },
+    {
+      "slug": "workspace/projects/workflows/send-uat-package",
+      "title": "How do I send a UAT package to the customer?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/resolve-uat-observations",
+      "title": "How do I mark a UAT observation fixed or close it?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/projects/workflows/create-milestone",
+      "title": "How do I create a milestone and link it to a billing schedule line?",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    }
+  ]
+}

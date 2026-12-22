@@ -1,0 +1,117 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/bank-and-cash-overview",
+    "title": "Bank and cash",
+    "shortTitle": "Bank and cash",
+    "description": "See bank and cash accounts, record and confirm money movements, reverse entries and keep the cheque register for each bank account.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder"],
+    "estimatedMinutes": 4,
+    "appRoute": "/accounting/bank",
+    "sidebarPath": "Finance → Bank → Accounts and transactions",
+    "permissions": ["bank.read", "bank.entry.record", "bank.entry.confirm"],
+    "prerequisites": [],
+    "keywords": ["bank", "cash", "bank entry", "transfer", "bank charge", "interest", "cash deposit", "cash withdrawal", "cheque register", "NPR"],
+    "lastVerified": "2026-12-22",
+    "order": 110,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "atAGlance": {
+    "where": "Finance → Bank → Accounts and transactions (/accounting/bank). Each account opens at /accounting/bank/[accountId] with Book and Cheque register tabs.",
+    "who": "Finance and Accountant staff with bank read access view accounts. Recording needs bank entry record; confirming, reversing and bouncing a cheque need bank entry confirm.",
+    "connectsTo": "Settings → Bank and expense accounts holds the account list and ledger link; posted entries appear in the book, trial balance and statements and feed bank reconciliation."
+  },
+  "stateFlow": [
+    {
+      "label": "Recorded",
+      "tone": "info",
+      "branch": "main",
+      "note": "The entry is saved under Waiting for confirmation with no journal yet."
+    },
+    {
+      "label": "Confirmed",
+      "tone": "success",
+      "branch": "main",
+      "note": "A second person confirms it; it gets its number and posts to the books."
+    },
+    {
+      "label": "Reversed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "A reversing journal is posted on today's date with the reason."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Records bank entries and cheques and confirms or reverses another person's entry."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can record entries and cheques when granted the record permission."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Has full access and can resolve approver gaps."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view when granted bank read access."
+    }
+  ],
+  "makerCheckerNote": "A person who records a bank entry cannot confirm it: the system replies \"You recorded this entry, so someone else must confirm it.\" If nobody else can confirm, the entry can be confirmed alone only with a reason.",
+  "keyRules": [
+    {
+      "title": "Entry kinds and accounts",
+      "body": "Transfer moves money between two bank accounts. Bank charge takes money from one bank account. Interest adds to one bank account. Cash deposit moves cash to bank; cash withdrawal moves bank to cash. From and To accounts must be different active accounts in the entry's currency."
+    },
+    {
+      "title": "Foreign currency entries",
+      "body": "When Currency is not NPR, provide Exchange rate, Rate source and Rate date together, or leave all three empty to use the rate of the entry date. A stale rate shows \"There is no current exchange rate for this currency.\""
+    },
+    {
+      "title": "Closed periods refuse entries",
+      "body": "An entry dated in a closed accounting period is refused with \"The accounting period of this date is closed.\""
+    },
+    {
+      "title": "Cheques stay in the register",
+      "body": "Cheque numbers are unique per bank account. Open cheques can be cleared, cancelled as Cancelled or Stale with a reason, or marked bounced by a confirmer, which reverses the linked payment or receipt."
+    }
+  ],
+  "bodyMarkdown": "## Accounts table\n\nThe page lists **Account**, **Currency**, **Book balance** and **Last reconciled** (or Never). Cash accounts carry a Cash badge and payroll accounts carry a Payroll account badge; an account without a ledger link shows \"Not linked to a ledger account\".\n\n## Panels below\n\n**Waiting for confirmation** lists recorded entries with **Confirm**. **Recent entries** lists confirmed entries with **Reverse**. Both show date, kind, from, to, amount and person.\n\n## Account book\n\nOpen an account to see its Book tab with From and To filters, opening balance, book lines, closing balance and 25-row paging. Bank accounts also show the **Cheque register** tab.",
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/how-to-record-bank-entries-and-manage-cheques",
+      "title": "How to record bank entries and manage cheques",
+      "type": "how-to",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/bank-statements-and-reconciliation-overview",
+      "title": "Bank statements and reconciliation",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/how-to-link-account-roles-and-links",
+      "title": "How to link account roles and links",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

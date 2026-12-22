@@ -1,0 +1,228 @@
+{
+  "frontmatter": {
+    "slug": "workspace/inventory/v082/stock-issues",
+    "title": "Stock Issues",
+    "shortTitle": "Stock issues",
+    "description": "Take stock off the shelf for a project, internal use or a fixed asset, post it at cost to the right department or project, and undo mistakes with a separate reversal.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "inventory",
+    "roles": [
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "operations_head",
+      "warehouse",
+      "procurement",
+      "pmo",
+      "sales",
+      "operations_officer"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/inventory/issues",
+    "sidebarPath": "Inventory → Stock tasks → Issues",
+    "permissions": [
+      "inventory.stock.read",
+      "inventory.stock.move",
+      "inventory.cost.read"
+    ],
+    "prerequisites": [
+      "At least one active warehouse with storage locations holds stock.",
+      "Departments exist and the target project is open for Project issues.",
+      "Active cost centres exist if you want to tag a cost centre."
+    ],
+    "keywords": [
+      "stock issue",
+      "issue stock",
+      "internal use",
+      "fixed asset",
+      "project issue",
+      "undo issue",
+      "issue reversal",
+      "cost centre"
+    ],
+    "lastVerified": "2026-12-22",
+    "order": 90,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/issues`** — the Issues list under Stock tasks, with filters for status, purpose and a search across number, project or department. The **New issue** button appears with `inventory.stock.move`. Reversal rows carry an **Undo** badge.\n- **`/inventory/issues/new`** — the issue form. A `?projectId=` query preselects the project when it is an open project. The page shows \"Set up an active warehouse before issuing stock.\" when no active warehouse exists.\n- **`/inventory/issues/{id}`** — the issue detail with Details, Lines and status actions. A reversal shows an info banner linking back to the original issue; an undone issue shows \"This issue was undone.\"\n\n## Three purposes, three postings\n\n- **Project** — requires an open project (Planned, Active, On hold, Awaiting customer or UAT). Cost posts against the project's category expense lines.\n- **Internal use** — for the company's own use; no project is allowed.\n- **Fixed asset** — for an item capitalised as a fixed asset; no project is allowed.\n\nEvery issue names a Department (required), an optional active Cost centre, a Warehouse and a Date. Lines pull only from storage locations of that warehouse and cannot be empty.\n\n## Undoing an issue\n\nAn undo is a separate reversal issue, never an edit. The whole issue is reversed line by line at the cost the stock originally left with, and that cost is taken back off the purpose it was charged to. The original issue is marked undone and cannot be undone again, and an undo issue cannot be undone. Undo needs a reason and a date on or after the original issue date.",
+  "atAGlance": {
+    "where": "Inventory → Stock tasks → Issues (/inventory/issues)",
+    "who": "Warehouse and Founder issue, post, discard and undo stock by default. All stock readers can view; cost readers see line costs.",
+    "connectsTo": "Stock on Hand, Stock Movements, Projects, Departments, Cost Centres and the stock issue posting events."
+  },
+  "stateFlow": [
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Saved without leaving the shelf; can be posted or discarded. No number yet."
+    },
+    {
+      "label": "Posted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Stock leaves at cost, ISS number issued, cost posted to project, internal use or fixed assets."
+    },
+    {
+      "label": "Undone (reversal posted)",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "A separate reversal issue puts every line back at its original cost and reverses the posting."
+    },
+    {
+      "label": "Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "A draft discarded without moving stock; kept in the list as history."
+    },
+    {
+      "label": "Post failed",
+      "tone": "error",
+      "branch": "exception",
+      "note": "When posting a new issue fails, it is saved as a draft and the error explains why."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access to create, post, discard and undo issues with costs."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, posts, discards and undoes issues; no cost column by default."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads issues with cost visibility."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads issues with cost visibility for posting review."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads issues with cost visibility."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads issues with cost visibility."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view without costs."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads project issues for delivery tracking; no cost column."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view without costs."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only view without costs."
+    },
+    {
+      "role": "marketing",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    },
+    {
+      "role": "hr",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "No stock read access by default."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Project issues need an open project",
+      "body": "A Project issue requires a project in Planned, Active, On hold, Awaiting customer or UAT status. Completed or cancelled projects are refused with \"Stock can be issued only to an open project.\" Internal use and Fixed asset issues cannot name a project."
+    },
+    {
+      "title": "Storage locations only",
+      "body": "Issue lines come from storage locations of the selected warehouse. Quarantine or in-transit locations are refused with \"Stock can be issued only from a storage location of this warehouse.\""
+    },
+    {
+      "title": "Draft then post",
+      "body": "New issues can be saved as a Draft or posted immediately. Posting issues the ISS number, removes stock at cost and records the cost against the chosen purpose. If posting fails after the draft is saved, the issue remains a draft with the error shown."
+    },
+    {
+      "title": "Undo is a separate reversal",
+      "body": "Only a posted issue that is not itself an undo and has not already been undone can be undone. The whole issue is reversed at the original issue cost with a required reason and a date not before the issue date. The reversal is a new posted issue marked Undo."
+    },
+    {
+      "title": "Period and stock checks at post",
+      "body": "Posting checks available stock, serial availability, batch requirements and the accounting period. A closed period refuses the post with \"The accounting period for this date is closed. Choose a date in an open period.\""
+    },
+    {
+      "title": "Cost visibility",
+      "body": "Line costs appear only for roles with inventory.cost.read. Before posting, the Cost column reads \"Set when posted\"; after posting it shows the cost removed from stock."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/inventory/v082/how-to-create-and-post-a-stock-issue",
+      "title": "How do I create and post a stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Issue stock to a project, internal use or fixed assets."
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-discard-a-draft-stock-issue",
+      "title": "How do I discard a draft stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 1
+    },
+    {
+      "slug": "workspace/inventory/v082/how-to-undo-a-stock-issue",
+      "title": "How do I undo a posted stock issue?",
+      "type": "how-to",
+      "estimatedMinutes": 2
+    },
+    {
+      "slug": "workspace/inventory/stock-movements",
+      "title": "Stock Movements",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See posted issues and reversals in the ledger."
+    }
+  ]
+}

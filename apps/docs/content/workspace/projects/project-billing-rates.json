@@ -1,0 +1,155 @@
+{
+  "frontmatter": {
+    "slug": "workspace/projects/project-billing-rates",
+    "title": "Project Billing Rates",
+    "shortTitle": "Billing rates",
+    "description": "Set effective-dated hourly rates for time and material projects by person or role, and end open rates with a reason without changing billed time.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "projects",
+    "roles": [
+      "founder",
+      "management",
+      "finance"
+    ],
+    "estimatedMinutes": 4,
+    "appRoute": "/projects/[id]/billing-rates",
+    "sidebarPath": "Projects → Project → Billing rates",
+    "permissions": [
+      "project.billing_rates.manage"
+    ],
+    "prerequisites": [
+      "You hold project billing rate manage access (default Founder, Management, Finance). Without it the Billing rates tab is hidden."
+    ],
+    "keywords": [
+      "billing rates",
+      "hourly rate",
+      "time and material",
+      "T&M",
+      "rate card",
+      "effective date",
+      "end rate",
+      "project rate"
+    ],
+    "lastVerified": "2026-12-21",
+    "order": 70,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Billing rates table\n\nThe table lists Person or role, Currency, Hourly rate (formatted as money when it has at most 2 decimals, otherwise shown to 6 decimals), From, To (or a dash when open) and the End rate action for open rates only.\n\n## Add and end dialogs\n\nAdd rate collects Person or role from the project team, optional Role, Currency, Hourly rate and From date, and confirms \"Rate added.\" End this rate? collects the To date and Reason with a destructive End rate confirm and confirms \"Rate ended.\" Project or team load failure shows a Try again link; a missing project opens not found.",
+  "atAGlance": {
+    "where": "Projects → Projects → project → Billing rates tab (/projects/[id]/billing-rates).",
+    "who": "Founder, Management and Finance by default. The tab appears only with project billing rate manage access; direct navigation without it shows a permission alert.",
+    "connectsTo": "Projects Overview, time and material sales orders and the Bill time dialog."
+  },
+  "stateFlow": [
+    {
+      "label": "Open rate",
+      "tone": "success",
+      "branch": "main",
+      "note": "Created effective from a date with no To date. End rate is available."
+    },
+    {
+      "label": "Ended rate",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Closed with an effective To date and a reason. It stays in the table without End rate."
+    },
+    {
+      "label": "Historical billed time",
+      "tone": "info",
+      "branch": "exception",
+      "note": "Time already billed is never recalculated when a rate is added or ended."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages billing rates on any project."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages billing rates on any project."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages billing rates on any project."
+    },
+    {
+      "role": "pmo",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Tab hidden; direct navigation shows \"Your roles do not include billing rates\" unless granted."
+    },
+    {
+      "role": "accountant",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Tab hidden unless billing rate manage access is granted."
+    },
+    {
+      "role": "operations_head",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Tab hidden unless billing rate manage access is granted."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Tab is permission-gated",
+      "body": "The Billing rates tab is rendered only when you hold project billing rate manage access. Navigating directly shows \"Your roles do not include billing rates\" with \"Ask an administrator if you need to set project rates.\""
+    },
+    {
+      "title": "Who a rate applies to",
+      "body": "A rate can name one person from the project team, optionally with a role label (up to 120 characters), or anyone on the project when Person or role is left empty. The table shows \"{personName} → {roleLabel}\" or \"Anyone on the project\"."
+    },
+    {
+      "title": "Rate and date validation",
+      "body": "Hourly rate must be greater than zero (\"Enter a rate above zero.\") and accepts up to 6 decimal places. Currency is NPR, INR or USD and defaults to the project currency. From is required and defaults to today in Asia/Kathmandu."
+    },
+    {
+      "title": "Ending a rate",
+      "body": "End rate asks for a To date and a required Reason (maximum 500 characters; \"Enter a reason for ending the rate.\"). The description explains that the rate ends on the chosen day and time already billed is not changed."
+    },
+    {
+      "title": "Empty and load states",
+      "body": "With no rates the table says \"No billing rates yet. Time is billed at the rate card.\" A load failure shows the \"Billing rates did not load\" alert with Try again."
+    },
+    {
+      "title": "Server action re-check",
+      "body": "Every action re-checks the grant and returns \"You do not have permission to change billing rates.\" if it was removed. A stale conflict asks you to reload the page and try again."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/projects/project-budget",
+      "title": "Project Budget & Approvals",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/projects-overview",
+      "title": "Projects Overview",
+      "type": "overview",
+      "estimatedMinutes": 5
+    },
+    {
+      "slug": "workspace/projects/workflows/manage-billing-rates",
+      "title": "How do I add or end a project billing rate?",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

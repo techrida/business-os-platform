@@ -1,0 +1,103 @@
+{
+  "frontmatter": {
+    "slug": "workspace/finance/accounting/how-to-read-the-profit-and-loss",
+    "title": "How to read the profit and loss",
+    "shortTitle": "Read profit and loss",
+    "description": "Run the profit and loss for a period or custom range, compare it with another period, filter by project, expand account lines and export CSV.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "finance",
+    "roles": ["finance", "accountant", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/accounting/reports/profit-and-loss",
+    "sidebarPath": "Finance → Ledger → Statements",
+    "permissions": ["gl.report.read"],
+    "prerequisites": [
+      "Your roles include report read permission.",
+      "An active profit and loss layout exists under Settings → Report layouts.",
+      "Journals have been posted for the period you want to read."
+    ],
+    "keywords": ["profit and loss", "P&L", "income", "expenses", "period", "comparison", "project filter", "export CSV", "NPR", "13% VAT"],
+    "lastVerified": "2026-12-22",
+    "order": 182,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "",
+  "steps": [
+    {
+      "id": "open-profit-and-loss",
+      "title": "Open Profit and loss from Statements",
+      "summary": "Go to Finance → Ledger → Statements and click Profit and loss, or open /accounting/reports/profit-and-loss. Without report read permission the page says \"Your roles do not include the statements.\"",
+      "uiTargets": ["Finance → Ledger → Statements", "Profit and loss"]
+    },
+    {
+      "id": "choose-period-and-compare",
+      "title": "Choose Period, optional Compare with and Project, then click Show",
+      "summary": "Select the Period (a fiscal period or Custom range), optionally choose Compare with another period to add a Comparison column, and optionally choose a Project (All projects by default, showing project code and name). Click Show.",
+      "uiTargets": ["Period", "Custom range", "Compare with", "No comparison", "Project", "All projects", "Show"]
+    },
+    {
+      "id": "check-notices",
+      "title": "Read any banners and layout warnings",
+      "summary": "Trial books show \"The books are in trial. Figures can still change.\", unposted documents link to Posting exceptions, and unreviewed configuration shows \"Not reviewed by an accountant\". If accounts are missing from the layout, a warning lists their codes and says to change the layout in Settings > Report layouts.",
+      "uiTargets": ["Posting exceptions", "Not reviewed by an accountant"]
+    },
+    {
+      "id": "read-lines-and-accounts",
+      "title": "Read the lines and expand Accounts",
+      "summary": "Rows show Line label and Amount in NPR with a Comparison column when compared. Subtotal and formula rows are bold. On account lines, open Accounts to see each account code, name, amount and comparison; click an account to open its ledger for the statement range.",
+      "uiTargets": ["Line", "Amount", "Comparison", "Accounts"]
+    },
+    {
+      "id": "export-csv",
+      "title": "Click Export CSV to download the statement",
+      "summary": "Export CSV downloads the same lines, period, comparison and any trial or unreviewed notes in a file for sharing with the accountant.",
+      "uiTargets": ["Export CSV"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Profit and loss calculated for the selected period and filters",
+    "toastCopy": "No toast; the statement refreshes and CSV downloads",
+    "redirectPath": "/accounting/reports/profit-and-loss",
+    "downstreamEffects": [
+      "Figures reflect all posted journals in the selected period, including approved manual journals and revaluations.",
+      "Clicking an account opens the account ledger pre-filtered to the statement date range.",
+      "Export CSV matches the on-screen lines and comparison for audit or board review."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why does the page say \"This report has no active layout yet.\"?",
+      "answer": "No active profit and loss layout is configured. A person with settings finance write can click Set up report layouts under Settings → Report layouts, or ask your accountant to publish one."
+    },
+    {
+      "question": "Why are some accounts missing from the statement?",
+      "answer": "A warning names accounts on no line of the layout. Add them to an account line in Settings → Report layouts; until then their balances are not shown in the statement lines."
+    },
+    {
+      "question": "Why is the Project filter not showing my project?",
+      "answer": "The selector lists the first 100 projects available to you. If a project is beyond that page or not visible to your role, filter the statement another way."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/finance/accounting/financial-statements-overview",
+      "title": "Financial statements",
+      "type": "overview",
+      "estimatedMinutes": 4
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-read-the-balance-sheet",
+      "title": "How to read the balance sheet",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/finance/accounting/how-to-review-project-profitability",
+      "title": "How to review project profitability",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    }
+  ]
+}

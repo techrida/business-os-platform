@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Outfit, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
+  <rect width="1280" height="720" fill="#f8fafc"/>
+  <!-- Minimal External Customer Portal Header (No internal staff sidebar!) -->
+  <rect x="0" y="0" width="1280" height="64" fill="#ffffff"/>
+  <line x1="0" y1="64" x2="1280" y2="64" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="64" y="18" width="28" height="28" rx="8" fill="#16a34a"/>
+  <text x="78" y="37" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">H</text>
+  <text x="102" y="34" fill="#0f172a" font-size="15" font-weight="600">Himalayan Traders</text>
+  <text x="102" y="48" fill="#15803d" font-size="10" font-weight="600">CUSTOMER PORTAL</text>
+  <text x="340" y="37" fill="#2563eb" font-size="14" font-weight="600">Quotes</text>
+  <text x="420" y="37" fill="#475569" font-size="14" font-weight="500">Orders</text>
+  <text x="500" y="37" fill="#475569" font-size="14" font-weight="500">Invoices</text>
+  <text x="1216" y="37" text-anchor="end" fill="#475569" font-size="13">Everest Solar Supplies</text>
+
+  <!-- Main Card -->
+  <text x="120" y="106" fill="#2563eb" font-size="13" font-weight="500">← Back to Quotes</text>
+  <text x="120" y="144" fill="#0f172a" font-size="28" font-weight="600">Quotation QT-2083-0142</text>
+  <rect x="448" y="122" width="128" height="28" rx="10" fill="#eff6ff"/>
+  <text x="512" y="141" text-anchor="middle" fill="#1d4ed8" font-size="12" font-weight="600">Ready to Review</text>
+  <text x="120" y="168" fill="#475569" font-size="14">Valid until BS 2083-09-20 · Please review the items and 13% VAT total below.</text>
+
+  <!-- Quote Summary Card -->
+  <rect x="120" y="196" width="1040" height="360" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="148" y="222" width="984" height="40" rx="8" fill="#f8fafc"/>
+  <text x="168" y="247" fill="#475569" font-size="12" font-weight="600">Product / Service</text>
+  <text x="720" y="247" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Qty</text>
+  <text x="890" y="247" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Unit Price (NPR)</text>
+  <text x="1104" y="247" text-anchor="end" fill="#475569" font-size="12" font-weight="600">Line Total (NPR)</text>
+
+  <text x="168" y="294" fill="#0f172a" font-size="14" font-weight="500">10kW Hybrid Solar Inverter (5-year warranty)</text>
+  <text x="720" y="294" text-anchor="end" fill="#475569" font-size="14">4</text>
+  <text x="890" y="294" text-anchor="end" fill="#475569" font-size="14">2,25,000.00</text>
+  <text x="1104" y="294" text-anchor="end" fill="#0f172a" font-size="14" font-weight="600">9,00,000.00</text>
+  <line x1="148" y1="316" x2="1132" y2="316" stroke="#e2e8f0" stroke-width="1"/>
+
+  <text x="168" y="348" fill="#0f172a" font-size="14" font-weight="500">Mounting Rail &amp; Wiring Kit</text>
+  <text x="720" y="348" text-anchor="end" fill="#475569" font-size="14">2</text>
+  <text x="890" y="348" text-anchor="end" fill="#475569" font-size="14">1,75,000.00</text>
+  <text x="1104" y="348" text-anchor="end" fill="#0f172a" font-size="14" font-weight="600">3,50,000.00</text>
+  <line x1="148" y1="372" x2="1132" y2="372" stroke="#e2e8f0" stroke-width="1"/>
+
+  <text x="900" y="416" text-anchor="end" fill="#475569" font-size="14">Subtotal</text>
+  <text x="1104" y="416" text-anchor="end" fill="#0f172a" font-size="14" font-weight="500">NPR 12,50,000.00</text>
+  <text x="900" y="444" text-anchor="end" fill="#475569" font-size="14">VAT (13%)</text>
+  <text x="1104" y="444" text-anchor="end" fill="#0f172a" font-size="14" font-weight="500">NPR 1,62,500.00</text>
+  <line x1="780" y1="464" x2="1104" y2="464" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="900" y="498" text-anchor="end" fill="#0f172a" font-size="16" font-weight="700">Total Payable</text>
+  <text x="1104" y="498" text-anchor="end" fill="#2563eb" font-size="20" font-weight="700">NPR 14,12,500.00</text>
+
+  <text x="168" y="528" fill="#64748b" font-size="12">Delivery: 7 working days inside Kathmandu Valley · PAN 601234567</text>
+
+  <!-- Action Bar (x=120, y=584, w=1040, h=80) -->
+  <rect x="120" y="584" width="1040" height="80" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="148" y="604" width="148" height="40" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="222" y="629" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="500">Download PDF</text>
+  <rect x="780" y="604" width="166" height="40" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="863" y="629" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="500">Request Changes</text>
+  <rect x="960" y="604" width="172" height="40" rx="8" fill="#2563eb"/>
+  <text x="1046" y="629" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="600">Approve Quotation</text>
+</svg>

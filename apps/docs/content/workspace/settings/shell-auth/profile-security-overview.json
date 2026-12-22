@@ -1,0 +1,90 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/shell-auth/profile-security-overview",
+    "title": "Your profile and sign-in security",
+    "shortTitle": "Profile & security",
+    "description": "Update your profile picture and name, and manage your password, authenticator app, passkeys, and security keys from the Your profile dialog.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["all-staff"],
+    "estimatedMinutes": 3,
+    "appRoute": "/",
+    "sidebarPath": "Sidebar account card → Your profile",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Workspace.",
+      "You can open the dialog from your account card at the bottom of the sidebar."
+    ],
+    "keywords": ["profile", "profile picture", "change name", "password", "authenticator app", "passkey", "security key", "two-step sign-in"],
+    "lastVerified": "2026-12-21",
+    "order": 463,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Profile and sign-in methods\n\nThe Your profile dialog opens from the account card at the bottom of the sidebar. The top part manages your picture and name; the Sign-in and security section lists every way you can sign in and lets you add, replace, or remove them.\n\n## Second step and only sign-in protection\n\nYour organisation can require a second step to sign in, and Business OS will not let you remove your only sign-in method. When a removal needs a fresh sign-in, you are taken through it and returned to the security section afterwards.",
+  "atAGlance": {
+    "where": "Sidebar account card at the bottom of the sidebar → Your profile",
+    "who": "Every signed-in user manages their own profile and sign-in methods.",
+    "connectsTo": "The sign-in service, your company's profile edit policy, and two-step sign-in requirements."
+  },
+  "stateFlow": [
+    { "label": "Loading profile", "tone": "neutral", "branch": "main", "note": "Shows Loading your profile until data arrives." },
+    { "label": "Profile loaded", "tone": "success", "branch": "main", "note": "Picture, name, and role are shown." },
+    { "label": "Profile load error", "tone": "error", "branch": "exception", "note": "Shows Your profile could not be loaded. with Try again." },
+    { "label": "Security method active", "tone": "info", "branch": "main", "note": "Password set, authenticator On, or keys added." },
+    { "label": "Removal blocked", "tone": "warning", "branch": "exception", "note": "Blocked when it is your only sign-in method or a second step is required." }
+  ],
+  "roleMatrix": [
+    { "role": "all-staff", "view": true, "create": true, "approve": false, "note": "Manages their own picture, name, and sign-in methods; admins control edit policy." }
+  ],
+  "keyRules": [
+    {
+      "title": "Picture policy",
+      "body": "Depending on company policy the picture is open to edit, can be added once, or is fixed. With the once-only policy the dialog notes that you can add a picture once and only an admin can change it afterwards; fixed hides editing."
+    },
+    {
+      "title": "Name editing",
+      "body": "Edit name opens First name and Last name with Save and Cancel. Administrators can turn off self-edit for everyone; when self-edit is off, Edit name is not offered."
+    },
+    {
+      "title": "Password",
+      "body": "If you have no password yet, status says No password yet. A link to set one goes to your email. and the action is Set a password. Once set, Change password asks for Current password, New password, and Confirm new password."
+    },
+    {
+      "title": "Authenticator app",
+      "body": "Status shows On or Not set up with Set up, Replace, and Remove actions. Replace and Remove ask for confirmation. If your organisation requires a second step, you cannot remove your last second-step method."
+    },
+    {
+      "title": "Passkeys and security keys",
+      "body": "Passkeys and security keys list None yet or the number added. Adding opens the sign-in host page in a new tab; the list refreshes when you return to the window. You cannot remove your only way to sign in."
+    },
+    {
+      "title": "Fresh sign-in and return",
+      "body": "Some removals require a fresh sign-in. After returning, the dialog reopens on the Sign-in and security section so you can continue where you left off."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/shell-auth/how-to-change-profile-picture-or-name",
+      "title": "How to change your profile picture or name",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Upload a picture and update your first and last name."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/how-to-manage-password-authenticator-passkeys-keys",
+      "title": "How to manage your password, authenticator app, passkeys, and security keys",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Set, replace, or remove each sign-in method."
+    },
+    {
+      "slug": "workspace/settings/shell-auth/auth-and-access-states-overview",
+      "title": "Signing in, sign-out, and access states",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "How sign-in, sign-out, and access notices work."
+    }
+  ]
+}
