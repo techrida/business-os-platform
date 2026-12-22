@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects → Project → Overview",
-    "permissions": [
-      "project.hold",
-      "project.write"
-    ],
+    "permissions": ["project.hold", "project.write"],
     "prerequisites": [
       "Allowed status: Planned or Active for Put on Hold, Active for Await Customer, On Hold for Resume, Awaiting Customer for Resume from Customer, Active for Move to UAT and UAT for Revert to Active."
     ],
@@ -43,10 +36,7 @@
       "id": "put-on-hold",
       "title": "Put a Planned or Active project on hold",
       "summary": "From the Overview action bar click Put on Hold. The reason dialog titled Put on Hold explains \"The reason will be recorded.\" Enter a required Reason (up to 2,000 characters) and confirm Put on Hold. The toast says \"Project updated\".",
-      "uiTargets": [
-        "Put on Hold",
-        "Reason"
-      ],
+      "uiTargets": ["Put on Hold", "Reason"],
       "callout": {
         "tone": "info",
         "title": "Reason dialogs",
@@ -57,36 +47,25 @@
       "id": "resume-project",
       "title": "Resume from On Hold",
       "summary": "On a project in On Hold, click Resume Project and confirm \"Update the project status?\". It returns to Active with the toast \"Project updated\".",
-      "uiTargets": [
-        "Resume Project"
-      ]
+      "uiTargets": ["Resume Project"]
     },
     {
       "id": "await-customer",
       "title": "Mark Active as Awaiting Customer",
       "summary": "On an Active project click Await Customer, enter the required Reason (what you are waiting for) and confirm. The status becomes Awaiting Customer.",
-      "uiTargets": [
-        "Await Customer",
-        "Reason"
-      ]
+      "uiTargets": ["Await Customer", "Reason"]
     },
     {
       "id": "resume-from-customer",
       "title": "Resume from Awaiting Customer",
       "summary": "On an Awaiting Customer project click Resume from Customer and confirm \"Update the project status?\". It returns to Active.",
-      "uiTargets": [
-        "Resume from Customer"
-      ]
+      "uiTargets": ["Resume from Customer"]
     },
     {
       "id": "move-to-uat-or-revert",
       "title": "Move to UAT, or revert UAT to Active",
       "summary": "From Active click Move to UAT and confirm. From UAT click Revert to Active, enter the required Reason and confirm; this action needs project.write.",
-      "uiTargets": [
-        "Move to UAT",
-        "Revert to Active",
-        "Reason"
-      ]
+      "uiTargets": ["Move to UAT", "Revert to Active", "Reason"]
     }
   ],
   "outcome": {

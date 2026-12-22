@@ -7,24 +7,13 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 4,
     "appRoute": "/quotations/[id]",
     "sidebarPath": "Quotations",
     "permissions": [],
-    "prerequisites": [
-      "The company has sent your company a quotation."
-    ],
-    "keywords": [
-      "quotation",
-      "sales order",
-      "acceptance",
-      "confirmation",
-      "payment schedule"
-    ],
+    "prerequisites": ["The company has sent your company a quotation."],
+    "keywords": ["quotation", "sales order", "acceptance", "confirmation", "payment schedule"],
     "lastVerified": "2026-12-21",
     "order": 350,
     "status": "published",
@@ -36,46 +25,31 @@
       "id": "company-sends-quotation",
       "title": "The company sends you a quotation",
       "summary": "A sent quotation appears in Quotations with the badge Awaiting your response and on your Home to-do list.",
-      "uiTargets": [
-        "Quotations",
-        "Awaiting your response"
-      ]
+      "uiTargets": ["Quotations", "Awaiting your response"]
     },
     {
       "id": "customer-accepts",
       "title": "You review and accept the quotation",
       "summary": "Open the quotation, review the document and PDF, then type your full name, tick the confirmation box, and select Accept quotation or Accept and send. A success alert says Thank you. Your acceptance is recorded.",
-      "uiTargets": [
-        "Accept quotation",
-        "Accept and send"
-      ]
+      "uiTargets": ["Accept quotation", "Accept and send"]
     },
     {
       "id": "company-checks-evidence",
       "title": "The company checks your acceptance and documents",
       "summary": "While the company checks your documents, the quotation banner says What happens next. If documents are missing, the Send the documents we need panel appears so you can upload them; a success alert says Thank you. We received your documents.",
-      "uiTargets": [
-        "What happens next",
-        "Send the documents we need"
-      ]
+      "uiTargets": ["What happens next", "Send the documents we need"]
     },
     {
       "id": "acceptance-confirmed",
       "title": "Your acceptance is confirmed",
       "summary": "Once everything is checked, the banner reads Acceptance confirmed and explains that the company will be in touch about delivery and billing.",
-      "uiTargets": [
-        "Acceptance confirmed"
-      ]
+      "uiTargets": ["Acceptance confirmed"]
     },
     {
       "id": "order-becomes-visible",
       "title": "Your order and payment schedule appear",
       "summary": "After the company confirms the order, your open projects, project milestones, and the order payment schedule under Projects -> Milestones become visible. The Milestones section says Each confirmed order is billed in milestones.",
-      "uiTargets": [
-        "Projects",
-        "Milestones",
-        "Payment schedule milestones"
-      ]
+      "uiTargets": ["Projects", "Milestones", "Payment schedule milestones"]
     }
   ],
   "outcome": {

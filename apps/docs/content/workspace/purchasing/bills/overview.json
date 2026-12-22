@@ -10,12 +10,7 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "finance",
-      "founder",
-      "management"
-    ],
+    "roles": ["accountant", "finance", "founder", "management"],
     "estimatedMinutes": 5,
     "appRoute": "/payables/bills",
     "sidebarPath": "Purchasing → Bills",

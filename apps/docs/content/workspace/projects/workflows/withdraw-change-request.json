@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]/change-requests/[crId]",
     "sidebarPath": "Projects → Project → Change Requests → Request detail",
-    "permissions": [
-      "change_request.submit"
-    ],
+    "permissions": ["change_request.submit"],
     "prerequisites": [
       "The change request is Submitted, Assessing, Internal approval or Customer approval.",
       "You hold change request submit access."
@@ -40,26 +34,19 @@
       "id": "click-withdraw",
       "title": "Click Withdraw in the request header",
       "summary": "Open the change request detail and click Withdraw. It appears for submit-capable users while the request is Submitted, Assessing, Internal approval or Customer approval.",
-      "uiTargets": [
-        "Withdraw"
-      ]
+      "uiTargets": ["Withdraw"]
     },
     {
       "id": "enter-withdrawal-reason",
       "title": "Enter the withdrawal reason",
       "summary": "The dialog is titled Withdraw change request and explains \"This ends the request and cancels any pending internal approval.\" Enter a required Reason; leaving it blank shows \"Enter a reason for withdrawing.\"",
-      "uiTargets": [
-        "Reason"
-      ]
+      "uiTargets": ["Reason"]
     },
     {
       "id": "confirm-withdrawal",
       "title": "Click Confirm withdrawal",
       "summary": "Confirm with the destructive Confirm withdrawal button (disabled with \"Complete the required fields first.\" until a reason is entered). The toast says \"Change request withdrawn.\"",
-      "uiTargets": [
-        "Confirm withdrawal",
-        "Cancel"
-      ],
+      "uiTargets": ["Confirm withdrawal", "Cancel"],
       "callout": {
         "tone": "info",
         "title": "Withdrawn is final",

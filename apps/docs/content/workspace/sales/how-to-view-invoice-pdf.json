@@ -16,7 +16,15 @@
       "The document is an issued tax invoice, credit note or debit note with a number.",
       "You can read the invoice (invoice.read). Retrying a failed render also needs invoice.issue."
     ],
-    "keywords": ["invoice PDF", "view PDF", "download", "issued invoice", "credit note PDF", "debit note PDF", "retry"],
+    "keywords": [
+      "invoice PDF",
+      "view PDF",
+      "download",
+      "issued invoice",
+      "credit note PDF",
+      "debit note PDF",
+      "retry"
+    ],
     "lastVerified": "2026-12-21",
     "order": 30,
     "status": "published",

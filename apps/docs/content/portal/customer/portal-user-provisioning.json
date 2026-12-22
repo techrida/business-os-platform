@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 3,
     "appRoute": "/users",
     "sidebarPath": "Users",
@@ -36,54 +33,37 @@
       "id": "company-prepares-access",
       "title": "The company prepares portal access",
       "summary": "Before the first invitation, the company confirms your company account and its verification. The first invitation is for a portal administrator, and later invitations can be for portal users.",
-      "uiTargets": [
-        "Customer Portal"
-      ]
+      "uiTargets": ["Customer Portal"]
     },
     {
       "id": "receive-invitation",
       "title": "Open your invitation and sign in",
       "summary": "Follow the invitation link, sign in, and land on the Customer Portal Home page.",
-      "uiTargets": [
-        "Home"
-      ]
+      "uiTargets": ["Home"]
     },
     {
       "id": "open-users",
       "title": "Open Users as the first administrator",
       "summary": "As the first portal administrator, select Users in the top bar to open Company users.",
-      "uiTargets": [
-        "Users",
-        "Company users"
-      ]
+      "uiTargets": ["Users", "Company users"]
     },
     {
       "id": "invite-colleagues",
       "title": "Invite your colleagues",
       "summary": "Select Invite user, fill First name, Last name, Email, and Role (Customer user or Customer admin), and select Send invitation. A toast says Invitation sent.",
-      "uiTargets": [
-        "Invite user",
-        "Send invitation"
-      ]
+      "uiTargets": ["Invite user", "Send invitation"]
     },
     {
       "id": "manage-colleagues",
       "title": "Manage roles and access",
       "summary": "Use Change role, Deactivate or Reactivate, and Cancel invitation on each row. Self changes and removing the last active administrator are protected.",
-      "uiTargets": [
-        "Change role",
-        "Deactivate",
-        "Reactivate",
-        "Cancel invitation"
-      ]
+      "uiTargets": ["Change role", "Deactivate", "Reactivate", "Cancel invitation"]
     },
     {
       "id": "vendor-parallel",
       "title": "Vendor Portal contacts follow a similar start",
       "summary": "A vendor contact receives a Vendor Portal invitation and first completes vendor onboarding. The Vendor Portal does not have a self-service users screen; contact the company for another vendor user.",
-      "uiTargets": [
-        "Vendor Portal"
-      ]
+      "uiTargets": ["Vendor Portal"]
     }
   ],
   "outcome": {

@@ -17,7 +17,18 @@
       "An active profit and loss layout exists under Settings → Report layouts.",
       "Journals have been posted for the period you want to read."
     ],
-    "keywords": ["profit and loss", "P&L", "income", "expenses", "period", "comparison", "project filter", "export CSV", "NPR", "13% VAT"],
+    "keywords": [
+      "profit and loss",
+      "P&L",
+      "income",
+      "expenses",
+      "period",
+      "comparison",
+      "project filter",
+      "export CSV",
+      "NPR",
+      "13% VAT"
+    ],
     "lastVerified": "2026-12-22",
     "order": 182,
     "status": "published",
@@ -35,7 +46,15 @@
       "id": "choose-period-and-compare",
       "title": "Choose Period, optional Compare with and Project, then click Show",
       "summary": "Select the Period (a fiscal period or Custom range), optionally choose Compare with another period to add a Comparison column, and optionally choose a Project (All projects by default, showing project code and name). Click Show.",
-      "uiTargets": ["Period", "Custom range", "Compare with", "No comparison", "Project", "All projects", "Show"]
+      "uiTargets": [
+        "Period",
+        "Custom range",
+        "Compare with",
+        "No comparison",
+        "Project",
+        "All projects",
+        "Show"
+      ]
     },
     {
       "id": "check-notices",

@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 210,
     "status": "published",
@@ -17,10 +15,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/expenses/claims/new",
     "sidebarPath": "Work → Expenses",
-    "permissions": [
-      "expense.read",
-      "expense.claim"
-    ],
+    "permissions": ["expense.read", "expense.claim"],
     "prerequisites": [
       "Your role grants expense.read and expense.claim.",
       "You have an employee record; otherwise ask HR to create one.",
@@ -45,44 +40,25 @@
       "id": "open-new-claim",
       "title": "Open New claim",
       "summary": "On Work → Expenses, click New claim in the header to open /expenses/claims/new (page title \"New expense\"). The empty state also offers New claim.",
-      "uiTargets": [
-        "Work → Expenses",
-        "New claim",
-        "New expense"
-      ]
+      "uiTargets": ["Work → Expenses", "New claim", "New expense"]
     },
     {
       "id": "fill-header",
       "title": "Enter Purpose, Cost centre, and optional Project",
       "summary": "Type a Purpose (required, up to 500 characters), choose a Cost centre (defaults to GENERAL when present), and optionally pick a Project.",
-      "uiTargets": [
-        "Purpose",
-        "Cost centre",
-        "Project"
-      ]
+      "uiTargets": ["Purpose", "Cost centre", "Project"]
     },
     {
       "id": "fill-line-one",
       "title": "Fill Line 1",
       "summary": "Choose Category, keep or change Date, enter Amount, choose Currency (NPR, INR, or USD), choose Paid by (Cash, My card, Bank transfer, Wallet, or Company paid), and optionally add a Merchant.",
-      "uiTargets": [
-        "Line 1",
-        "Category",
-        "Date",
-        "Amount",
-        "Currency",
-        "Paid by",
-        "Merchant"
-      ]
+      "uiTargets": ["Line 1", "Category", "Date", "Amount", "Currency", "Paid by", "Merchant"]
     },
     {
       "id": "attach-receipt",
       "title": "Add a Receipt photo",
       "summary": "Under Receipt, take a photo or choose a JPEG, PNG, or WebP file up to 25 MB. The first upload creates the draft and changes the address to /expenses/claims/{id}. Wait for \"Receipt added\".",
-      "uiTargets": [
-        "Receipt",
-        "Receipt added"
-      ],
+      "uiTargets": ["Receipt", "Receipt added"],
       "callout": {
         "tone": "info",
         "title": "Save the header before the first receipt",
@@ -93,10 +69,7 @@
       "id": "add-more-lines",
       "title": "Add more lines if needed",
       "summary": "Click Add line to add more lines (up to 100), repeat the fields and receipts, and use Remove on any unneeded line.",
-      "uiTargets": [
-        "Add line",
-        "Remove"
-      ]
+      "uiTargets": ["Add line", "Remove"]
     },
     {
       "id": "check-totals",
@@ -114,9 +87,7 @@
       "id": "submit-claim",
       "title": "Click Submit claim",
       "summary": "Click Submit claim (or Submit on an edited claim). Business OS saves header and lines, refreshes FX, re-evaluates policy, and sets the status to Submitted.",
-      "uiTargets": [
-        "Submit claim"
-      ]
+      "uiTargets": ["Submit claim"]
     }
   ],
   "outcome": {

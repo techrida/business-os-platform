@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects → Project → Overview → Scope & Plan",
-    "permissions": [
-      "project.write"
-    ],
+    "permissions": ["project.write"],
     "prerequisites": [
       "The project is in Draft or Planned status.",
       "You hold project.write access (default Founder, PMO, Operations Head)."
@@ -44,13 +38,7 @@
       "id": "edit-scope-dates",
       "title": "Edit Name, Scope, Planned Start and Planned End",
       "summary": "On the Overview tab in the Scope & Plan panel, update Name, Scope (up to 20,000 characters), Planned Start and Planned End. The panel is editable only while the project is Draft or Planned and you hold project.write.",
-      "uiTargets": [
-        "Scope & Plan",
-        "Name",
-        "Scope",
-        "Planned Start",
-        "Planned End"
-      ],
+      "uiTargets": ["Scope & Plan", "Name", "Scope", "Planned Start", "Planned End"],
       "callout": {
         "tone": "warning",
         "title": "Plan editing freezes after Planned",
@@ -74,20 +62,13 @@
       "id": "edit-member",
       "title": "Edit a team member's role",
       "summary": "Click Edit on a roster row. Team Member and Joined On are locked, so update Project Role and click Save Member.",
-      "uiTargets": [
-        "Edit",
-        "Project Role",
-        "Save Member"
-      ]
+      "uiTargets": ["Edit", "Project Role", "Save Member"]
     },
     {
       "id": "remove-member",
       "title": "Remove a non-PM team member",
       "summary": "Click Remove on a row and confirm the Remove Team Member dialog (\"Remove {name} from the project team?\") with Remove. The Project Manager row cannot be removed.",
-      "uiTargets": [
-        "Remove",
-        "Remove Team Member"
-      ],
+      "uiTargets": ["Remove", "Remove Team Member"],
       "callout": {
         "tone": "info",
         "title": "Project Manager stays on the team",
@@ -98,9 +79,7 @@
       "id": "save-plan-team",
       "title": "Click Save Plan & Team",
       "summary": "Save the plan and roster together with Save Plan & Team. The page calls the project plan endpoint with the expected version and confirms \"Plan saved\".",
-      "uiTargets": [
-        "Save Plan & Team"
-      ]
+      "uiTargets": ["Save Plan & Team"]
     }
   ],
   "outcome": {

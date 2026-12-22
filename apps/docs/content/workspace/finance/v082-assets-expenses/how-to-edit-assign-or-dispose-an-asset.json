@@ -17,7 +17,19 @@
       "The asset write grant allows Put into use, Edit asset and Assign.",
       "The asset depreciate grant allows Dispose of an asset."
     ],
-    "keywords": ["asset detail", "put into use", "in use since", "assign holder", "employee", "department", "location", "dispose", "scrap", "sale", "proceeds"],
+    "keywords": [
+      "asset detail",
+      "put into use",
+      "in use since",
+      "assign holder",
+      "employee",
+      "department",
+      "location",
+      "dispose",
+      "scrap",
+      "sale",
+      "proceeds"
+    ],
     "lastVerified": "2026-12-22",
     "order": 613,
     "status": "published",
@@ -41,19 +53,49 @@
       "id": "edit-asset-details",
       "title": "Use Edit asset to change name, serial or location",
       "summary": "Expand Edit asset. For any asset you can change Name, Serial number and Location. For a Draft you can also change Date acquired, Cost and Depreciation already taken. Click Save.",
-      "uiTargets": ["Edit asset", "Name", "Serial number", "Location", "Date acquired", "Cost", "Depreciation", "Save"]
+      "uiTargets": [
+        "Edit asset",
+        "Name",
+        "Serial number",
+        "Location",
+        "Date acquired",
+        "Cost",
+        "Depreciation",
+        "Save"
+      ]
     },
     {
       "id": "assign-a-holder",
       "title": "Record who holds the asset",
       "summary": "Expand Assign and choose Holder kind: Person, Department or Place. Pick the active person or department, or type a place name, set From (defaults to today), add an optional Note and click Assign. The Holders table keeps the history and shows Now for the current holder.",
-      "uiTargets": ["Assign", "Holder kind", "Person", "Department", "Place", "From", "Note", "Assign"]
+      "uiTargets": [
+        "Assign",
+        "Holder kind",
+        "Person",
+        "Department",
+        "Place",
+        "From",
+        "Note",
+        "Assign"
+      ]
     },
     {
       "id": "dispose-of-the-asset",
       "title": "Send an active asset for disposal approval",
       "summary": "With the asset depreciate grant and an Active asset that has no open disposal, click Dispose. Choose Date (not after today), Type (Sale, Scrap or Loss) and, for Sale, Proceeds and optionally the bank account Received into. Click Send for approval. The asset stays In use until approved; the Disposal panel shows its status and gain or loss once posted.",
-      "uiTargets": ["Dispose", "Date", "Type", "Sale", "Scrap", "Loss", "Proceeds", "Received into", "Send for approval", "Disposal", "Approval"]
+      "uiTargets": [
+        "Dispose",
+        "Date",
+        "Type",
+        "Sale",
+        "Scrap",
+        "Loss",
+        "Proceeds",
+        "Received into",
+        "Send for approval",
+        "Disposal",
+        "Approval"
+      ]
     }
   ],
   "outcome": {

@@ -12,9 +12,7 @@
     "appRoute": "/leads/[id]",
     "sidebarPath": "CRM → Leads",
     "permissions": ["crm.lead.write"],
-    "prerequisites": [
-      "You can edit the lead and it is not at Converted."
-    ],
+    "prerequisites": ["You can edit the lead and it is not at Converted."],
     "keywords": ["lead", "phone", "country", "address", "unlink customer", "edit"],
     "lastVerified": "2026-12-21",
     "order": 41,

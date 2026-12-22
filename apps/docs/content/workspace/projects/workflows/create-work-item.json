@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]/board",
     "sidebarPath": "Projects → Project → Board → New work item",
-    "permissions": [
-      "pm.work_item.write",
-      "pm.work_item.assign"
-    ],
+    "permissions": ["pm.work_item.write", "pm.work_item.assign"],
     "prerequisites": [
       "The project is not Completed or Cancelled.",
       "You hold work item write access; assigning on create also needs assign access."
@@ -46,57 +39,37 @@
       "id": "open-new-work-item",
       "title": "Open the Board and click New work item",
       "summary": "Open Projects → Projects → project → Board and click New work item. The button is disabled with a reason when the project is read-only or you lack write access.",
-      "uiTargets": [
-        "Board tab",
-        "New work item"
-      ]
+      "uiTargets": ["Board tab", "New work item"]
     },
     {
       "id": "enter-title",
       "title": "Enter the Title",
       "summary": "Title is required and accepts up to 500 characters.",
-      "uiTargets": [
-        "Title"
-      ]
+      "uiTargets": ["Title"]
     },
     {
       "id": "choose-state-priority",
       "title": "Choose State and Priority",
       "summary": "State defaults to the project default state or the first state and is required. Priority offers Urgent, High, Medium, Low and No priority.",
-      "uiTargets": [
-        "State",
-        "Priority"
-      ]
+      "uiTargets": ["State", "Priority"]
     },
     {
       "id": "add-description-dates",
       "title": "Optionally add Description, Start date and Target date",
       "summary": "Description is rich text up to 200,000 characters. Target date must be on or after Start date; otherwise the dialog shows \"The target date must be on or after the start date.\"",
-      "uiTargets": [
-        "Description",
-        "Start date",
-        "Target date"
-      ]
+      "uiTargets": ["Description", "Start date", "Target date"]
     },
     {
       "id": "set-estimate-links",
       "title": "Optionally set Estimate hours, Milestone, Cycle and Labels",
       "summary": "Estimate hours accepts 0 to 99,999.99. Milestone offers No milestone plus milestone titles, Cycle offers No cycle plus cycle names, and Labels is a multi-select with No labels.",
-      "uiTargets": [
-        "Estimate hours",
-        "Milestone",
-        "Cycle",
-        "Labels"
-      ]
+      "uiTargets": ["Estimate hours", "Milestone", "Cycle", "Labels"]
     },
     {
       "id": "add-assignees",
       "title": "Optionally add Assignees",
       "summary": "With assign permission, open the MemberPicker (placeholder \"Find a team member\") and pick up to 20 assignees. Remove a chip with its ×. Without permission the picker is blocked with a reason.",
-      "uiTargets": [
-        "Assignees",
-        "Find a team member"
-      ],
+      "uiTargets": ["Assignees", "Find a team member"],
       "callout": {
         "tone": "info",
         "title": "Quick-add also works",
@@ -107,10 +80,7 @@
       "id": "create-work-item",
       "title": "Click Create work item",
       "summary": "Submit with Create work item (busy label \"Creating…\"). On success the dialog closes, the card appears on the board and the toast says \"Work item created.\"",
-      "uiTargets": [
-        "Create work item",
-        "Cancel"
-      ]
+      "uiTargets": ["Create work item", "Cancel"]
     }
   ],
   "outcome": {

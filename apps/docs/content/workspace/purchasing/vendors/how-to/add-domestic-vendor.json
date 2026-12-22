@@ -10,15 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 3,
     "appRoute": "/vendors/new",
     "sidebarPath": "Purchasing → Vendors → + Add vendor",
-    "permissions": [
-      "vendor.write"
-    ],
+    "permissions": ["vendor.write"],
     "prerequisites": [
       "You hold vendor.write (Procurement by default).",
       "The vendor's 9-digit PAN (Permanent Account Number) and optional VAT (Value Added Tax) registration status are ready."
@@ -40,29 +36,19 @@
       "id": "open-add-vendor",
       "title": "Open Vendors and click + Add vendor",
       "summary": "Go to Purchasing → Vendors and click + Add vendor at the top-right of the hub header, next to Import from CSV.",
-      "uiTargets": [
-        "Purchasing → Vendors",
-        "+ Add vendor"
-      ]
+      "uiTargets": ["Purchasing → Vendors", "+ Add vendor"]
     },
     {
       "id": "fill-basics",
       "title": "Fill Vendor details in 01 · The basics",
       "summary": "Enter Legal name, optional Trade name and pick Kind: Company (registered, with a PAN), Sole proprietor (a person trading under a PAN) or Individual (a person, with a PAN). For example, Himalayan Traders Pvt. Ltd.",
-      "uiTargets": [
-        "Legal name",
-        "Trade name",
-        "Kind"
-      ]
+      "uiTargets": ["Legal name", "Trade name", "Kind"]
     },
     {
       "id": "tax-registration",
       "title": "Enter the 9-digit PAN in 02 · Tax registration",
       "summary": "Type the 9-digit PAN (for example 301234567) and tick Registered for VAT if the vendor is VAT registered.",
-      "uiTargets": [
-        "PAN",
-        "Registered for VAT"
-      ],
+      "uiTargets": ["PAN", "Registered for VAT"],
       "callout": {
         "tone": "info",
         "title": "PAN format",
@@ -73,11 +59,7 @@
       "id": "fill-address",
       "title": "Fill 03 · Address",
       "summary": "Country defaults to Nepal (\"Vendors in Nepal use Nepal.\"). Optionally enter street address and city, but street and city must be filled together or both left empty.",
-      "uiTargets": [
-        "Country",
-        "Street address",
-        "City"
-      ]
+      "uiTargets": ["Country", "Street address", "City"]
     },
     {
       "id": "confirm-duplicate-and-save",

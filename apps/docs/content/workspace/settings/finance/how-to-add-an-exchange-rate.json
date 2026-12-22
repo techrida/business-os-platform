@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 1,
     "appRoute": "/settings/currencies",
     "sidebarPath": "Settings → Finance → Currencies and exchange rates",
-    "permissions": [
-      "settings.fx_rate.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.fx_rate.write", "admin.settings.write"],
     "prerequisites": [
       "Your roles include the exchange-rate write permission or settings write permission.",
       "You know the NPR value of one unit of the foreign currency and the date it applies from."
@@ -44,22 +37,13 @@
       "id": "open-exchange-rates",
       "title": "Open Settings → Finance → Currencies and exchange rates",
       "summary": "In the Finance settings group choose Currencies and exchange rates and scroll to the Exchange rates panel.",
-      "uiTargets": [
-        "Settings → Finance → Currencies and exchange rates",
-        "Exchange rates"
-      ]
+      "uiTargets": ["Settings → Finance → Currencies and exchange rates", "Exchange rates"]
     },
     {
       "id": "fill-and-add-rate",
       "title": "Fill Currency, Rate, Applies from and Source, then click Add rate",
       "summary": "Choose the Currency, enter Rate (NPR for 1 unit) such as 132.45, set Applies from, and optionally enter a Source such as manual. Click Add rate. The rate appears in Recent rates with its applies-from date and source (Not recorded when blank).",
-      "uiTargets": [
-        "Currency",
-        "Rate (NPR for 1 unit)",
-        "Applies from",
-        "Source",
-        "Add rate"
-      ],
+      "uiTargets": ["Currency", "Rate (NPR for 1 unit)", "Applies from", "Source", "Add rate"],
       "callout": {
         "tone": "info",
         "title": "Old documents keep their rate",

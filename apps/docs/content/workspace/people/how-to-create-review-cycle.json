@@ -6,11 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "management"
-    ],
+    "roles": ["founder", "hr", "management"],
     "lastVerified": "2026-12-21",
     "order": 110,
     "status": "draft",
@@ -18,9 +14,7 @@
     "shortTitle": "Create a review cycle",
     "estimatedMinutes": 3,
     "appRoute": "/performance/cycles/new",
-    "permissions": [
-      "performance.manage"
-    ],
+    "permissions": ["performance.manage"],
     "prerequisites": [
       "Your account holds performance.manage, held by Founder by default.",
       "At least one active performance template has a published version, managed under Settings → People → Performance templates."
@@ -42,60 +36,43 @@
       "id": "open-new-cycle",
       "title": "Open /performance/cycles and click New cycle",
       "summary": "Open the direct URL /performance/cycles (hidden from the sidebar) and click New cycle to open /performance/cycles/new.",
-      "uiTargets": [
-        "New cycle"
-      ]
+      "uiTargets": ["New cycle"]
     },
     {
       "id": "check-published-template",
       "title": "Make sure a published template exists",
       "summary": "If the page shows \"No published template\", publish a template version in Settings → People → Performance templates first. Only published versions of active templates are offered.",
-      "uiTargets": [
-        "No published template"
-      ]
+      "uiTargets": ["No published template"]
     },
     {
       "id": "enter-name",
       "title": "Enter Name",
       "summary": "Type a cycle Name of up to 160 characters, for example Annual Review FY 2083/84.",
-      "uiTargets": [
-        "Name"
-      ]
+      "uiTargets": ["Name"]
     },
     {
       "id": "choose-period",
       "title": "Pick Period start and Period end",
       "summary": "Choose Period start and Period end. The period must end on or after its start; dates use Bikram Sambat (BS: Nepali calendar) where shown.",
-      "uiTargets": [
-        "Period start",
-        "Period end"
-      ]
+      "uiTargets": ["Period start", "Period end"]
     },
     {
       "id": "choose-template-version",
       "title": "Choose Template version",
       "summary": "Pick a Template version from the list labelled \"{templateName} · version {n}\", newest published first.",
-      "uiTargets": [
-        "Template version"
-      ]
+      "uiTargets": ["Template version"]
     },
     {
       "id": "set-due-dates",
       "title": "Optionally set due dates in order",
       "summary": "Pick Self-review due, Manager review due, and Release on if needed. When present they must be in that order.",
-      "uiTargets": [
-        "Self-review due",
-        "Manager review due",
-        "Release on"
-      ]
+      "uiTargets": ["Self-review due", "Manager review due", "Release on"]
     },
     {
       "id": "save-cycle",
       "title": "Click Save",
       "summary": "Click Save. Business OS creates the cycle in Draft status and redirects to /performance/cycles/{id}, where the Details and Participants panels appear.",
-      "uiTargets": [
-        "Save"
-      ]
+      "uiTargets": ["Save"]
     }
   ],
   "outcome": {

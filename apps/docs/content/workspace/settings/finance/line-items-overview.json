@@ -7,18 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/line-items",
     "sidebarPath": "Settings → Finance → Line items",
-    "permissions": [
-      "settings.finance.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.finance.write", "admin.settings.write"],
     "prerequisites": [],
     "keywords": [
       "line items",

@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 4,
     "appRoute": "/vendor/rfqs/[id]/quote",
     "sidebarPath": "RFQs",
@@ -19,13 +17,7 @@
       "Your company has been invited to price the RFQ.",
       "The closing deadline in Nepal time has not passed."
     ],
-    "keywords": [
-      "RFQ",
-      "submit quotation",
-      "quotation file",
-      "delivery days",
-      "vendor portal"
-    ],
+    "keywords": ["RFQ", "submit quotation", "quotation file", "delivery days", "vendor portal"],
     "lastVerified": "2026-12-21",
     "order": 220,
     "status": "published",
@@ -37,52 +29,37 @@
       "id": "open-rfqs",
       "title": "Select RFQs in the top bar",
       "summary": "Open Requests for quotation from the top bar.",
-      "uiTargets": [
-        "RFQs"
-      ]
+      "uiTargets": ["RFQs"]
     },
     {
       "id": "find-open-rfq",
       "title": "Find a request open for quotations",
       "summary": "Look for the badge Open for quotations. Use the Status filter if the list is long.",
-      "uiTargets": [
-        "Open for quotations",
-        "Status"
-      ]
+      "uiTargets": ["Open for quotations", "Status"]
     },
     {
       "id": "open-rfq-detail",
       "title": "Select the request number",
       "summary": "Open the request to see the detail page and closing time in Nepal time.",
-      "uiTargets": [
-        "Request number"
-      ]
+      "uiTargets": ["Request number"]
     },
     {
       "id": "review-items-files",
       "title": "Review items and buyer files",
       "summary": "Check Items to quote (No., Description, Unit, Quantity) and use Download for any Files from the buyer.",
-      "uiTargets": [
-        "Items to quote",
-        "Files from the buyer",
-        "Download"
-      ]
+      "uiTargets": ["Items to quote", "Files from the buyer", "Download"]
     },
     {
       "id": "start-quotation",
       "title": "Select Submit quotation",
       "summary": "Select Submit quotation to open the quotation form.",
-      "uiTargets": [
-        "Submit quotation"
-      ]
+      "uiTargets": ["Submit quotation"]
     },
     {
       "id": "upload-file",
       "title": "Upload Your quotation",
       "summary": "Upload the quotation as one PDF or picture (PNG, JPEG, or WebP), up to 25 MB.",
-      "uiTargets": [
-        "Your quotation"
-      ]
+      "uiTargets": ["Your quotation"]
     },
     {
       "id": "fill-details",
@@ -100,10 +77,7 @@
       "id": "submit-quotation",
       "title": "Select Submit quotation",
       "summary": "Select Submit quotation. The button shows Sending... while the file is sent. A success alert says We received your quotation. Our team will review it against the other quotations for this request.",
-      "uiTargets": [
-        "Submit quotation",
-        "We received your quotation."
-      ]
+      "uiTargets": ["Submit quotation", "We received your quotation."]
     }
   ],
   "outcome": {
@@ -140,10 +114,7 @@
       "Review items to quote and download files from the company.",
       "Submit one quotation file with currency, total, optional reference, validity date, and delivery time in days."
     ],
-    "staysInternal": [
-      "Other vendors and their prices.",
-      "Company evaluation and award decisions."
-    ]
+    "staysInternal": ["Other vendors and their prices.", "Company evaluation and award decisions."]
   },
   "related": [
     {

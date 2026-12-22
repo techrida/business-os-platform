@@ -17,7 +17,15 @@
       "Each file is one of PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint, or CSV, no larger than 25 MB.",
       "Certificates that need expiry (for example vendor tax clearance) have an expiry date ready."
     ],
-    "keywords": ["upload KYB", "submit for review", "checklist", "documents", "expiry date", "virus scan", "replace file"],
+    "keywords": [
+      "upload KYB",
+      "submit for review",
+      "checklist",
+      "documents",
+      "expiry date",
+      "virus scan",
+      "replace file"
+    ],
     "lastVerified": "2026-12-21",
     "order": 72,
     "status": "published",

@@ -57,11 +57,7 @@
       "id": "set-close-reminder-days",
       "title": "Enter the close reminder days and click Save",
       "summary": "In Days after the month ends enter a whole number from 0 to 60 and click Save. Entering 0 turns the daily reminder off. When saved, Saved appears beside the button.",
-      "uiTargets": [
-        "Days after the month ends",
-        "Save",
-        "Saved"
-      ],
+      "uiTargets": ["Days after the month ends", "Save", "Saved"],
       "callout": {
         "tone": "info",
         "title": "What the reminder does",

@@ -16,7 +16,15 @@
       "You are signed in with permission to manage people retention settings.",
       "You have agreed how long each private data class should be kept."
     ],
-    "keywords": ["retention period", "keep for months", "check-in photos", "leave evidence", "employee files", "performance reviews", "cleanup"],
+    "keywords": [
+      "retention period",
+      "keep for months",
+      "check-in photos",
+      "leave evidence",
+      "employee files",
+      "performance reviews",
+      "cleanup"
+    ],
     "lastVerified": "2026-12-21",
     "order": 432,
     "status": "published",

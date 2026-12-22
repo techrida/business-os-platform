@@ -7,13 +7,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "sales",
-    "roles": [
-      "accountant",
-      "finance",
-      "management",
-      "sales",
-      "founder"
-    ],
+    "roles": ["accountant", "finance", "management", "sales", "founder"],
     "estimatedMinutes": 5,
     "appRoute": "/sales-orders",
     "sidebarPath": "Sales → Sales orders",

@@ -16,7 +16,15 @@
       "You can edit the lead or opportunity (or create leads for the new-lead panel).",
       "You know when the follow-up is due in Kathmandu time and who will do it."
     ],
-    "keywords": ["follow-up", "schedule follow-up", "call", "meeting", "email", "Kathmandu time", "assignee"],
+    "keywords": [
+      "follow-up",
+      "schedule follow-up",
+      "call",
+      "meeting",
+      "email",
+      "Kathmandu time",
+      "assignee"
+    ],
     "lastVerified": "2026-12-21",
     "order": 62,
     "status": "published",

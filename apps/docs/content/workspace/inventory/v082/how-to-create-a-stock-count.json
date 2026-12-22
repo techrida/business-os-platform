@@ -49,7 +49,14 @@
       "id": "choose-scope",
       "title": "Choose the scope: Everything, Chosen locations or Chosen categories",
       "summary": "Select one Scope radio. Chosen locations shows a Location repeater for up to 200 storage or quarantine locations with Add location and Remove; Chosen categories shows a Categories multi-select.",
-      "uiTargets": ["Scope", "Everything", "Chosen locations", "Chosen categories", "Add location", "Categories"]
+      "uiTargets": [
+        "Scope",
+        "Everything",
+        "Chosen locations",
+        "Chosen categories",
+        "Add location",
+        "Categories"
+      ]
     },
     {
       "id": "set-blind-count",

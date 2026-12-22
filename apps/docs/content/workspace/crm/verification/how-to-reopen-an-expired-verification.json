@@ -16,7 +16,13 @@
       "You can edit the customer and read verification records, and the customer is not merged.",
       "The customer's latest verification case is Expired, so the Verification card or banner offers Reopen verification."
     ],
-    "keywords": ["KYB", "expired verification", "reopen verification", "customer verification", "portal invites"],
+    "keywords": [
+      "KYB",
+      "expired verification",
+      "reopen verification",
+      "customer verification",
+      "portal invites"
+    ],
     "lastVerified": "2026-12-21",
     "order": 76,
     "status": "published",

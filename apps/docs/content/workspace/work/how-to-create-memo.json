@@ -6,12 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "founder",
-      "hr"
-    ],
+    "roles": ["all-staff", "management", "founder", "hr"],
     "lastVerified": "2026-12-21",
     "order": 100,
     "status": "published",
@@ -20,11 +15,7 @@
     "estimatedMinutes": 5,
     "appRoute": "/memos/new",
     "sidebarPath": "Work → Memos",
-    "permissions": [
-      "memo.create",
-      "memo.update",
-      "memo.read"
-    ],
+    "permissions": ["memo.create", "memo.update", "memo.read"],
     "prerequisites": [
       "Your role grants memo.create.",
       "The company directory has at least one department and people with approval rights."
@@ -47,32 +38,19 @@
       "id": "open-new-memo",
       "title": "Open Memos and click New memo",
       "summary": "From Work → Memos, click New memo in the page header. The form at /memos/new saves a working copy as you type.",
-      "uiTargets": [
-        "Work → Memos",
-        "New memo"
-      ]
+      "uiTargets": ["Work → Memos", "New memo"]
     },
     {
       "id": "choose-department-date",
       "title": "Choose Department and Date",
       "summary": "In Memo details (eyebrow \"01 · The basics\"), pick a Department (placeholder \"Choose department\") and confirm the Date in Bikram Sambat (BS: Nepali calendar), for example 15 Shrawan 2083.",
-      "uiTargets": [
-        "01 · The basics",
-        "Memo details",
-        "Department",
-        "Date"
-      ]
+      "uiTargets": ["01 · The basics", "Memo details", "Department", "Date"]
     },
     {
       "id": "write-subject-body",
       "title": "Write Subject, Body, and optional Closing",
       "summary": "Type a Subject (required, up to 200 characters), Body (up to 10,000 characters), and optional Closing (up to 1,000 characters). Watch the Live preview update as you type.",
-      "uiTargets": [
-        "Subject",
-        "Body",
-        "Closing",
-        "Live preview"
-      ]
+      "uiTargets": ["Subject", "Body", "Closing", "Live preview"]
     },
     {
       "id": "choose-signers",
@@ -96,38 +74,25 @@
       "id": "preview-paper",
       "title": "Optional: download or print the preview",
       "summary": "Use the footer Download preview as PDF icon or Print preview icon to check the letterhead paper before saving.",
-      "uiTargets": [
-        "Download preview as PDF",
-        "Print preview"
-      ]
+      "uiTargets": ["Download preview as PDF", "Print preview"]
     },
     {
       "id": "click-next",
       "title": "Click Next to save the memo",
       "summary": "Click Next. Business OS creates the memo with a MEMO-… number, clears the working copy, and opens /memos/[id].",
-      "uiTargets": [
-        "Next",
-        "Saving"
-      ]
+      "uiTargets": ["Next", "Saving"]
     },
     {
       "id": "check-approval-route",
       "title": "Review the Approval route",
       "summary": "On /memos/[id], read the Approval route panel and Memo preview. If a step shows \"No one can approve step N yet.\", change the named people or ask an administrator to fix the workflow.",
-      "uiTargets": [
-        "Approval route",
-        "Memo",
-        "No one can approve step 1 yet."
-      ]
+      "uiTargets": ["Approval route", "Memo", "No one can approve step 1 yet."]
     },
     {
       "id": "submit-memo",
       "title": "Submit for approval and confirm",
       "summary": "Click Submit for approval in the header, then confirm Submit for approval in the \"Submit for approval?\" dialog (\"The memo will be locked while it is in review.\").",
-      "uiTargets": [
-        "Submit for approval",
-        "Submit for approval?"
-      ]
+      "uiTargets": ["Submit for approval", "Submit for approval?"]
     }
   ],
   "outcome": {

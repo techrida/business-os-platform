@@ -7,13 +7,37 @@
     "type": "overview",
     "app": "workspace",
     "module": "getting-started",
-    "roles": ["all-staff", "founder", "management", "finance", "accountant", "sales", "procurement", "warehouse", "pmo", "operations_head", "operations_officer", "hr"],
+    "roles": [
+      "all-staff",
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "procurement",
+      "warehouse",
+      "pmo",
+      "operations_head",
+      "operations_officer",
+      "hr"
+    ],
     "estimatedMinutes": 5,
     "appRoute": "/inbox",
     "sidebarPath": "Work → Inbox",
     "permissions": [],
     "prerequisites": [],
-    "keywords": ["maker-checker", "approvals", "Inbox", "separation of duties", "SoD", "approve", "return", "reject", "delegation", "threshold"],
+    "keywords": [
+      "maker-checker",
+      "approvals",
+      "Inbox",
+      "separation of duties",
+      "SoD",
+      "approve",
+      "return",
+      "reject",
+      "delegation",
+      "threshold"
+    ],
     "lastVerified": "2026-12-21",
     "order": 4,
     "status": "published",
@@ -25,25 +49,120 @@
     "connectsTo": "Quotations, purchase requests and commitments, vendor bills, payment requests, invoices, credit and debit notes, project budgets and change requests, UAT waivers, timesheets, contracts, memos and some ledger settings changes."
   },
   "stateFlow": [
-    { "label": "Prepared / Draft", "tone": "neutral", "branch": "main", "note": "The maker edits the document before submitting." },
-    { "label": "Submitted", "tone": "info", "branch": "main", "note": "Approval snapshot frozen; the route shows its steps in order." },
-    { "label": "Pending — active step", "tone": "warning", "branch": "main", "note": "Only the active approver can decide. Others see who it is waiting for." },
-    { "label": "Approved", "tone": "success", "branch": "main", "note": "Last step approved; the document moves to its next state (sent, payable, issued-ready, etc.)." },
-    { "label": "Returned for changes", "tone": "warning", "branch": "exception", "note": "Required reason; the maker edits and resubmits." },
-    { "label": "Rejected", "tone": "error", "branch": "exception", "note": "Required reason; approval ends and the reason stays in the audit trail." },
-    { "label": "Blocked — no eligible approver", "tone": "error", "branch": "exception", "note": "The route cannot proceed; admins are notified and a configured Founder reroute may apply." }
+    {
+      "label": "Prepared / Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "The maker edits the document before submitting."
+    },
+    {
+      "label": "Submitted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Approval snapshot frozen; the route shows its steps in order."
+    },
+    {
+      "label": "Pending — active step",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Only the active approver can decide. Others see who it is waiting for."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Last step approved; the document moves to its next state (sent, payable, issued-ready, etc.)."
+    },
+    {
+      "label": "Returned for changes",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Required reason; the maker edits and resubmits."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Required reason; approval ends and the reason stays in the audit trail."
+    },
+    {
+      "label": "Blocked — no eligible approver",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The route cannot proceed; admins are notified and a configured Founder reroute may apply."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission by default. Approves the highest band above NPR 10,00,000 and any amount where allowed." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves above NPR 1,00,000; seconds changed approval workflows before they publish." },
-    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Finance checker: issues invoices and notes, verifies payments and vendor bank accounts, confirms vendor payouts." },
-    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Prepares orders, invoices, bills, payments and allocations; routes still block approving your own work." },
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Drafts and submits quotations; cannot approve their own quotations." },
-    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Runs PR, RFQ and PO work and proposes vendor bank accounts; Finance verifies." },
-    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Records and confirms goods receipts; no default approval rights." },
-    { "role": "operations_head", "view": true, "create": true, "approve": true, "note": "Department-head approver for purchase requests; project and timesheet fallback approver." },
-    { "role": "pmo", "view": true, "create": true, "approve": true, "note": "Accepts handovers, manages projects, reviews customer and vendor verification cases." },
-    { "role": "hr", "view": true, "create": true, "approve": false, "note": "People configuration and self-service; sensitive grants are assigned by the Founder." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission by default. Approves the highest band above NPR 10,00,000 and any amount where allowed."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves above NPR 1,00,000; seconds changed approval workflows before they publish."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Finance checker: issues invoices and notes, verifies payments and vendor bank accounts, confirms vendor payouts."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Prepares orders, invoices, bills, payments and allocations; routes still block approving your own work."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Drafts and submits quotations; cannot approve their own quotations."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Runs PR, RFQ and PO work and proposes vendor bank accounts; Finance verifies."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Records and confirms goods receipts; no default approval rights."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Department-head approver for purchase requests; project and timesheet fallback approver."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Accepts handovers, manages projects, reviews customer and vendor verification cases."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "People configuration and self-service; sensitive grants are assigned by the Founder."
+    }
   ],
   "makerCheckerNote": "The core rule: whoever prepares, edits or submits a document cannot approve it, and when a route requires distinct approvers one person cannot satisfy two steps. Approving is a workflow assignment, not just a role badge.",
   "keyRules": [

@@ -36,20 +36,13 @@
       "id": "open-posting-rules",
       "title": "Open Settings → Finance → Posting rules",
       "summary": "In the sidebar go to Settings → Finance → Posting rules. The Rule sets panel lists existing sets; if none exist the page says No posting rules yet and offers Create from default rules.",
-      "uiTargets": [
-        "Settings → Finance → Posting rules",
-        "Rule sets",
-        "Create from default rules"
-      ]
+      "uiTargets": ["Settings → Finance → Posting rules", "Rule sets", "Create from default rules"]
     },
     {
       "id": "start-a-draft",
       "title": "Create or open a draft",
       "summary": "If there are no sets, click Create from default rules. If an active set exists and no draft is open, click Edit draft to copy it. If a draft is already open, it appears directly or through Edit draft in the header.",
-      "uiTargets": [
-        "Create from default rules",
-        "Edit draft"
-      ],
+      "uiTargets": ["Create from default rules", "Edit draft"],
       "callout": {
         "tone": "info",
         "title": "One draft at a time",
@@ -60,10 +53,7 @@
       "id": "choose-document-kind",
       "title": "Choose the kind of document",
       "summary": "In the Rules panel select a kind of document in the Kind of document selector. The editor shows the rule lines for that document kind.",
-      "uiTargets": [
-        "Rules",
-        "Kind of document"
-      ]
+      "uiTargets": ["Rules", "Kind of document"]
     },
     {
       "id": "edit-rule-lines",
@@ -90,23 +80,13 @@
       "id": "submit-for-approval",
       "title": "Click Submit for approval and choose Starts on",
       "summary": "Click Submit for approval on the draft. In Submit set {version}, pick Starts on (defaults to today) and click Submit. The page reports Rules submitted.",
-      "uiTargets": [
-        "Submit for approval",
-        "Submit set",
-        "Starts on",
-        "Submit",
-        "Rules submitted"
-      ]
+      "uiTargets": ["Submit for approval", "Submit set", "Starts on", "Submit", "Rules submitted"]
     },
     {
       "id": "check-the-result",
       "title": "Check the set status",
       "summary": "While the books are in setup the set takes effect at once. Otherwise its badge shows Waiting for approval and another Finance person approves it in the Inbox; once approved it becomes Active from its Starts on date.",
-      "uiTargets": [
-        "Waiting for approval",
-        "Active",
-        "Approval"
-      ]
+      "uiTargets": ["Waiting for approval", "Active", "Approval"]
     }
   ],
   "outcome": {

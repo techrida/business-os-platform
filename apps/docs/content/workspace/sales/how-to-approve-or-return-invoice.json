@@ -17,7 +17,15 @@
       "You are the approver assigned by the approval workflow and hold approvals.requests.act.",
       "The approval request is in your Inbox (chip Invoices for invoice document types)."
     ],
-    "keywords": ["inbox", "approval", "approve invoice", "return for changes", "reject", "approver", "tax invoice"],
+    "keywords": [
+      "inbox",
+      "approval",
+      "approve invoice",
+      "return for changes",
+      "reject",
+      "approver",
+      "tax invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 23,
     "status": "published",
@@ -46,7 +54,14 @@
       "id": "fill-decision-details",
       "title": "Fill the dialog details",
       "summary": "Approve opens Approve request with an optional Comment. Return for changes needs Reason for return (describe what needs to change). Reject needs Reason for rejection. Confirm with the same-labelled button in the footer; the pending label reads Sending….",
-      "uiTargets": ["Approve request", "Comment", "Return request for changes", "Reason for return", "Reject request", "Reason for rejection"]
+      "uiTargets": [
+        "Approve request",
+        "Comment",
+        "Return request for changes",
+        "Reason for return",
+        "Reject request",
+        "Reason for rejection"
+      ]
     }
   ],
   "outcome": {

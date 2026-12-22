@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 2,
     "appRoute": "/handovers/[id]",
     "sidebarPath": "Projects → Handovers → Handover",
-    "permissions": [
-      "project.handover.decide"
-    ],
+    "permissions": ["project.handover.decide"],
     "prerequisites": [
       "The handover is in Submitted status.",
       "You hold handover decide access and you are the handover's proposed Project Manager."
@@ -52,18 +46,13 @@
       "id": "click-accept",
       "title": "Click Accept Handover",
       "summary": "Accept Handover appears only on submitted handovers for the proposed Project Manager holding decide access.",
-      "uiTargets": [
-        "Accept Handover"
-      ]
+      "uiTargets": ["Accept Handover"]
     },
     {
       "id": "confirm-accept",
       "title": "Confirm in the Accept handover dialog",
       "summary": "The dialog explains \"Accept the checklist and create a draft delivery project.\" Click Accept handover to confirm or Cancel to return.",
-      "uiTargets": [
-        "Accept handover",
-        "Cancel"
-      ],
+      "uiTargets": ["Accept handover", "Cancel"],
       "callout": {
         "tone": "success",
         "title": "Draft project created",

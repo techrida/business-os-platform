@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "warehouse",
-      "operations_officer"
-    ],
+    "roles": ["warehouse", "operations_officer"],
     "estimatedMinutes": 1,
     "appRoute": "/procurement/receipts/[id]",
     "sidebarPath": "Inventory → Receiving → receipt → Confirm receipt",
-    "permissions": [
-      "procurement.receipt.confirm"
-    ],
+    "permissions": ["procurement.receipt.confirm"],
     "prerequisites": [
       "Goods: you hold procurement.receipt.confirm. Service: you raised the purchase request or hold Warehouse access.",
       "The receipt is Draft and the PO is still Issued or Partly received."
@@ -39,20 +34,13 @@
       "id": "open-confirm-dialog",
       "title": "Verify the receipt and click Confirm receipt",
       "summary": "On the receipt page check lines, quantities and serial numbers. Click Confirm receipt. The dialog \"Confirm {number}\" explains \"Confirming makes the quantities final: the purchase order then counts them as received. A confirmed receipt cannot be edited, only reversed.\"",
-      "uiTargets": [
-        "Confirm receipt",
-        "Confirm {number}"
-      ]
+      "uiTargets": ["Confirm receipt", "Confirm {number}"]
     },
     {
       "id": "confirm-and-done",
       "title": "Confirm and click Done",
       "summary": "Click Confirm receipt in the dialog and then Done. The done message reads \"The receipt was confirmed. The purchase order now counts what arrived, and the quantities are final.\" The page refreshes with the Confirmed badge and confirmed time.",
-      "uiTargets": [
-        "Confirm receipt",
-        "Done",
-        "Confirmed"
-      ]
+      "uiTargets": ["Confirm receipt", "Done", "Confirmed"]
     }
   ],
   "outcome": {

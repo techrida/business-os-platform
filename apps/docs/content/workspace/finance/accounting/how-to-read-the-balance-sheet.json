@@ -17,7 +17,17 @@
       "An active balance sheet layout exists under Settings → Report layouts.",
       "Journals have been posted up to the chosen date."
     ],
-    "keywords": ["balance sheet", "assets", "liabilities", "equity", "as of", "compare", "export CSV", "NPR", "BS date"],
+    "keywords": [
+      "balance sheet",
+      "assets",
+      "liabilities",
+      "equity",
+      "as of",
+      "compare",
+      "export CSV",
+      "NPR",
+      "BS date"
+    ],
     "lastVerified": "2026-12-22",
     "order": 183,
     "status": "published",

@@ -12,9 +12,7 @@
     "appRoute": "/",
     "sidebarPath": "Workspace header → Notifications bell",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Workspace."
-    ],
+    "prerequisites": ["You are signed in to the Workspace."],
     "keywords": ["notifications", "bell", "unread dot", "mark all read", "notifications panel"],
     "lastVerified": "2026-12-21",
     "order": 462,

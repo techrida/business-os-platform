@@ -10,13 +10,7 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "accountant",
-      "finance",
-      "warehouse",
-      "founder"
-    ],
+    "roles": ["procurement", "accountant", "finance", "warehouse", "founder"],
     "estimatedMinutes": 1,
     "appRoute": "/procurement/orders/[id]",
     "sidebarPath": "Purchasing → Purchase orders → Versions",
@@ -46,19 +40,13 @@
       "id": "open-versions",
       "title": "Open the Versions panel on the PO",
       "summary": "Open the purchase order and find Versions. Versions are newest first and the active one carries the Current badge, with columns Version, Why, Total, Total in NPR, Band, Issued and View PDF.",
-      "uiTargets": [
-        "Versions",
-        "Current",
-        "View PDF"
-      ]
+      "uiTargets": ["Versions", "Current", "View PDF"]
     },
     {
       "id": "view-or-download",
       "title": "Click View PDF to preview, then download",
       "summary": "Click View PDF to preview in-app and use the download action. The filename is {number-with-slashes-as-dashes}-v{version}.pdf, for example PO-2083-84-00001-v1.pdf.",
-      "uiTargets": [
-        "View PDF"
-      ]
+      "uiTargets": ["View PDF"]
     }
   ],
   "outcome": {

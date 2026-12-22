@@ -16,7 +16,15 @@
       "You hold the live expense read grant.",
       "At least one employee reports to you directly, otherwise the Team tab is not found."
     ],
-    "keywords": ["team expenses", "expense claims", "direct reports", "reports", "review", "NPR", "status"],
+    "keywords": [
+      "team expenses",
+      "expense claims",
+      "direct reports",
+      "reports",
+      "review",
+      "NPR",
+      "status"
+    ],
     "lastVerified": "2026-12-22",
     "order": 623,
     "status": "published",

@@ -13,7 +13,16 @@
     "sidebarPath": "Sales → Receivables → Aging",
     "permissions": ["ar.read"],
     "prerequisites": [],
-    "keywords": ["receivables", "aging", "overdue", "days past due", "customer statement", "open items", "advance", "collections"],
+    "keywords": [
+      "receivables",
+      "aging",
+      "overdue",
+      "days past due",
+      "customer statement",
+      "open items",
+      "advance",
+      "collections"
+    ],
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",

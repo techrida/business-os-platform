@@ -27,13 +27,13 @@ node apps/docs/scripts/capture/wave-a-hero.mjs --base-url http://127.0.0.1:3000 
 
 Flags:
 
-| Flag | Default | Purpose |
-|---|---|---|
-| `--only <slug[,slug]>` | all Wave A slugs | Run one or more specific docs (full slug or trailing segment). |
-| `--base-url <url>` | `http://127.0.0.1:3000` | Workspace origin. |
-| `--portal-url <url>` | `http://127.0.0.1:3002` | Portal origin. |
-| `--out-dir <dir>` | `apps/docs/.data/media` | Override media output directory. |
-| `--headed` | off | Watch the browser while capturing. |
+| Flag                   | Default                 | Purpose                                                        |
+| ---------------------- | ----------------------- | -------------------------------------------------------------- |
+| `--only <slug[,slug]>` | all Wave A slugs        | Run one or more specific docs (full slug or trailing segment). |
+| `--base-url <url>`     | `http://127.0.0.1:3000` | Workspace origin.                                              |
+| `--portal-url <url>`   | `http://127.0.0.1:3002` | Portal origin.                                                 |
+| `--out-dir <dir>`      | `apps/docs/.data/media` | Override media output directory.                               |
+| `--headed`             | off                     | Watch the browser while capturing.                             |
 
 Wave A slugs:
 

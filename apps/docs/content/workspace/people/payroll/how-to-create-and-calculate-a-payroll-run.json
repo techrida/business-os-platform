@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "hr",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "hr", "accountant"],
     "estimatedMinutes": 3,
     "appRoute": "/payroll/runs",
     "sidebarPath": "People → Payroll → Runs",
-    "permissions": [
-      "payroll.run.read",
-      "payroll.run.prepare"
-    ],
+    "permissions": ["payroll.run.read", "payroll.run.prepare"],
     "prerequisites": [
       "The month's payroll-input register is locked.",
       "Salaries in force, active components, and band tables exist for the period end date.",
@@ -126,11 +118,7 @@
       "id": "fix-recalculate-or-cancel",
       "title": "Fix the source of any blocker, calculate again, or Cancel the run",
       "summary": "Fix the underlying salary, payroll input, component formula, or example setting and click Calculate again. To abandon a Draft or Calculated run click Cancel run, enter a Reason (up to 500 characters), and confirm; the cancelled run stays in history and frees the month for a new run.",
-      "uiTargets": [
-        "Cancel run",
-        "Cancel this payroll run",
-        "Reason"
-      ]
+      "uiTargets": ["Cancel run", "Cancel this payroll run", "Reason"]
     }
   ],
   "outcome": {

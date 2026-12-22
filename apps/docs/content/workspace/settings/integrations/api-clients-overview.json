@@ -12,10 +12,17 @@
     "appRoute": "/settings/integrations/api-clients",
     "sidebarPath": "Settings → Integrations → API clients",
     "permissions": ["integrations.api_clients.read", "integrations.api_clients.write"],
-    "prerequisites": [
-      "You are signed in with permission to manage API clients (Founder)."
+    "prerequisites": ["You are signed in with permission to manage API clients (Founder)."],
+    "keywords": [
+      "API clients",
+      "API token",
+      "integrations",
+      "client id",
+      "scope",
+      "revoke",
+      "expiry",
+      "rate limit"
     ],
-    "keywords": ["API clients", "API token", "integrations", "client id", "scope", "revoke", "expiry", "rate limit"],
     "lastVerified": "2026-12-21",
     "order": 450,
     "status": "published",
@@ -28,13 +35,40 @@
     "connectsTo": "External systems such as the company website, Business OS public actions, and the audit trail."
   },
   "stateFlow": [
-    { "label": "Active", "tone": "success", "branch": "main", "note": "Token accepted for the ticked actions until expiry or revocation." },
-    { "label": "Expired", "tone": "neutral", "branch": "exception", "note": "Reached the chosen expiry time; token is refused." },
-    { "label": "Revoked", "tone": "error", "branch": "exception", "note": "Revoked with a timestamp; requests refused from then on." }
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Token accepted for the ticked actions until expiry or revocation."
+    },
+    {
+      "label": "Expired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Reached the chosen expiry time; token is refused."
+    },
+    {
+      "label": "Revoked",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Revoked with a timestamp; requests refused from then on."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can create, inspect, and revoke API clients." },
-    { "role": "management", "view": false, "create": false, "approve": false, "note": "API client settings require integration permission." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can create, inspect, and revoke API clients."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "API client settings require integration permission."
+    }
   ],
   "keyRules": [
     {

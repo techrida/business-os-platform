@@ -16,7 +16,14 @@
       "You are signed in with permission to manage performance settings.",
       "You have decided the rating scale, sections, and questions for the review."
     ],
-    "keywords": ["performance template", "review questions", "rating scale", "publish version", "new version", "manager evaluation"],
+    "keywords": [
+      "performance template",
+      "review questions",
+      "rating scale",
+      "publish version",
+      "new version",
+      "manager evaluation"
+    ],
     "lastVerified": "2026-12-21",
     "order": 430,
     "status": "published",
@@ -34,7 +41,18 @@
       "id": "build-template",
       "title": "Enter the name, scale, goals, sections, and questions",
       "summary": "In the New template panel, enter Name. In the template editor set the rating scale lowest and highest labels and goals. Add a section title, then add questions with Question, Answered by (Self-review, Manager evaluation, or Project manager feedback), Type (Rating or Text), and optional Weight. Use the add and remove controls and Add section as needed.",
-      "uiTargets": ["New template", "Name", "Rating scale", "Goals", "Section title", "Question", "Answered by", "Type", "Weight", "Add section"]
+      "uiTargets": [
+        "New template",
+        "Name",
+        "Rating scale",
+        "Goals",
+        "Section title",
+        "Question",
+        "Answered by",
+        "Type",
+        "Weight",
+        "Add section"
+      ]
     },
     {
       "id": "save-template",

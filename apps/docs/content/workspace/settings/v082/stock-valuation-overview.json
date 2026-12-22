@@ -12,9 +12,7 @@
     "appRoute": "/settings/stock-valuation",
     "sidebarPath": "Settings → Finance → Stock valuation",
     "permissions": ["gl.books.manage"],
-    "prerequisites": [
-      "You are signed in with permission to manage the accounting books."
-    ],
+    "prerequisites": ["You are signed in with permission to manage the accounting books."],
     "keywords": [
       "stock valuation",
       "start date",

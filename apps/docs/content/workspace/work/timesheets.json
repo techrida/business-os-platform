@@ -6,14 +6,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "finance",
-      "pmo",
-      "operations_head",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "finance", "pmo", "operations_head", "founder"],
     "lastVerified": "2026-12-21",
     "order": 150,
     "status": "published",
@@ -22,12 +15,7 @@
     "estimatedMinutes": 5,
     "appRoute": "/timesheets",
     "sidebarPath": "Work → Timesheets",
-    "permissions": [
-      "timesheet.read",
-      "timesheet.write",
-      "timesheet.submit",
-      "timesheet.cost.read"
-    ],
+    "permissions": ["timesheet.read", "timesheet.write", "timesheet.submit", "timesheet.cost.read"],
     "prerequisites": [
       "Your role grants timesheet.read. timesheet.write lets you log time and timesheet.submit lets you send entries for approval."
     ],

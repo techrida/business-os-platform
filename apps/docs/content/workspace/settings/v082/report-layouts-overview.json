@@ -12,9 +12,7 @@
     "appRoute": "/settings/report-layouts",
     "sidebarPath": "Settings → Finance → Report layouts",
     "permissions": ["settings.finance.write", "gl.report.read"],
-    "prerequisites": [
-      "You are signed in with access to report layouts."
-    ],
+    "prerequisites": ["You are signed in with access to report layouts."],
     "keywords": [
       "report layouts",
       "profit and loss",

@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]/uat",
     "sidebarPath": "Projects → Project → UAT",
-    "permissions": [
-      "uat.waiver.request"
-    ],
+    "permissions": ["uat.waiver.request"],
     "prerequisites": [
       "The package has at least one open critical observation.",
       "You hold UAT waiver request access on an open project and have a reason ready."
@@ -42,26 +36,19 @@
       "id": "click-request-waiver",
       "title": "Click Request Management waiver",
       "summary": "On the package panel click Request Management waiver. The button appears for waiver-capable users when at least one open critical observation exists.",
-      "uiTargets": [
-        "Request Management waiver"
-      ]
+      "uiTargets": ["Request Management waiver"]
     },
     {
       "id": "select-observations",
       "title": "Tick the critical observations to waive",
       "summary": "The dialog is titled Request Management waiver with the description \"Choose the critical observations to waive.\" Only open critical observations are listed, all selected by default; uncheck any you are not waiving.",
-      "uiTargets": [
-        "critical observations",
-        "checkboxes"
-      ]
+      "uiTargets": ["critical observations", "checkboxes"]
     },
     {
       "id": "enter-reason",
       "title": "Enter the waiver reason",
       "summary": "Reason is required (maximum 2,000 characters, placeholder \"Explain why these observations can be waived\"). The dialog notes that Management approves, plus Founder when contract value is above NPR 10,00,000.00, and that an approved waiver unblocks closure and UAT billing.",
-      "uiTargets": [
-        "Reason"
-      ],
+      "uiTargets": ["Reason"],
       "callout": {
         "tone": "info",
         "title": "Approval routing",
@@ -72,10 +59,7 @@
       "id": "submit-waiver-request",
       "title": "Click Request waiver",
       "summary": "Confirm with Request waiver (disabled until at least one observation and a reason are provided). The toast says \"Management waiver requested.\"",
-      "uiTargets": [
-        "Request waiver",
-        "Cancel"
-      ]
+      "uiTargets": ["Request waiver", "Cancel"]
     }
   ],
   "outcome": {

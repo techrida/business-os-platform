@@ -10,19 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder",
-      "management",
-      "finance"
-    ],
+    "roles": ["accountant", "founder", "management", "finance"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/bills/[id]",
     "sidebarPath": "Purchasing → Bills → Submit for approval",
-    "permissions": [
-      "payables.bill.enter",
-      "approvals.requests.act"
-    ],
+    "permissions": ["payables.bill.enter", "approvals.requests.act"],
     "prerequisites": [
       "You hold payables.bill.enter to submit.",
       "The bill is submittable: Matched in matching, or Exception pending with Exception approved, or No order in draft/matching.",
@@ -44,33 +36,19 @@
       "id": "check-and-open-submit",
       "title": "Check Totals, Lines and Match, then click Submit for approval",
       "summary": "Review the bill, then click Submit for approval. The \"Submit {bill}\" dialog explains \"Sends the bill to its approvers. You cannot approve a bill you keyed in. Once submitted, the bill can no longer be matched or changed.\"",
-      "uiTargets": [
-        "Totals",
-        "Lines",
-        "Match",
-        "Submit for approval",
-        "Submit {bill}"
-      ]
+      "uiTargets": ["Totals", "Lines", "Match", "Submit for approval", "Submit {bill}"]
     },
     {
       "id": "confirm-submit",
       "title": "Confirm Submit for approval",
       "summary": "Click Submit for approval in the dialog. The done message reads \"The bill was sent for approval. It is approved in the approvals inbox, by someone other than the person who keyed it in.\" Close the dialog.",
-      "uiTargets": [
-        "Submit for approval",
-        "Done"
-      ]
+      "uiTargets": ["Submit for approval", "Done"]
     },
     {
       "id": "approver-decides-in-inbox",
       "title": "Approver decides in Work → Inbox",
       "summary": "The approver opens Work → Inbox, finds the approval request and uses Approve (with an optional comment), Return for changes or Reject in /inbox/[id].",
-      "uiTargets": [
-        "Work → Inbox",
-        "Approve",
-        "Return for changes",
-        "Reject"
-      ]
+      "uiTargets": ["Work → Inbox", "Approve", "Return for changes", "Reject"]
     }
   ],
   "outcome": {

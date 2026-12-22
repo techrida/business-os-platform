@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 4,
     "appRoute": "/payments",
     "sidebarPath": "Billing -> Payments",
@@ -19,14 +16,7 @@
       "You are signed in to the Customer Portal.",
       "Submitting a payment requires an account enabled to submit payments."
     ],
-    "keywords": [
-      "payments",
-      "proof of payment",
-      "bank slip",
-      "TDS",
-      "verification",
-      "receipt"
-    ],
+    "keywords": ["payments", "proof of payment", "bank slip", "TDS", "verification", "receipt"],
     "lastVerified": "2026-12-21",
     "order": 90,
     "status": "published",

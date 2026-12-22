@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 4,
     "appRoute": "/vendor/bills/new",
     "sidebarPath": "Bills",
@@ -18,13 +16,7 @@
       "Your vendor account is fully approved.",
       "Your invoice file is ready as a PDF or picture up to 25 MB."
     ],
-    "keywords": [
-      "submit bill",
-      "vendor bill",
-      "invoice",
-      "purchase order",
-      "vendor portal"
-    ],
+    "keywords": ["submit bill", "vendor bill", "invoice", "purchase order", "vendor portal"],
     "lastVerified": "2026-12-21",
     "order": 240,
     "status": "published",
@@ -36,73 +28,49 @@
       "id": "open-bills",
       "title": "Open Bills",
       "summary": "Select Bills in the top bar, or open a billable purchase order and select Submit a bill.",
-      "uiTargets": [
-        "Bills",
-        "Submit a bill"
-      ]
+      "uiTargets": ["Bills", "Submit a bill"]
     },
     {
       "id": "start-bill",
       "title": "Select Submit a bill",
       "summary": "On Your bills, select Submit a bill to open the form.",
-      "uiTargets": [
-        "Submit a bill"
-      ]
+      "uiTargets": ["Submit a bill"]
     },
     {
       "id": "upload-bill",
       "title": "Upload Your bill",
       "summary": "Under Your bill, upload the invoice as one PDF or picture (PNG, JPEG, or WebP), up to 25 MB.",
-      "uiTargets": [
-        "Your bill"
-      ]
+      "uiTargets": ["Your bill"]
     },
     {
       "id": "fill-invoice-details",
       "title": "Fill the invoice details",
       "summary": "Enter Your invoice number (up to 64 characters) and confirm Invoice date (today or earlier).",
-      "uiTargets": [
-        "Your invoice number",
-        "Invoice date"
-      ]
+      "uiTargets": ["Your invoice number", "Invoice date"]
     },
     {
       "id": "choose-currency-total",
       "title": "Choose Currency and enter the total",
       "summary": "Choose an enabled Currency and enter Total on your invoice. The page notes that the company checks it against its records.",
-      "uiTargets": [
-        "Currency",
-        "Total on your invoice"
-      ]
+      "uiTargets": ["Currency", "Total on your invoice"]
     },
     {
       "id": "link-purchase-order",
       "title": "Optionally choose a Purchase order",
       "summary": "Choose one of your purchase orders, for example PO-2083-0012 (NPR ...), or leave Not linked to an order. Select Submit bill.",
-      "uiTargets": [
-        "Purchase order",
-        "Not linked to an order",
-        "Submit bill"
-      ]
+      "uiTargets": ["Purchase order", "Not linked to an order", "Submit bill"]
     },
     {
       "id": "check-submission",
       "title": "Check the confirmation alert",
       "summary": "The page shows We received your bill. Our team will check it, and it will appear in your bills once we have entered it.",
-      "uiTargets": [
-        "We received your bill."
-      ]
+      "uiTargets": ["We received your bill."]
     },
     {
       "id": "wait-for-entry",
       "title": "Wait for the bill to appear in Your bills",
       "summary": "Once the company checks and enters the bill, it appears in Your bills with status Received, then Being checked, and later Approved for payment or Rejected.",
-      "uiTargets": [
-        "Your bills",
-        "Received",
-        "Being checked",
-        "Approved for payment"
-      ]
+      "uiTargets": ["Your bills", "Received", "Being checked", "Approved for payment"]
     }
   ],
   "outcome": {

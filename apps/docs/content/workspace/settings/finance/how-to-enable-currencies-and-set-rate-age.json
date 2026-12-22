@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 1,
     "appRoute": "/settings/currencies",
     "sidebarPath": "Settings → Finance → Currencies and exchange rates",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [
       "You are signed in as Founder or another holder of the settings write permission; Finance users with only the exchange-rate permission do not see this card."
     ],
@@ -39,10 +35,7 @@
       "id": "open-currencies",
       "title": "Open Settings → Finance → Currencies and exchange rates",
       "summary": "In the Finance settings group choose Currencies and exchange rates. As a Founder you see the Currencies card above the Exchange rates panel.",
-      "uiTargets": [
-        "Settings → Finance → Currencies and exchange rates",
-        "Currencies"
-      ]
+      "uiTargets": ["Settings → Finance → Currencies and exchange rates", "Currencies"]
     },
     {
       "id": "choose-currencies-and-age",

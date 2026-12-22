@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 1,
     "appRoute": "/payments",
     "sidebarPath": "Billing -> Payments",
@@ -37,52 +34,31 @@
       "id": "open-payments",
       "title": "Open Billing and the Payments tab",
       "summary": "Select Billing in the top bar and choose the Payments tab.",
-      "uiTargets": [
-        "Billing",
-        "Payments"
-      ]
+      "uiTargets": ["Billing", "Payments"]
     },
     {
       "id": "read-table",
       "title": "Read the payment table",
       "summary": "Review columns Received, Receipt, Method, Reference, Amount, and Status. A receipt number appears once a payment is verified.",
-      "uiTargets": [
-        "Received",
-        "Receipt",
-        "Method",
-        "Reference",
-        "Amount",
-        "Status"
-      ]
+      "uiTargets": ["Received", "Receipt", "Method", "Reference", "Amount", "Status"]
     },
     {
       "id": "filter-payments",
       "title": "Search or filter by status",
       "summary": "Use Search payments or the Status filter (All statuses, Awaiting verification, Verified, Not accepted, Withdrawn, Reversed).",
-      "uiTargets": [
-        "Search payments",
-        "Status"
-      ]
+      "uiTargets": ["Search payments", "Status"]
     },
     {
       "id": "read-rejection",
       "title": "Read a rejection reason if shown",
       "summary": "If a payment shows Not accepted and the company shared a reason, read Rejection reason: {text} under the badge.",
-      "uiTargets": [
-        "Not accepted",
-        "Rejection reason"
-      ]
+      "uiTargets": ["Not accepted", "Rejection reason"]
     },
     {
       "id": "check-invoice",
       "title": "Open the related invoice",
       "summary": "Go to Billing -> Invoices and open the invoice to see whether it shows Paid or Partly paid and the new Amount open.",
-      "uiTargets": [
-        "Invoices",
-        "Paid",
-        "Partly paid",
-        "Amount open"
-      ]
+      "uiTargets": ["Invoices", "Paid", "Partly paid", "Amount open"]
     }
   ],
   "outcome": {

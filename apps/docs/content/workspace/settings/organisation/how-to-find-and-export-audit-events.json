@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "accountant",
-      "finance"
-    ],
+    "roles": ["founder", "management", "accountant", "finance"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/audit",
     "sidebarPath": "Settings → Organisation → Audit log",
-    "permissions": [
-      "audit.read",
-      "audit.export"
-    ],
+    "permissions": ["audit.read", "audit.export"],
     "prerequisites": [
       "Your account holds the audit read permission.",
       "Exporting CSV also needs the live audit export grant."
@@ -44,10 +36,7 @@
       "id": "open-audit-log",
       "title": "Open Settings → Organisation → Audit log",
       "summary": "In the Organisation settings group choose Audit log. Events load newest first with columns When, Who, Action, Record and Summary.",
-      "uiTargets": [
-        "Settings → Organisation → Audit log",
-        "Audit log"
-      ]
+      "uiTargets": ["Settings → Organisation → Audit log", "Audit log"]
     },
     {
       "id": "filter-events",
@@ -66,21 +55,13 @@
       "id": "open-event-detail",
       "title": "Click a When cell to open the event detail",
       "summary": "Open the event to review facts (Record, Summary, Network address, Request id) and the AuditEventDiff showing before and after values. If a record history link is permitted you can jump to that record's full history.",
-      "uiTargets": [
-        "When",
-        "AuditEventDiff",
-        "Record history"
-      ]
+      "uiTargets": ["When", "AuditEventDiff", "Record history"]
     },
     {
       "id": "export-audit-csv",
       "title": "Click Export CSV to export the filtered events",
       "summary": "Back on the list click Export CSV. The page posts the filters to /settings/audit/export and downloads the CSV (Comma-Separated Values) file. The export itself is recorded as an audit event. Use Show older events to page back and Back to the newest to return.",
-      "uiTargets": [
-        "Export CSV",
-        "Show older events",
-        "Back to the newest"
-      ],
+      "uiTargets": ["Export CSV", "Show older events", "Back to the newest"],
       "callout": {
         "tone": "info",
         "title": "Every export is audited",

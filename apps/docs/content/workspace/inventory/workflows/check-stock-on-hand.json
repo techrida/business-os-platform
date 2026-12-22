@@ -22,11 +22,7 @@
     "estimatedMinutes": 3,
     "appRoute": "/inventory/stock",
     "sidebarPath": "Inventory → Stock → On hand",
-    "permissions": [
-      "inventory.stock.read",
-      "catalogue.read",
-      "inventory.cost.read"
-    ],
+    "permissions": ["inventory.stock.read", "catalogue.read", "inventory.cost.read"],
     "prerequisites": [
       "Warehouses exist and stock has been received or posted.",
       "You hold stock read access; category filtering also needs catalogue read access."
@@ -51,46 +47,31 @@
       "id": "open-on-hand",
       "title": "Open Inventory → Stock → On hand",
       "summary": "In the left sidebar, open the Inventory group, choose Stock, and stay on the On hand tab.",
-      "uiTargets": [
-        "Inventory → Stock",
-        "On hand"
-      ]
+      "uiTargets": ["Inventory → Stock", "On hand"]
     },
     {
       "id": "search-stock",
       "title": "Search by item code, name or batch",
       "summary": "Type in Search stock (placeholder \"Item code, name or batch\"). Results narrow immediately and the search value is written to the URL.",
-      "uiTargets": [
-        "Search stock"
-      ]
+      "uiTargets": ["Search stock"]
     },
     {
       "id": "pick-warehouses",
       "title": "Pick one or more warehouses",
       "summary": "Use the Warehouse multi-select. Options show \"{code} {name}\" and the all-option is All warehouses. Location choices narrow to the selected warehouses.",
-      "uiTargets": [
-        "Warehouse",
-        "All warehouses"
-      ]
+      "uiTargets": ["Warehouse", "All warehouses"]
     },
     {
       "id": "narrow-location-category",
       "title": "Narrow by location or category",
       "summary": "Optionally pick Location (label \"{warehouse code} {location code}\", all option All locations) and Category (all option All categories, shown only with catalogue read access).",
-      "uiTargets": [
-        "Location",
-        "All locations",
-        "Category",
-        "All categories"
-      ]
+      "uiTargets": ["Location", "All locations", "Category", "All categories"]
     },
     {
       "id": "toggle-zero-stock",
       "title": "Keep Only items with stock checked, or uncheck it",
       "summary": "The checkbox is on by default and hides zero-quantity lines. Uncheck it to include zero rows; the URL adds onlyAvailable=false.",
-      "uiTargets": [
-        "Only items with stock"
-      ],
+      "uiTargets": ["Only items with stock"],
       "callout": {
         "tone": "info",
         "title": "Filters save in the URL",
@@ -101,12 +82,7 @@
       "id": "read-quantities",
       "title": "Read On hand, Reserved and Available",
       "summary": "Available equals on hand minus reserved, counted in storage locations only. Cost readers also see the Value column.",
-      "uiTargets": [
-        "On hand",
-        "Reserved",
-        "Available",
-        "Value"
-      ],
+      "uiTargets": ["On hand", "Reserved", "Available", "Value"],
       "callout": {
         "tone": "warning",
         "title": "Non-storage locations",
@@ -117,11 +93,7 @@
       "id": "drill-into-movements",
       "title": "Click an item code to open its ledger",
       "summary": "The item code links to /inventory/movements with that item selected. Use Clear filters in the empty state or the pager to reset or move pages.",
-      "uiTargets": [
-        "Item code link",
-        "Clear filters",
-        "Stock pages"
-      ]
+      "uiTargets": ["Item code link", "Clear filters", "Stock pages"]
     }
   ],
   "outcome": {

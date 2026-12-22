@@ -16,7 +16,14 @@
       "A verified payment has a live allocation that is not itself a reversal and has not already been reversed.",
       "You hold payment.allocate (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["deallocate", "reverse allocation", "allocation history", "reversal row", "invoice balance", "advance"],
+    "keywords": [
+      "deallocate",
+      "reverse allocation",
+      "allocation history",
+      "reversal row",
+      "invoice balance",
+      "advance"
+    ],
     "lastVerified": "2026-12-21",
     "order": 45,
     "status": "published",

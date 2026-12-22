@@ -13,7 +13,15 @@
     "sidebarPath": "Finance → Payments → Payables aging",
     "permissions": ["ap.read"],
     "prerequisites": [],
-    "keywords": ["payables aging", "accounts payable", "aging buckets", "vendor statement", "NPR", "CSV", "advances"],
+    "keywords": [
+      "payables aging",
+      "accounts payable",
+      "aging buckets",
+      "vendor statement",
+      "NPR",
+      "CSV",
+      "advances"
+    ],
     "lastVerified": "2026-12-22",
     "order": 630,
     "status": "published",

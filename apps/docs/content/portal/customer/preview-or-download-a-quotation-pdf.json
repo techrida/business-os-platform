@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 1,
     "appRoute": "/quotations/[id]",
     "sidebarPath": "Quotations",
@@ -19,12 +16,7 @@
       "You are signed in to the Customer Portal.",
       "The quotation has a PDF copy available."
     ],
-    "keywords": [
-      "quotation PDF",
-      "download quotation",
-      "preview PDF",
-      "customer portal"
-    ],
+    "keywords": ["quotation PDF", "download quotation", "preview PDF", "customer portal"],
     "lastVerified": "2026-12-21",
     "order": 230,
     "status": "published",
@@ -36,35 +28,25 @@
       "id": "open-quotation",
       "title": "Open the quotation",
       "summary": "Select Quotations in the top bar and choose the quotation number.",
-      "uiTargets": [
-        "Quotations",
-        "Quotation number"
-      ]
+      "uiTargets": ["Quotations", "Quotation number"]
     },
     {
       "id": "view-pdf",
       "title": "Select View PDF",
       "summary": "Beside the file name and SHA-256 fingerprint, select View PDF to open the in-page document preview dialog.",
-      "uiTargets": [
-        "View PDF"
-      ]
+      "uiTargets": ["View PDF"]
     },
     {
       "id": "use-preview",
       "title": "Read or download from the preview",
       "summary": "Scroll through the pages inside the dialog. Select Download to save the file, or close the dialog with the close control.",
-      "uiTargets": [
-        "Download",
-        "Close preview"
-      ]
+      "uiTargets": ["Download", "Close preview"]
     },
     {
       "id": "download-directly",
       "title": "Or download from the page header",
       "summary": "Select Download beside View PDF to save the PDF directly without opening the preview.",
-      "uiTargets": [
-        "Download"
-      ]
+      "uiTargets": ["Download"]
     }
   ],
   "outcome": {

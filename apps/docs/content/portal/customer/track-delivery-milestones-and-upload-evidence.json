@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 3,
     "appRoute": "/milestones",
     "sidebarPath": "Projects -> Milestones",
@@ -37,56 +34,37 @@
       "id": "open-milestones",
       "title": "Open the Milestones tab",
       "summary": "Select Projects in the top bar and choose the Milestones tab.",
-      "uiTargets": [
-        "Projects",
-        "Milestones"
-      ]
+      "uiTargets": ["Projects", "Milestones"]
     },
     {
       "id": "review-project-cards",
       "title": "Review the project delivery milestones",
       "summary": "Under Project delivery milestones, review each project card with its status badge, completion percentage, milestones, deliverables, and due dates.",
-      "uiTargets": [
-        "Project delivery milestones",
-        "Sign off"
-      ]
+      "uiTargets": ["Project delivery milestones", "Sign off"]
     },
     {
       "id": "sign-off-milestone",
       "title": "Sign off a milestone if ready",
       "summary": "Select Sign off on a milestone that needs your acceptance and complete the Sign off milestone dialog with sign-off evidence.",
-      "uiTargets": [
-        "Sign off milestone"
-      ]
+      "uiTargets": ["Sign off milestone"]
     },
     {
       "id": "upload-evidence",
       "title": "Select Upload evidence under Shared files",
       "summary": "On the project card, select Upload evidence to open the Upload evidence dialog for that project.",
-      "uiTargets": [
-        "Shared files",
-        "Upload evidence"
-      ]
+      "uiTargets": ["Shared files", "Upload evidence"]
     },
     {
       "id": "share-evidence",
       "title": "Upload the delivery evidence and share it",
       "summary": "Under Delivery evidence, upload the file and wait for the check to pass, then select Share evidence. The button shows Sharing... and a toast says Delivery evidence shared.",
-      "uiTargets": [
-        "Delivery evidence",
-        "Share evidence",
-        "Delivery evidence shared."
-      ]
+      "uiTargets": ["Delivery evidence", "Share evidence", "Delivery evidence shared."]
     },
     {
       "id": "open-payment-schedule",
       "title": "Open an order payment schedule",
       "summary": "Scroll to Payment schedule milestones, find the order row with columns Order, Confirmed, Total, and Milestones, and select the order number to see its billing schedule.",
-      "uiTargets": [
-        "Payment schedule milestones",
-        "Order",
-        "Milestones"
-      ]
+      "uiTargets": ["Payment schedule milestones", "Order", "Milestones"]
     }
   ],
   "outcome": {

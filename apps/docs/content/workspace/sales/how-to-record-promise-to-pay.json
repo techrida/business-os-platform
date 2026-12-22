@@ -16,7 +16,14 @@
       "The invoice is issued and money is still owed (an open item).",
       "You hold payment.record on the invoice's customer (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["promise to pay", "payment promise", "collection call", "promised date", "missed promise", "collections"],
+    "keywords": [
+      "promise to pay",
+      "payment promise",
+      "collection call",
+      "promised date",
+      "missed promise",
+      "collections"
+    ],
     "lastVerified": "2026-12-21",
     "order": 53,
     "status": "published",

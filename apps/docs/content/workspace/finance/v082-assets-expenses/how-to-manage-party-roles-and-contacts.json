@@ -11,13 +11,29 @@
     "estimatedMinutes": 3,
     "appRoute": "/parties/[id]",
     "sidebarPath": "CRM → Parties → Party",
-    "permissions": ["customer.read", "vendor.read", "partners.read", "customer.write", "vendor.write", "partners.write"],
+    "permissions": [
+      "customer.read",
+      "vendor.read",
+      "partners.read",
+      "customer.write",
+      "vendor.write",
+      "partners.write"
+    ],
     "prerequisites": [
       "You can open the party with a live read grant.",
       "To attach a role you hold the write grant for that role.",
       "To add or edit shared contacts you hold the write grant for at least one role the party already holds."
     ],
-    "keywords": ["party roles", "attach role", "shared contacts", "main contact", "billing", "procurement", "portal contact", "readiness"],
+    "keywords": [
+      "party roles",
+      "attach role",
+      "shared contacts",
+      "main contact",
+      "billing",
+      "procurement",
+      "portal contact",
+      "readiness"
+    ],
     "lastVerified": "2026-12-22",
     "order": 642,
     "status": "published",
@@ -47,7 +63,16 @@
       "id": "add-or-edit-a-shared-contact",
       "title": "Add a contact or edit an existing one",
       "summary": "In the Contacts panel use Add contact, or click Edit {name} on a contact row to open its editor. Fill in the fields, flags and channels, then click Add contact or Save contact. The page confirms \"Contact added.\" or \"Contact saved.\"",
-      "uiTargets": ["Contacts", "Add contact", "Edit", "Save contact", "Main contact", "Receives billing", "Receives procurement", "Portal contact"]
+      "uiTargets": [
+        "Contacts",
+        "Add contact",
+        "Edit",
+        "Save contact",
+        "Main contact",
+        "Receives billing",
+        "Receives procurement",
+        "Portal contact"
+      ]
     }
   ],
   "outcome": {

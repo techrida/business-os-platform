@@ -12,10 +12,16 @@
     "appRoute": "/settings/inventory/rules",
     "sidebarPath": "Settings → Inventory → Stock rules",
     "permissions": ["admin.settings.write"],
-    "prerequisites": [
-      "You are signed in as a Founder with permission to change company settings."
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "stock rules",
+      "stock adjustments",
+      "stock counts",
+      "blind count",
+      "system quantity",
+      "approval",
+      "NPR"
     ],
-    "keywords": ["stock rules", "stock adjustments", "stock counts", "blind count", "system quantity", "approval", "NPR"],
     "lastVerified": "2026-12-21",
     "order": 442,
     "status": "published",
@@ -28,15 +34,53 @@
     "connectsTo": "Stock adjustments, stock counts, Management approvals, and inventory audit history."
   },
   "stateFlow": [
-    { "label": "Loaded", "tone": "neutral", "branch": "main", "note": "Current versions of both cards are shown." },
-    { "label": "Changed", "tone": "info", "branch": "main", "note": "Unsaved changes appear on the Save bar." },
-    { "label": "Saved", "tone": "success", "branch": "main", "note": "Toast confirms Changes saved." },
-    { "label": "Stale conflict", "tone": "error", "branch": "exception", "note": "Reload when someone else saved first." }
+    {
+      "label": "Loaded",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Current versions of both cards are shown."
+    },
+    {
+      "label": "Changed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Unsaved changes appear on the Save bar."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Toast confirms Changes saved."
+    },
+    {
+      "label": "Stale conflict",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Reload when someone else saved first."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can view and change stock rules and reset fields to defaults." },
-    { "role": "warehouse", "view": false, "create": false, "approve": false, "note": "Works within the rules when recording adjustments and counts." },
-    { "role": "management", "view": false, "create": false, "approve": false, "note": "Approves adjustments according to the configured threshold." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can view and change stock rules and reset fields to defaults."
+    },
+    {
+      "role": "warehouse",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Works within the rules when recording adjustments and counts."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Approves adjustments according to the configured threshold."
+    }
   ],
   "keyRules": [
     {

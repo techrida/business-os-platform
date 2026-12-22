@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 40,
     "status": "published",
@@ -17,9 +15,7 @@
     "estimatedMinutes": 3,
     "appRoute": "/me/profile",
     "sidebarPath": "Work → My record → Details",
-    "permissions": [
-      "profile.avatar.write"
-    ],
+    "permissions": ["profile.avatar.write"],
     "prerequisites": [
       "You are signed in to Business OS Workspace or a portal account.",
       "Changing name depends on the organisation setting users.self_profile_edit.",
@@ -44,10 +40,7 @@
       "id": "open-profile-dialog",
       "title": "Open Your profile",
       "summary": "On /me/profile click Name, picture and sign-in, or click the account card in the sidebar. The Your profile dialog opens.",
-      "uiTargets": [
-        "Name, picture and sign-in",
-        "Your profile"
-      ]
+      "uiTargets": ["Name, picture and sign-in", "Your profile"]
     },
     {
       "id": "change-picture",
@@ -65,13 +58,7 @@
       "id": "edit-name",
       "title": "Edit your display name",
       "summary": "Click Edit name, type First name and Last name (each required, up to 200 characters, combined up to 199), and click Save or Cancel.",
-      "uiTargets": [
-        "Edit name",
-        "First name",
-        "Last name",
-        "Save",
-        "Cancel"
-      ]
+      "uiTargets": ["Edit name", "First name", "Last name", "Save", "Cancel"]
     },
     {
       "id": "change-password",
@@ -91,13 +78,7 @@
       "id": "manage-authenticator",
       "title": "Set up, replace, or remove the authenticator app",
       "summary": "Click Set up or Replace and confirm Replace app when replacing. To remove, click Remove and confirm Remove app. Your organisation may block removal of your only second step.",
-      "uiTargets": [
-        "Authenticator app",
-        "Set up",
-        "Replace",
-        "Replace app",
-        "Remove app"
-      ]
+      "uiTargets": ["Authenticator app", "Set up", "Replace", "Replace app", "Remove app"]
     },
     {
       "id": "manage-passkeys-keys",
@@ -116,9 +97,7 @@
       "id": "close-profile",
       "title": "Click Close",
       "summary": "Click Close to leave the dialog. If a security change needed a recent sign-in, Business OS returns you here with ?profile=security and reopens the dialog.",
-      "uiTargets": [
-        "Close"
-      ]
+      "uiTargets": ["Close"]
     }
   ],
   "outcome": {

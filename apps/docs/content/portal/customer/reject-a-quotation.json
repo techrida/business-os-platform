@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/quotations/[id]",
     "sidebarPath": "Quotations",
@@ -19,12 +16,7 @@
       "Your account is enabled to accept or reject quotations.",
       "The quotation shows Awaiting your response and has not expired."
     ],
-    "keywords": [
-      "reject quotation",
-      "decline quote",
-      "customer portal",
-      "rejection reason"
-    ],
+    "keywords": ["reject quotation", "decline quote", "customer portal", "rejection reason"],
     "lastVerified": "2026-12-21",
     "order": 220,
     "status": "published",
@@ -36,43 +28,31 @@
       "id": "open-quotation",
       "title": "Open the quotation you want to decline",
       "summary": "Select Quotations in the top bar and open the quotation awaiting your response.",
-      "uiTargets": [
-        "Quotations"
-      ]
+      "uiTargets": ["Quotations"]
     },
     {
       "id": "open-reject-section",
       "title": "Open Reject this quotation",
       "summary": "In the Your response panel, select the Reject this quotation summary to reveal the reason field.",
-      "uiTargets": [
-        "Your response",
-        "Reject this quotation"
-      ]
+      "uiTargets": ["Your response", "Reject this quotation"]
     },
     {
       "id": "enter-reason",
       "title": "Write why you are rejecting it",
       "summary": "Enter your reason in Why are you rejecting it? Your comment goes to the person who sent the quotation. The reason is required and can be up to 2,000 characters.",
-      "uiTargets": [
-        "Why are you rejecting it?"
-      ]
+      "uiTargets": ["Why are you rejecting it?"]
     },
     {
       "id": "confirm-rejection",
       "title": "Select Reject quotation",
       "summary": "Select Reject quotation. The button shows Rejecting... while your response is sent.",
-      "uiTargets": [
-        "Reject quotation"
-      ]
+      "uiTargets": ["Reject quotation"]
     },
     {
       "id": "check-result",
       "title": "Check the Rejected status",
       "summary": "The page reloads with the Rejected badge and the alert Your response is recorded. Thank you for letting us know.",
-      "uiTargets": [
-        "Rejected",
-        "Your response is recorded. Thank you for letting us know."
-      ]
+      "uiTargets": ["Rejected", "Your response is recorded. Thank you for letting us know."]
     }
   ],
   "outcome": {

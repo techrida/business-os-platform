@@ -16,7 +16,16 @@
       "You can edit the quotation (quotation.draft or canEdit).",
       "For milestone Amount fields in currency, the draft must already be saved with a priced total."
     ],
-    "keywords": ["quotation", "payment terms", "payment schedule", "milestones", "recurring", "time and materials", "BS", "billing"],
+    "keywords": [
+      "quotation",
+      "payment terms",
+      "payment schedule",
+      "milestones",
+      "recurring",
+      "time and materials",
+      "BS",
+      "billing"
+    ],
     "lastVerified": "2026-12-21",
     "order": 34,
     "status": "published",
@@ -45,7 +54,16 @@
       "id": "configure-schedule",
       "title": "Configure the selected billing mode",
       "summary": "Fixed schedule: click Add milestone (up to 12), fill Milestone N label, Percent (0–100, up to 4 decimals) or Amount in currency (press Escape to undo an amount edit), and optional Due when. Watch the N% / 100% allocated status. Time and materials: no milestones. Recurring: set Every (Month, Quarter, Half year, Year), Calendar (BS or AD), Bill (In advance or In arrears), Amount per period, Number of periods, First period starts, and At the end (Do nothing, Remind us, Renew); check Total before VAT.",
-      "uiTargets": ["Add milestone", "Milestone N", "Percent (%)", "Amount", "Due when", "Every", "Calendar", "At the end"]
+      "uiTargets": [
+        "Add milestone",
+        "Milestone N",
+        "Percent (%)",
+        "Amount",
+        "Due when",
+        "Every",
+        "Calendar",
+        "At the end"
+      ]
     },
     {
       "id": "save-draft",

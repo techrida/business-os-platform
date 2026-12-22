@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 3,
     "appRoute": "/no-access",
     "sidebarPath": "Sign-in and access",
@@ -18,15 +15,7 @@
     "prerequisites": [
       "You have a portal invitation or account for the Customer Portal or Vendor Portal."
     ],
-    "keywords": [
-      "sign in",
-      "access",
-      "no access",
-      "offline",
-      "error",
-      "not found",
-      "session"
-    ],
+    "keywords": ["sign in", "access", "no access", "offline", "error", "not found", "session"],
     "lastVerified": "2026-12-21",
     "order": 120,
     "status": "published",

@@ -7,15 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/documents",
     "sidebarPath": "Settings → Company → Document templates",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [],
     "keywords": [
       "document style",

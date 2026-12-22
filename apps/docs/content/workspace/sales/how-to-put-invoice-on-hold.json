@@ -16,7 +16,15 @@
       "The invoice has an open item (money owed) and no open hold already.",
       "You hold receivables.hold.manage (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["hold", "dispute", "on hold", "amount in dispute", "resolve hold", "reminders stop", "receivables"],
+    "keywords": [
+      "hold",
+      "dispute",
+      "on hold",
+      "amount in dispute",
+      "resolve hold",
+      "reminders stop",
+      "receivables"
+    ],
     "lastVerified": "2026-12-21",
     "order": 54,
     "status": "published",

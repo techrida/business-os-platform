@@ -13,7 +13,16 @@
     "sidebarPath": "CRM → Activities",
     "permissions": ["crm.lead.read"],
     "prerequisites": [],
-    "keywords": ["activities", "follow-ups", "call", "meeting", "email", "note", "schedule", "Kathmandu time"],
+    "keywords": [
+      "activities",
+      "follow-ups",
+      "call",
+      "meeting",
+      "email",
+      "note",
+      "schedule",
+      "Kathmandu time"
+    ],
     "lastVerified": "2026-12-21",
     "order": 60,
     "status": "published",
@@ -25,19 +34,80 @@
     "connectsTo": "Leads, Opportunities, and the Activity panels on those records."
   },
   "stateFlow": [
-    { "label": "Planned", "tone": "info", "branch": "main", "note": "Scheduled call, meeting, or email with a due time in Kathmandu time." },
-    { "label": "Overdue", "tone": "warning", "branch": "exception", "note": "Planned follow-up whose due time has passed." },
-    { "label": "Done", "tone": "success", "branch": "main", "note": "Completed follow-up becomes a logged activity in History." },
-    { "label": "Cancelled", "tone": "neutral", "branch": "exception", "note": "Removed from Planned and never shown in History." },
-    { "label": "Logged", "tone": "info", "branch": "main", "note": "Call, meeting, email, or note recorded after it happened." }
+    {
+      "label": "Planned",
+      "tone": "info",
+      "branch": "main",
+      "note": "Scheduled call, meeting, or email with a due time in Kathmandu time."
+    },
+    {
+      "label": "Overdue",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Planned follow-up whose due time has passed."
+    },
+    {
+      "label": "Done",
+      "tone": "success",
+      "branch": "main",
+      "note": "Completed follow-up becomes a logged activity in History."
+    },
+    {
+      "label": "Cancelled",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Removed from Planned and never shown in History."
+    },
+    {
+      "label": "Logged",
+      "tone": "info",
+      "branch": "main",
+      "note": "Call, meeting, email, or note recorded after it happened."
+    }
   ],
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Logs and schedules activities on leads and opportunities in scope." },
-    { "role": "marketing", "view": true, "create": true, "approve": false, "note": "Logs and schedules on own-scope leads." },
-    { "role": "finance", "view": true, "create": true, "approve": false, "note": "Reads the Activities page; logs on own-scope records." },
-    { "role": "accountant", "view": true, "create": true, "approve": false, "note": "Reads the Activities page; logs on own-scope records." },
-    { "role": "pmo", "view": true, "create": false, "approve": false, "note": "Reads activities on own-scope leads and assigned follow-ups." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access across all records." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Logs and schedules activities on leads and opportunities in scope."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Logs and schedules on own-scope leads."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads the Activities page; logs on own-scope records."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reads the Activities page; logs on own-scope records."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads activities on own-scope leads and assigned follow-ups."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access across all records."
+    }
   ],
   "keyRules": [
     {

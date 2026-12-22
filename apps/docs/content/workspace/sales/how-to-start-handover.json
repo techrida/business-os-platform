@@ -17,7 +17,14 @@
       "You hold project.handover.write (Sales over its own deals, PMO across all deals, Founder all).",
       "You have the confirmed order's ID from its page URL /sales-orders/{id}."
     ],
-    "keywords": ["handover", "clean handover", "sales to delivery", "sales order ID", "project", "PMO"],
+    "keywords": [
+      "handover",
+      "clean handover",
+      "sales to delivery",
+      "sales order ID",
+      "project",
+      "PMO"
+    ],
     "lastVerified": "2026-12-21",
     "order": 19,
     "status": "published",

@@ -17,7 +17,15 @@
       "The customer has open invoices or debit notes in the payment's currency.",
       "You hold payment.allocate (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["allocate payment", "allocation", "open invoices", "part payment", "advance", "settlement", "over-allocation"],
+    "keywords": [
+      "allocate payment",
+      "allocation",
+      "open invoices",
+      "part payment",
+      "advance",
+      "settlement",
+      "over-allocation"
+    ],
     "lastVerified": "2026-12-21",
     "order": 44,
     "status": "published",

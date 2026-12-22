@@ -37,22 +37,13 @@
       "id": "open-webhooks",
       "title": "Open Settings → Integrations → Webhooks",
       "summary": "In the sidebar go to Settings → Integrations → Webhooks. The table lists existing webhooks with their events, status and last delivery; with none the page says No webhooks yet.",
-      "uiTargets": [
-        "Settings → Integrations → Webhooks",
-        "No webhooks yet"
-      ]
+      "uiTargets": ["Settings → Integrations → Webhooks", "No webhooks yet"]
     },
     {
       "id": "add-webhook",
       "title": "Click Add webhook and fill the dialog",
       "summary": "Click Add webhook, enter a Name, enter an Address starting with https://, and tick the events under Events to send. Click Add.",
-      "uiTargets": [
-        "Add webhook",
-        "Name",
-        "Address",
-        "Events to send",
-        "Add"
-      ],
+      "uiTargets": ["Add webhook", "Name", "Address", "Events to send", "Add"],
       "callout": {
         "tone": "warning",
         "title": "Copy the signing secret now",
@@ -63,9 +54,7 @@
       "id": "send-test",
       "title": "Click Send test",
       "summary": "On the webhook row click Send test. A test changes nothing and reports whether the endpoint answered. If it fails, check the address and open the delivery log.",
-      "uiTargets": [
-        "Send test"
-      ]
+      "uiTargets": ["Send test"]
     },
     {
       "id": "check-deliveries-and-replay",
@@ -83,13 +72,7 @@
       "id": "pause-resume-or-delete",
       "title": "Pause, resume or delete the webhook",
       "summary": "Click Pause to stop deliveries. Click Resume and confirm Resume {name}? with Send test and resume; a test delivery must be answered before the webhook turns on again. Click Delete, confirm Delete {name}? and click Delete webhook; waiting deliveries are cancelled and this cannot be undone.",
-      "uiTargets": [
-        "Pause",
-        "Resume",
-        "Send test and resume",
-        "Delete",
-        "Delete webhook"
-      ]
+      "uiTargets": ["Pause", "Resume", "Send test and resume", "Delete", "Delete webhook"]
     }
   ],
   "outcome": {

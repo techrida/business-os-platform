@@ -13,7 +13,16 @@
     "sidebarPath": "CRM → Customers → Import from CSV",
     "permissions": ["customer.write", "vendor.write"],
     "prerequisites": [],
-    "keywords": ["import", "CSV", "bulk import", "customers", "vendors", "template", "duplicate", "preview"],
+    "keywords": [
+      "import",
+      "CSV",
+      "bulk import",
+      "customers",
+      "vendors",
+      "template",
+      "duplicate",
+      "preview"
+    ],
     "lastVerified": "2026-12-21",
     "order": 20,
     "status": "published",
@@ -25,18 +34,71 @@
     "connectsTo": "Customers, Vendors, and vendor KYB (Know Your Business) verification."
   },
   "stateFlow": [
-    { "label": "Previewed", "tone": "info", "branch": "main", "note": "File parsed and validated; nothing created yet." },
-    { "label": "Imported", "tone": "success", "branch": "main", "note": "Valid rows created in one transaction; committing twice returns the same result." },
-    { "label": "Expired", "tone": "neutral", "branch": "exception", "note": "Preview older than 7 days is cleared and its rows deleted." },
-    { "label": "Row: Ready to import", "tone": "info", "branch": "main", "note": "Valid row status before commit." },
-    { "label": "Row: Created", "tone": "success", "branch": "main", "note": "Row created on commit." },
-    { "label": "Row: Already exists", "tone": "warning", "branch": "exception", "note": "Duplicate skipped; matched on PAN/VAT or name." },
-    { "label": "Row: Needs fixing", "tone": "error", "branch": "exception", "note": "Invalid row skipped and listed in the error report." }
+    {
+      "label": "Previewed",
+      "tone": "info",
+      "branch": "main",
+      "note": "File parsed and validated; nothing created yet."
+    },
+    {
+      "label": "Imported",
+      "tone": "success",
+      "branch": "main",
+      "note": "Valid rows created in one transaction; committing twice returns the same result."
+    },
+    {
+      "label": "Expired",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Preview older than 7 days is cleared and its rows deleted."
+    },
+    {
+      "label": "Row: Ready to import",
+      "tone": "info",
+      "branch": "main",
+      "note": "Valid row status before commit."
+    },
+    {
+      "label": "Row: Created",
+      "tone": "success",
+      "branch": "main",
+      "note": "Row created on commit."
+    },
+    {
+      "label": "Row: Already exists",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Duplicate skipped; matched on PAN/VAT or name."
+    },
+    {
+      "label": "Row: Needs fixing",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Invalid row skipped and listed in the error report."
+    }
   ],
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Imports customers from CSV with customer write access." },
-    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Imports vendors from CSV with vendor write access." },
-    { "role": "founder", "view": true, "create": true, "approve": false, "note": "Full access to both customer and vendor imports." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Imports customers from CSV with customer write access."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Imports vendors from CSV with vendor write access."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access to both customer and vendor imports."
+    }
   ],
   "keyRules": [
     {

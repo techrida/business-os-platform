@@ -16,7 +16,15 @@
       "You hold settings.finance.write (Accountant, Finance) or admin.settings.write (Founder).",
       "The receivables.reminders setting is readable."
     ],
-    "keywords": ["reminder rules", "steps", "days from due date", "send hour", "skip Saturday", "call task", "Kathmandu time"],
+    "keywords": [
+      "reminder rules",
+      "steps",
+      "days from due date",
+      "send hour",
+      "skip Saturday",
+      "call task",
+      "Kathmandu time"
+    ],
     "lastVerified": "2026-12-21",
     "order": 56,
     "status": "published",

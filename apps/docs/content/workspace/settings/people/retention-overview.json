@@ -15,7 +15,15 @@
     "prerequisites": [
       "You are signed in with permission to manage people retention settings (Founder or HR)."
     ],
-    "keywords": ["retention", "private data", "check-in photos", "check-in locations", "device punches", "employee files", "performance reviews"],
+    "keywords": [
+      "retention",
+      "private data",
+      "check-in photos",
+      "check-in locations",
+      "device punches",
+      "employee files",
+      "performance reviews"
+    ],
     "lastVerified": "2026-12-21",
     "order": 431,
     "status": "published",
@@ -28,15 +36,53 @@
     "connectsTo": "Attendance check-ins, employee files, performance reviews, and privacy cleanup runs."
   },
   "stateFlow": [
-    { "label": "Retention not set", "tone": "neutral", "branch": "main", "note": "Nothing is removed and collection is paused for that class." },
-    { "label": "Retention set", "tone": "success", "branch": "main", "note": "Data older than the configured months is removed by cleanup." },
-    { "label": "Cleared", "tone": "info", "branch": "main", "note": "Period removed; nothing will be removed." },
-    { "label": "Invalid period", "tone": "error", "branch": "exception", "note": "Rejects anything outside whole months 1 to 600." }
+    {
+      "label": "Retention not set",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Nothing is removed and collection is paused for that class."
+    },
+    {
+      "label": "Retention set",
+      "tone": "success",
+      "branch": "main",
+      "note": "Data older than the configured months is removed by cleanup."
+    },
+    {
+      "label": "Cleared",
+      "tone": "info",
+      "branch": "main",
+      "note": "Period removed; nothing will be removed."
+    },
+    {
+      "label": "Invalid period",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Rejects anything outside whole months 1 to 600."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can view and set retention for every data class." },
-    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Manages retention with people retention permission." },
-    { "role": "management", "view": false, "create": false, "approve": false, "note": "Retention is restricted to people retention managers." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can view and set retention for every data class."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages retention with people retention permission."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Retention is restricted to people retention managers."
+    }
   ],
   "keyRules": [
     {

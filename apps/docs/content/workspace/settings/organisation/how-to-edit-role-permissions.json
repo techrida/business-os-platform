@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/access/roles",
     "sidebarPath": "Settings → Organisation → Access",
-    "permissions": [
-      "admin.roles.write"
-    ],
+    "permissions": ["admin.roles.write"],
     "prerequisites": [
       "You are signed in as a Founder; only a Founder can change access.",
       "You opened Settings → Organisation → Access and switched to the By role tab."
@@ -39,29 +35,19 @@
       "id": "open-by-role",
       "title": "Open Access and switch to By role",
       "summary": "On Settings → Organisation → Access click the By role tab. The left RoleList shows every role; the right side prompts you to pick one.",
-      "uiTargets": [
-        "By role",
-        "Pick a role"
-      ]
+      "uiTargets": ["By role", "Pick a role"]
     },
     {
       "id": "pick-role",
       "title": "Pick the role to edit",
       "summary": "Select a role from the list (or the Role select on narrow screens). The editor shows the role title, description, a people link and grouped permission panels.",
-      "uiTargets": [
-        "Role",
-        "Find a permission"
-      ]
+      "uiTargets": ["Role", "Find a permission"]
     },
     {
       "id": "adjust-permissions",
       "title": "Find and change permissions",
       "summary": "Use Find a permission to filter the list and tick Only show what this role can do to focus on current grants. Change a permission checkbox or reach select, or use an undo icon to revert a single edit. Separation-of-duties rows note \"Cannot be the person who prepared it.\"",
-      "uiTargets": [
-        "Find a permission",
-        "Only show what this role can do",
-        "Undo"
-      ],
+      "uiTargets": ["Find a permission", "Only show what this role can do", "Undo"],
       "callout": {
         "tone": "info",
         "title": "Founder role is locked",
@@ -72,12 +58,7 @@
       "id": "review-and-save-role",
       "title": "Click Review changes and save",
       "summary": "Select Review changes to open Review changes to the {role} role. Read the preview and warnings, acknowledge if required, optionally add a note, then click Save changes. Use Reset to defaults to open a review for restoring the role's default grants.",
-      "uiTargets": [
-        "Review changes",
-        "Save changes",
-        "Reset to defaults",
-        "Discard"
-      ],
+      "uiTargets": ["Review changes", "Save changes", "Reset to defaults", "Discard"],
       "callout": {
         "tone": "warning",
         "title": "Leaving with edits",

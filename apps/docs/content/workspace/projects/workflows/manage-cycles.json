@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]/cycles",
     "sidebarPath": "Projects → Project → Cycles",
-    "permissions": [
-      "pm.cycle.write"
-    ],
+    "permissions": ["pm.cycle.write"],
     "prerequisites": [
       "The project is not Completed or Cancelled.",
       "You hold cycle write access (default Founder, PMO, Operations Head)."
@@ -44,56 +38,37 @@
       "id": "open-new-cycle",
       "title": "Click + New cycle",
       "summary": "Open the Cycles tab and click + New cycle in the header. The button is disabled with a reason if you lack write access or the project is read-only.",
-      "uiTargets": [
-        "Cycles tab",
-        "+ New cycle"
-      ]
+      "uiTargets": ["Cycles tab", "+ New cycle"]
     },
     {
       "id": "fill-cycle-details",
       "title": "Enter Name, Start date and End date",
       "summary": "Name is required (maximum 200 characters). Start date and End date are optional; when both are given, End date must be on or after Start date.",
-      "uiTargets": [
-        "Name",
-        "Start date",
-        "End date"
-      ]
+      "uiTargets": ["Name", "Start date", "End date"]
     },
     {
       "id": "create-cycle",
       "title": "Click Create cycle",
       "summary": "Create cycle confirms \"Cycle created.\" and adds a card with a derived status badge: Unscheduled, Upcoming, Active or Ended.",
-      "uiTargets": [
-        "Create cycle",
-        "Cancel"
-      ]
+      "uiTargets": ["Create cycle", "Cancel"]
     },
     {
       "id": "edit-cycle",
       "title": "Click Edit to change a cycle",
       "summary": "Edit opens the same fields in the Edit cycle dialog. Click Save changes for the toast \"Cycle updated.\"",
-      "uiTargets": [
-        "Edit",
-        "Save changes"
-      ]
+      "uiTargets": ["Edit", "Save changes"]
     },
     {
       "id": "archive-cycle",
       "title": "Archive a cycle to keep its history",
       "summary": "Click Archive and confirm \"Archive cycle?\" with \"Archive {name} and keep its work item history.\" Confirm Archive cycle for \"Cycle archived.\" The cycle leaves the list.",
-      "uiTargets": [
-        "Archive",
-        "Archive cycle"
-      ]
+      "uiTargets": ["Archive", "Archive cycle"]
     },
     {
       "id": "delete-cycle",
       "title": "Delete an unused cycle",
       "summary": "Click Delete and confirm \"Delete cycle?\" with \"Permanently delete {name}.\" Confirm Delete cycle for \"Cycle deleted.\" Delete is disabled when any work item, including archived items, references the cycle.",
-      "uiTargets": [
-        "Delete",
-        "Delete cycle"
-      ],
+      "uiTargets": ["Delete", "Delete cycle"],
       "callout": {
         "tone": "warning",
         "title": "Occupied cycles cannot be deleted",
@@ -104,9 +79,7 @@
       "id": "view-on-board",
       "title": "Click View on board",
       "summary": "View on board opens /projects/{id}/board?cycle={id}, showing the cycle filter applied on the project board.",
-      "uiTargets": [
-        "View on board"
-      ]
+      "uiTargets": ["View on board"]
     }
   ],
   "outcome": {

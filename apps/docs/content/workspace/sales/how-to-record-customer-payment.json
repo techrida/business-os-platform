@@ -17,7 +17,16 @@
       "A proof file is ready: a PDF or a picture such as a bank slip or receipt, up to 10 files.",
       "You hold payment.record (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["record payment", "receipt", "proof", "bank slip", "TDS", "withholding code", "payment method", "review dialog"],
+    "keywords": [
+      "record payment",
+      "receipt",
+      "proof",
+      "bank slip",
+      "TDS",
+      "withholding code",
+      "payment method",
+      "review dialog"
+    ],
     "lastVerified": "2026-12-21",
     "order": 41,
     "status": "published",
@@ -35,7 +44,14 @@
       "id": "enter-payment-details",
       "title": "Enter customer, currency, amount, method and date",
       "summary": "Choose the Customer (search by name, number or PAN), Currency (switched-off currencies are still allowed and marked), Amount received (above zero, up to 2 decimals), Payment method (Bank transfer, QR payment, Wire transfer, Cheque or Cash), and Received on (today or earlier in Kathmandu time). Optionally add a Bank reference up to 100 characters.",
-      "uiTargets": ["Customer", "Currency", "Amount received", "Payment method", "Received on", "Bank reference"],
+      "uiTargets": [
+        "Customer",
+        "Currency",
+        "Amount received",
+        "Payment method",
+        "Received on",
+        "Bank reference"
+      ],
       "callout": {
         "tone": "info",
         "title": "Duplicate bank reference warns, not blocks",

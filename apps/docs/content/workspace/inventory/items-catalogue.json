@@ -31,9 +31,7 @@
       "inventory.cost.read",
       "inventory.stock.read"
     ],
-    "prerequisites": [
-      "Units and active item categories are configured for stock items."
-    ],
+    "prerequisites": ["Units and active item categories are configured for stock items."],
     "keywords": [
       "item",
       "catalogue",

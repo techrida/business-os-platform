@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 3,
     "appRoute": "/vendor/purchase-orders/[id]",
     "sidebarPath": "Purchase orders",
@@ -36,49 +34,31 @@
       "id": "open-orders",
       "title": "Open Purchase orders",
       "summary": "Select Purchase orders in the top bar, or select Answer on the Home to-do item Purchase order PO-... needs your answer.",
-      "uiTargets": [
-        "Purchase orders",
-        "Answer"
-      ]
+      "uiTargets": ["Purchase orders", "Answer"]
     },
     {
       "id": "open-po",
       "title": "Select the purchase order",
       "summary": "Select the order number and version, for example PO-2083-0012 Version 1.",
-      "uiTargets": [
-        "Purchase order number"
-      ]
+      "uiTargets": ["Purchase order number"]
     },
     {
       "id": "review-order",
       "title": "Review the order details",
       "summary": "Check Issued, Payment terms, and Total, optionally preview View PDF or Download, and review Items with Ordered and Received quantities.",
-      "uiTargets": [
-        "Issued",
-        "Payment terms",
-        "Total",
-        "View PDF",
-        "Items"
-      ]
+      "uiTargets": ["Issued", "Payment terms", "Total", "View PDF", "Items"]
     },
     {
       "id": "set-delivery-date",
       "title": "Optionally set Promised delivery date",
       "summary": "Under Your answer, choose a Promised delivery date if you can confirm one.",
-      "uiTargets": [
-        "Your answer",
-        "Promised delivery date"
-      ]
+      "uiTargets": ["Your answer", "Promised delivery date"]
     },
     {
       "id": "accept-or-decline",
       "title": "Acknowledge or enter a reason to decline",
       "summary": "Select Acknowledge to accept the order. To decline, enter the reason in Note (required if you cannot fulfil the order) and select Cannot fulfil.",
-      "uiTargets": [
-        "Acknowledge",
-        "Note",
-        "Cannot fulfil"
-      ]
+      "uiTargets": ["Acknowledge", "Note", "Cannot fulfil"]
     },
     {
       "id": "check-answer",

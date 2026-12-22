@@ -16,7 +16,16 @@
       "The customer exists and is not merged, and you can read customers.",
       "At least one tax code is configured, and the currencies you need are switched on."
     ],
-    "keywords": ["manual invoice", "tax invoice", "no sales order", "line items", "discount", "tax code", "13% VAT", "draft invoice"],
+    "keywords": [
+      "manual invoice",
+      "tax invoice",
+      "no sales order",
+      "line items",
+      "discount",
+      "tax code",
+      "13% VAT",
+      "draft invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 21,
     "status": "published",
@@ -57,7 +66,15 @@
       "id": "fill-line-items",
       "title": "Fill the line items",
       "summary": "In Line Items enter each line's Title, Unit, Quantity, Unit price and Tax code, plus classification and HS code for mixed supply when HS mode is on. Use + Add items for more lines (up to 200) and the remove X to drop a line when more than one exists.",
-      "uiTargets": ["Line Items", "Title", "Unit", "Quantity", "Unit price", "Tax code", "+ Add items"],
+      "uiTargets": [
+        "Line Items",
+        "Title",
+        "Unit",
+        "Quantity",
+        "Unit price",
+        "Tax code",
+        "+ Add items"
+      ],
       "callout": {
         "tone": "warning",
         "title": "Tax codes must load before you can pick one",

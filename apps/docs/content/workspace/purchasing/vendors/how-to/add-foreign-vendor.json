@@ -10,26 +10,16 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/vendors/new",
     "sidebarPath": "Purchasing → Vendors → + Add vendor",
-    "permissions": [
-      "vendor.write"
-    ],
+    "permissions": ["vendor.write"],
     "prerequisites": [
       "You hold vendor.write.",
       "The vendor's country and optional Tax ID are ready."
     ],
-    "keywords": [
-      "foreign vendor",
-      "international vendor",
-      "Tax ID",
-      "outside Nepal",
-      "vendor"
-    ],
+    "keywords": ["foreign vendor", "international vendor", "Tax ID", "outside Nepal", "vendor"],
     "order": 12
   },
   "bodyMarkdown": "",
@@ -38,19 +28,13 @@
       "id": "choose-foreign-kind",
       "title": "Set Kind to Foreign vendor or pick a non-Nepal Country",
       "summary": "Under 01 · The basics set Kind to Foreign vendor (outside Nepal), or simply choose a non-Nepal Country in the Address card: the form switches Kind to Foreign and swaps the PAN box for Tax ID.",
-      "uiTargets": [
-        "Kind",
-        "Foreign vendor (outside Nepal)",
-        "Country"
-      ]
+      "uiTargets": ["Kind", "Foreign vendor (outside Nepal)", "Country"]
     },
     {
       "id": "enter-tax-id",
       "title": "Optionally enter the Tax ID in 02 · Tax registration",
       "summary": "The Tax ID field is optional and accepts 5 to 20 letters, digits or hyphens, for example GB123456789.",
-      "uiTargets": [
-        "Tax ID"
-      ],
+      "uiTargets": ["Tax ID"],
       "callout": {
         "tone": "info",
         "title": "PAN is not used for foreign vendors",
@@ -61,12 +45,7 @@
       "id": "fill-address-and-save",
       "title": "Fill the country and address, then click Add vendor",
       "summary": "Enter the vendor's own country and optional street or city (both together if filled), then click Add vendor.",
-      "uiTargets": [
-        "Country",
-        "Street address",
-        "City",
-        "Add vendor"
-      ]
+      "uiTargets": ["Country", "Street address", "City", "Add vendor"]
     }
   ],
   "outcome": {

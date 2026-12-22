@@ -12,10 +12,17 @@
     "appRoute": "/settings/purchasing",
     "sidebarPath": "Settings → Sales and purchasing → Purchasing",
     "permissions": ["admin.settings.write"],
-    "prerequisites": [
-      "You are signed in as a Founder with permission to change company settings."
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "purchasing settings",
+      "sourcing",
+      "quote exemption",
+      "bill matching",
+      "tolerance",
+      "PO terms",
+      "approval bands",
+      "NPR"
     ],
-    "keywords": ["purchasing settings", "sourcing", "quote exemption", "bill matching", "tolerance", "PO terms", "approval bands", "NPR"],
     "lastVerified": "2026-12-21",
     "order": 412,
     "status": "published",
@@ -28,15 +35,53 @@
     "connectsTo": "Purchase requests, RFQs, purchase orders, vendor bills, three-way matching, and approval routing."
   },
   "stateFlow": [
-    { "label": "Loaded", "tone": "neutral", "branch": "main", "note": "Current versions of the purchasing cards are shown." },
-    { "label": "Changed", "tone": "info", "branch": "main", "note": "Unsaved changes appear on the sticky action bar." },
-    { "label": "Saved", "tone": "success", "branch": "main", "note": "Toast confirms the save and audit records new versions." },
-    { "label": "Stale conflict", "tone": "error", "branch": "exception", "note": "The page asks you to reload when someone else saved first." }
+    {
+      "label": "Loaded",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Current versions of the purchasing cards are shown."
+    },
+    {
+      "label": "Changed",
+      "tone": "info",
+      "branch": "main",
+      "note": "Unsaved changes appear on the sticky action bar."
+    },
+    {
+      "label": "Saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Toast confirms the save and audit records new versions."
+    },
+    {
+      "label": "Stale conflict",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The page asks you to reload when someone else saved first."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can view and change purchasing rules and reset fields to defaults." },
-    { "role": "procurement", "view": false, "create": false, "approve": false, "note": "Works within these rules; the settings page is Founder-only." },
-    { "role": "management", "view": false, "create": false, "approve": false, "note": "Page requires accounting settings change permission." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can view and change purchasing rules and reset fields to defaults."
+    },
+    {
+      "role": "procurement",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Works within these rules; the settings page is Founder-only."
+    },
+    {
+      "role": "management",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Page requires accounting settings change permission."
+    }
   ],
   "keyRules": [
     {

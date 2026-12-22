@@ -22,11 +22,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/inventory/issues",
     "sidebarPath": "Inventory → Stock tasks → Issues",
-    "permissions": [
-      "inventory.stock.read",
-      "inventory.stock.move",
-      "inventory.cost.read"
-    ],
+    "permissions": ["inventory.stock.read", "inventory.stock.move", "inventory.cost.read"],
     "prerequisites": [
       "At least one active warehouse with storage locations holds stock.",
       "Departments exist and the target project is open for Project issues.",

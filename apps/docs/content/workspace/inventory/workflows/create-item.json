@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "inventory",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant",
-      "procurement"
-    ],
+    "roles": ["founder", "finance", "accountant", "procurement"],
     "estimatedMinutes": 4,
     "appRoute": "/inventory/items/new",
     "sidebarPath": "Inventory → Items → New item",
-    "permissions": [
-      "catalogue.write",
-      "inventory.cost.read"
-    ],
+    "permissions": ["catalogue.write", "inventory.cost.read"],
     "prerequisites": [
       "Units and active item categories exist.",
       "You hold catalogue write access; standard cost also needs cost read access."
@@ -47,29 +39,19 @@
       "id": "open-new-item",
       "title": "Open Items and click New item",
       "summary": "Go to Inventory → Items and click New item at the top right. The breadcrumb reads Items → New item.",
-      "uiTargets": [
-        "Inventory → Items",
-        "New item"
-      ]
+      "uiTargets": ["Inventory → Items", "New item"]
     },
     {
       "id": "enter-code-name",
       "title": "Enter Code, Name and optional Description",
       "summary": "Code is required (maximum 40 characters) and fixed after creation. Name is required (maximum 200) and Description is optional (maximum 2000).",
-      "uiTargets": [
-        "Code",
-        "Name",
-        "Description"
-      ]
+      "uiTargets": ["Code", "Name", "Description"]
     },
     {
       "id": "choose-type-tracking",
       "title": "Choose Type and Tracking",
       "summary": "Pick Stock item (default), Non-stock item or Service. For stock items choose Not tracked, Serial numbers or Batches. For non-stock items tracking is disabled with the hint \"Serial numbers and batches are for stock items only.\"",
-      "uiTargets": [
-        "Type",
-        "Tracking"
-      ],
+      "uiTargets": ["Type", "Tracking"],
       "callout": {
         "tone": "info",
         "title": "Tracking belongs to stock items",
@@ -80,41 +62,25 @@
       "id": "choose-unit-category",
       "title": "Choose Unit and Category",
       "summary": "Unit is required (placeholder \"Choose a unit\"). Category is required for a stock item; \"No category\" is allowed for non-stock items and services.",
-      "uiTargets": [
-        "Unit",
-        "Category"
-      ]
+      "uiTargets": ["Unit", "Category"]
     },
     {
       "id": "fill-optional-details",
       "title": "Fill optional codes, brand, model and warranty",
       "summary": "HS code is optional (4 to 10 digits) and hidden for services. Tax code offers \"No default\" plus code and name. Brand and Model take up to 120 characters; Warranty (months) is a whole number 0 to 240.",
-      "uiTargets": [
-        "HS code",
-        "Tax code",
-        "Brand",
-        "Model",
-        "Warranty (months)"
-      ]
+      "uiTargets": ["HS code", "Tax code", "Brand", "Model", "Warranty (months)"]
     },
     {
       "id": "standard-cost-sold-purchased",
       "title": "Set standard cost if visible, then Sold and Purchased",
       "summary": "Standard cost appears only with cost read access and non-stock type, with hint \"In NPR. Used as the cost of this item.\" Tick or untick Sold and Purchased; both default to checked.",
-      "uiTargets": [
-        "Standard cost",
-        "Sold",
-        "Purchased"
-      ]
+      "uiTargets": ["Standard cost", "Sold", "Purchased"]
     },
     {
       "id": "save-item",
       "title": "Click Save item",
       "summary": "Click Save item to create the item, or Cancel to return to /inventory/items. Success redirects to the new item page; no success toast is shown because the detail page confirms it.",
-      "uiTargets": [
-        "Save item",
-        "Cancel"
-      ]
+      "uiTargets": ["Save item", "Cancel"]
     }
   ],
   "outcome": {

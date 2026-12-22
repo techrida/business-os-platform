@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/milestones",
     "sidebarPath": "Projects → Project → Milestones → New milestone",
-    "permissions": [
-      "project.milestone.write"
-    ],
+    "permissions": ["project.milestone.write"],
     "prerequisites": [
       "The project is not Completed or Cancelled and you hold milestone write access.",
       "Optional: the project has a sales order with unlinked billing schedule lines."
@@ -42,28 +36,19 @@
       "id": "open-new-milestone",
       "title": "Click + New milestone",
       "summary": "Open the Milestones tab and click + New milestone. The action is disabled with a reason when you lack milestone write access or the project is read-only.",
-      "uiTargets": [
-        "Milestones tab",
-        "+ New milestone"
-      ]
+      "uiTargets": ["Milestones tab", "+ New milestone"]
     },
     {
       "id": "enter-title-desc-due",
       "title": "Enter Title, Description and Due date",
       "summary": "Title is required (maximum 200 characters). Description is optional (maximum 5,000 characters) and Due date is optional.",
-      "uiTargets": [
-        "Title",
-        "Description",
-        "Due date"
-      ]
+      "uiTargets": ["Title", "Description", "Due date"]
     },
     {
       "id": "set-customer-visible",
       "title": "Optionally tick Customer visible",
       "summary": "Customer visible is off by default. Tick it to mark the milestone Portal visible instead of Internal only on the Customer Portal.",
-      "uiTargets": [
-        "Customer visible"
-      ],
+      "uiTargets": ["Customer visible"],
       "callout": {
         "tone": "info",
         "title": "Portal visibility defaults off",
@@ -74,11 +59,7 @@
       "id": "link-billing-line",
       "title": "Optionally link a Billing schedule line",
       "summary": "When the project has a sales order, choose a Billing schedule line or leave Non-billing. Options show \"Schedule line #{seq} → {label}\" for unlinked lines. Choosing a line forces Requires customer sign-off on with the note \"Linked billing lines require customer sign-off.\"",
-      "uiTargets": [
-        "Billing schedule line",
-        "Non-billing",
-        "Requires customer sign-off"
-      ],
+      "uiTargets": ["Billing schedule line", "Non-billing", "Requires customer sign-off"],
       "callout": {
         "tone": "warning",
         "title": "Billing milestones cannot be accepted manually",
@@ -101,10 +82,7 @@
       "id": "create-milestone",
       "title": "Click Create milestone",
       "summary": "Submit with Create milestone. On success the toast says \"Milestone created.\" and the new milestone article appears with status Planned, deliverable progress and billing badges.",
-      "uiTargets": [
-        "Create milestone",
-        "Cancel"
-      ]
+      "uiTargets": ["Create milestone", "Cancel"]
     }
   ],
   "outcome": {

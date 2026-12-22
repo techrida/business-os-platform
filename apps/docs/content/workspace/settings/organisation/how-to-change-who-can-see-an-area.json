@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/access",
     "sidebarPath": "Settings → Organisation → Access",
-    "permissions": [
-      "admin.roles.write"
-    ],
+    "permissions": ["admin.roles.write"],
     "prerequisites": [
       "You are signed in as a Founder; only a Founder can change access.",
       "You opened Settings → Organisation → Access with the By area tab selected."
@@ -41,11 +37,7 @@
       "id": "open-area-card",
       "title": "Open Access and click Edit on an area card",
       "summary": "Go to Settings → Organisation → Access and stay on the By area tab. Find the area card and click Edit to expand its access rules.",
-      "uiTargets": [
-        "Settings → Organisation → Access",
-        "By area",
-        "Edit"
-      ]
+      "uiTargets": ["Settings → Organisation → Access", "By area", "Edit"]
     },
     {
       "id": "edit-area-rules",
@@ -68,21 +60,13 @@
       "id": "review-changes",
       "title": "Click Review changes and read the preview",
       "summary": "Select Review changes to open Review changes to {area}. The dialog runs a server dry-run preview listing what changes, who is affected and any warnings. Tick any required acknowledgement and optionally fill Why are you changing this?.",
-      "uiTargets": [
-        "Review changes",
-        "Review changes to {area}",
-        "Why are you changing this?"
-      ]
+      "uiTargets": ["Review changes", "Review changes to {area}", "Why are you changing this?"]
     },
     {
       "id": "save-area-changes",
       "title": "Click Save changes",
       "summary": "When the preview succeeds and any blocking warnings are acknowledged, Save changes enables. Click it to apply the rules; access applies live and an audit event is recorded. Use Back to return to editing or Discard to throw away your edits.",
-      "uiTargets": [
-        "Save changes",
-        "Back",
-        "Discard"
-      ],
+      "uiTargets": ["Save changes", "Back", "Discard"],
       "callout": {
         "tone": "warning",
         "title": "Blocking warnings and stale edits",

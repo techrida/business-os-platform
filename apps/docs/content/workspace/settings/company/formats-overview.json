@@ -7,15 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/formats",
     "sidebarPath": "Settings → Company → Number and date format",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [],
     "keywords": [
       "number grouping",

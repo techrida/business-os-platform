@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "operations_officer",
-      "procurement",
-      "founder"
-    ],
+    "roles": ["operations_officer", "procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/requests/[id]",
     "sidebarPath": "Purchasing → Purchase requests → Files",
-    "permissions": [
-      "procurement.pr.create"
-    ],
+    "permissions": ["procurement.pr.create"],
     "prerequisites": [
       "You hold procurement.pr.create.",
       "The request is in Draft or Returned status."
@@ -41,29 +35,19 @@
       "id": "attach-file",
       "title": "Click Attach file and choose a file",
       "summary": "Open the request, go to the Files panel and click Attach file. The button shows \"Uploading…\" while the file is stored and scanned.",
-      "uiTargets": [
-        "Files",
-        "Attach file"
-      ]
+      "uiTargets": ["Files", "Attach file"]
     },
     {
       "id": "check-scan-and-open",
       "title": "Wait for a clean scan, then open the file",
       "summary": "Once the scan status badge is clean, click the filename button to preview or download it. An infected file is refused at upload.",
-      "uiTargets": [
-        "scan status",
-        "filename"
-      ]
+      "uiTargets": ["scan status", "filename"]
     },
     {
       "id": "set-sharing-flags",
       "title": "Mark Share with vendors or Emergency evidence",
       "summary": "Tick Share with vendors to expose the file to invited vendors in RFQs. On emergency requests tick Emergency evidence instead where relevant (a file cannot be both). Remove deletes the file.",
-      "uiTargets": [
-        "Share with vendors",
-        "Emergency evidence",
-        "Remove"
-      ],
+      "uiTargets": ["Share with vendors", "Emergency evidence", "Remove"],
       "callout": {
         "tone": "info",
         "title": "Shared files flow into the RFQ",

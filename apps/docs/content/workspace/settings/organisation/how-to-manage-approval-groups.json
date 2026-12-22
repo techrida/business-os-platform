@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/workflows",
     "sidebarPath": "Settings → Organisation → Approval workflows",
-    "permissions": [
-      "approvals.groups.write"
-    ],
+    "permissions": ["approvals.groups.write"],
     "prerequisites": [
       "You hold the approval groups write permission.",
       "You opened Settings → Organisation → Approval workflows and reached the Approval groups section."
@@ -40,31 +35,19 @@
       "id": "open-approval-groups",
       "title": "Jump to Approval groups",
       "summary": "On Approval workflows use the On this page jump navigation or scroll to the Approval groups section. It explains that a group is a named set of people and any member can act on a step that names the group.",
-      "uiTargets": [
-        "Approval groups"
-      ]
+      "uiTargets": ["Approval groups"]
     },
     {
       "id": "create-group",
       "title": "Fill New group and click Create group",
       "summary": "Under New group enter a Group name and a Key (lowercase pattern [a-z][a-z0-9_.-]{0,63}, placeholder finance-approvers), then click Create group. Success reports \"Created group \"{name}\".\".",
-      "uiTargets": [
-        "New group",
-        "Group name",
-        "Key",
-        "Create group"
-      ]
+      "uiTargets": ["New group", "Group name", "Key", "Create group"]
     },
     {
       "id": "add-member",
       "title": "Add a member with an optional window",
       "summary": "On the group panel pick a person in Add a member and optionally set Member from and Member until (optional; Nepal time; outside these dates the person is not an approver), then click Add. Success reports \"Member added.\".",
-      "uiTargets": [
-        "Add a member",
-        "Add",
-        "Member from",
-        "Member until"
-      ],
+      "uiTargets": ["Add a member", "Add", "Member from", "Member until"],
       "callout": {
         "tone": "info",
         "title": "Member windows use Nepal time",
@@ -75,10 +58,7 @@
       "id": "remove-member-or-group",
       "title": "Remove a member or delete the group",
       "summary": "Use Remove {name} from {group} to take someone out (\"Member removed.\"). To remove the whole group click Delete group and confirm that the group and its memberships will be removed; success reports \"Group deleted.\".",
-      "uiTargets": [
-        "Remove {name} from {group}",
-        "Delete group"
-      ]
+      "uiTargets": ["Remove {name} from {group}", "Delete group"]
     }
   ],
   "outcome": {

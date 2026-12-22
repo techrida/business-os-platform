@@ -7,11 +7,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "sales",
-      "pmo"
-    ],
+    "roles": ["founder", "sales", "pmo"],
     "estimatedMinutes": 4,
     "appRoute": "/handovers/[id]",
     "sidebarPath": "Projects → Handovers → Handover",
@@ -49,9 +45,7 @@
       "id": "choose-proposed-pm",
       "title": "Choose the Proposed Project Manager",
       "summary": "In the Proposed Project Manager panel, use the MemberPicker to select the staff member who will review and own delivery.",
-      "uiTargets": [
-        "Proposed Project Manager"
-      ]
+      "uiTargets": ["Proposed Project Manager"]
     },
     {
       "id": "fill-checklist",
@@ -72,12 +66,7 @@
       "id": "attach-commercial-evidence",
       "title": "Attach or upload supporting commercial evidence",
       "summary": "Under Supporting documents inside Commercial terms, click Attach beside an existing sales-order document or click Upload commercial evidence to add a contract, purchase order or signed quotation. Wait for the upload to finish; Remove removes a file.",
-      "uiTargets": [
-        "Supporting documents",
-        "Attach",
-        "Upload commercial evidence",
-        "Remove"
-      ],
+      "uiTargets": ["Supporting documents", "Attach", "Upload commercial evidence", "Remove"],
       "callout": {
         "tone": "warning",
         "title": "Upload permission is separate",
@@ -88,17 +77,13 @@
       "id": "save-draft",
       "title": "Click Save Draft to keep your progress",
       "summary": "Save Draft sends the expected version and confirms \"Draft saved\". If it fails the toast shows the API message. Unsaved edits are tracked against the saved record.",
-      "uiTargets": [
-        "Save Draft"
-      ]
+      "uiTargets": ["Save Draft"]
     },
     {
       "id": "submit-for-review",
       "title": "Click Submit for PM Review",
       "summary": "Submit for PM Review enables only when the checklist is complete, commercial evidence is attached and saved, a proposed PM is chosen, there are no unsaved edits and no upload is still running. The toast confirms \"Handover submitted\".",
-      "uiTargets": [
-        "Submit for PM Review"
-      ],
+      "uiTargets": ["Submit for PM Review"],
       "callout": {
         "tone": "success",
         "title": "What happens next",

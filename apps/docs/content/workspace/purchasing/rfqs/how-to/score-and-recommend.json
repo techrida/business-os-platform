@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/procurement/rfqs/[id]",
     "sidebarPath": "Purchasing → RFQs → Recommend a quotation",
-    "permissions": [
-      "procurement.sourcing"
-    ],
+    "permissions": ["procurement.sourcing"],
     "prerequisites": [
       "You hold procurement.sourcing.",
       "The RFQ is Open or Closed with at least one quotation recorded.",
@@ -66,9 +61,7 @@
       "id": "recommend",
       "title": "Click Recommend this quotation",
       "summary": "Click Recommend this quotation. Redirect to ?recommended=1 with the notice \"The quotation was recommended.\" The RFQ becomes Recommended and the quotation shows the Recommended badge.",
-      "uiTargets": [
-        "Recommend this quotation"
-      ]
+      "uiTargets": ["Recommend this quotation"]
     }
   ],
   "outcome": {

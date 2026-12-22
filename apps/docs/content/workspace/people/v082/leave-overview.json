@@ -7,20 +7,10 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/leave",
-    "permissions": [
-      "leave.read",
-      "leave.request",
-      "leave.balance.adjust",
-      "leave.config.manage"
-    ],
+    "permissions": ["leave.read", "leave.request", "leave.balance.adjust", "leave.config.manage"],
     "prerequisites": [
       "You are signed in with leave.read.",
       "HR has created your employee record to see your own balances and request leave.",

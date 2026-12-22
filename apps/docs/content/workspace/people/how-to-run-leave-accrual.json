@@ -6,10 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "lastVerified": "2026-12-21",
     "order": 90,
     "status": "draft",
@@ -17,9 +14,7 @@
     "shortTitle": "Run leave accrual",
     "estimatedMinutes": 2,
     "appRoute": "/leave/admin/accrual-runs",
-    "permissions": [
-      "leave.config.manage"
-    ],
+    "permissions": ["leave.config.manage"],
     "prerequisites": [
       "Your account holds leave.config.manage (HR default and Founder).",
       "The leave year covering the period end exists and is open, and the preceding leave year is closed.",
@@ -42,40 +37,25 @@
       "id": "open-accrual-runs",
       "title": "Open Accrual runs",
       "summary": "From /leave/admin click Run accrual, or open /leave/admin/accrual-runs directly. Review past runs in the Accrual runs table: Period, Status, People, Ran at, and Ran by.",
-      "uiTargets": [
-        "Run accrual",
-        "Accrual runs",
-        "Period",
-        "Status",
-        "People",
-        "Ran at",
-        "Ran by"
-      ]
+      "uiTargets": ["Run accrual", "Accrual runs", "Period", "Status", "People", "Ran at", "Ran by"]
     },
     {
       "id": "click-run-accrual",
       "title": "Click Run accrual",
       "summary": "Click Run accrual in the page header to open the dialog.",
-      "uiTargets": [
-        "Run accrual"
-      ]
+      "uiTargets": ["Run accrual"]
     },
     {
       "id": "choose-period",
       "title": "Choose a Period",
       "summary": "Read \"Adds the days each rule earns for the period. Running a period again adds only what is missing.\" and choose a Period: one of the last 12 whole BS (Bikram Sambat: Nepali calendar) months, such as Mangsir 2083, or \"Whole leave year {label}\" for an open leave year.",
-      "uiTargets": [
-        "Run accrual",
-        "Period"
-      ]
+      "uiTargets": ["Run accrual", "Period"]
     },
     {
       "id": "run-accrual",
       "title": "Click Run",
       "summary": "Click Run. Business OS creates or reuses the run, credits eligible employees, expires carried days that are due, and respects the maximum balance cap.",
-      "uiTargets": [
-        "Run"
-      ]
+      "uiTargets": ["Run"]
     }
   ],
   "outcome": {

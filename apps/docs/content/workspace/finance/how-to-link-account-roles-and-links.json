@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/accounting/accounts?view=links",
     "sidebarPath": "Finance → Ledger → Chart of accounts",
-    "permissions": [
-      "gl.account.write"
-    ],
+    "permissions": ["gl.account.write"],
     "prerequisites": [
       "You have chart write access.",
       "Active postable accounts exist for the roles and links you need to map."
@@ -41,20 +35,13 @@
       "id": "switch-roles-view",
       "title": "Switch to Roles and links",
       "summary": "On Finance → Ledger → Chart of accounts, click the Roles and links view button beside Accounts.",
-      "uiTargets": [
-        "Roles and links"
-      ]
+      "uiTargets": ["Roles and links"]
     },
     {
       "id": "save-account-roles",
       "title": "Map account roles and click Save roles",
       "summary": "In Account roles, choose an active postable account of the matching type for each role (or leave Not set), enter the required Starts on date, and click Save roles.",
-      "uiTargets": [
-        "Account roles",
-        "Role",
-        "Starts on",
-        "Save roles"
-      ],
+      "uiTargets": ["Account roles", "Role", "Starts on", "Save roles"],
       "callout": {
         "tone": "warning",
         "title": "Type and postable checks",
@@ -65,11 +52,7 @@
       "id": "save-links",
       "title": "Map links and click Save links",
       "summary": "In the Links panel, pick an account per owner (or Not linked) for each purpose column, then click Save links. Saving roles with no new choice returns \"Choose at least one new account.\"; saving unchanged links returns \"Choose at least one changed link.\"",
-      "uiTargets": [
-        "Links",
-        "Not linked",
-        "Save links"
-      ]
+      "uiTargets": ["Links", "Not linked", "Save links"]
     }
   ],
   "outcome": {

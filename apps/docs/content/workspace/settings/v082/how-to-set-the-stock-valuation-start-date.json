@@ -36,10 +36,7 @@
       "id": "open-stock-valuation",
       "title": "Open Settings → Finance → Stock valuation",
       "summary": "In the sidebar go to Settings → Finance → Stock valuation and open the Start date panel.",
-      "uiTargets": [
-        "Settings → Finance → Stock valuation",
-        "Start date"
-      ]
+      "uiTargets": ["Settings → Finance → Stock valuation", "Start date"]
     },
     {
       "id": "check-readiness",
@@ -59,29 +56,19 @@
       "id": "open-start-date-dialog",
       "title": "Click Set start date",
       "summary": "Click Set start date to open the dialog titled Set the stock valuation start date, which explains that the date can be set once and never changed.",
-      "uiTargets": [
-        "Set start date",
-        "Set the stock valuation start date"
-      ]
+      "uiTargets": ["Set start date", "Set the stock valuation start date"]
     },
     {
       "id": "choose-date-and-confirm",
       "title": "Choose the Start date and confirm",
       "summary": "Pick the Start date (today by default), tick I understand this date cannot be changed, and click Set start date. If the button is refused, check the Start date and the confirmation box.",
-      "uiTargets": [
-        "Start date",
-        "I understand this date cannot be changed",
-        "Set start date"
-      ]
+      "uiTargets": ["Start date", "I understand this date cannot be changed", "Set start date"]
     },
     {
       "id": "verify-started",
       "title": "Confirm the fixed start date",
       "summary": "The dialog reports Stock valuation started and the panel shows Stock movements reach the books from {date}. This date is fixed.",
-      "uiTargets": [
-        "Stock valuation started",
-        "Stock movements reach the books from"
-      ]
+      "uiTargets": ["Stock valuation started", "Stock movements reach the books from"]
     }
   ],
   "outcome": {

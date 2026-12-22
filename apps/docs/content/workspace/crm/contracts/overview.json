@@ -13,7 +13,18 @@
     "sidebarPath": "CRM → Contracts",
     "permissions": ["contract.read", "contract.draft", "contract.submit", "contract.terminate"],
     "prerequisites": [],
-    "keywords": ["contract", "agreement", "NDA", "SLA", "partnership", "clauses", "approval", "terminate", "PDF", "template"],
+    "keywords": [
+      "contract",
+      "agreement",
+      "NDA",
+      "SLA",
+      "partnership",
+      "clauses",
+      "approval",
+      "terminate",
+      "PDF",
+      "template"
+    ],
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",
@@ -25,24 +36,111 @@
     "connectsTo": "Accepted quotations, Customers, Work → Inbox approval requests, Document templates, and the contract PDF."
   },
   "stateFlow": [
-    { "label": "Draft", "tone": "neutral", "branch": "main", "note": "Contract and version start here; clauses are editable." },
-    { "label": "Waiting for approval", "tone": "warning", "branch": "main", "note": "Submitted and routed to approvers in Work → Inbox." },
-    { "label": "Approved", "tone": "success", "branch": "main", "note": "Approval cleared or auto-approved; contract becomes Active." },
-    { "label": "Active", "tone": "info", "branch": "main", "note": "The agreement is in force; an active contract can be terminated." },
-    { "label": "Returned", "tone": "warning", "branch": "exception", "note": "Approver sent the version back; edit clauses and submit again." },
-    { "label": "Rejected", "tone": "error", "branch": "exception", "note": "Approval rejected; revise into a new version to continue." },
-    { "label": "Superseded", "tone": "neutral", "branch": "exception", "note": "An older version stays in the Versions table as history." },
-    { "label": "Terminated", "tone": "error", "branch": "exception", "note": "Ended with a reason; no further revision is possible." },
-    { "label": "Cancelled / Discarded", "tone": "neutral", "branch": "exception", "note": "Discard draft cancels the contract and version." }
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Contract and version start here; clauses are editable."
+    },
+    {
+      "label": "Waiting for approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Submitted and routed to approvers in Work → Inbox."
+    },
+    {
+      "label": "Approved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Approval cleared or auto-approved; contract becomes Active."
+    },
+    {
+      "label": "Active",
+      "tone": "info",
+      "branch": "main",
+      "note": "The agreement is in force; an active contract can be terminated."
+    },
+    {
+      "label": "Returned",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Approver sent the version back; edit clauses and submit again."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Approval rejected; revise into a new version to continue."
+    },
+    {
+      "label": "Superseded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "An older version stays in the Versions table as history."
+    },
+    {
+      "label": "Terminated",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Ended with a reason; no further revision is possible."
+    },
+    {
+      "label": "Cancelled / Discarded",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Discard draft cancels the contract and version."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "All permissions, including templates.manage and terminate." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "All contracts by default; drafts, submits, approves, and terminates." },
-    { "role": "finance", "view": true, "create": false, "approve": true, "note": "Reads all contracts and can approve approval requests." },
-    { "role": "accountant", "view": true, "create": false, "approve": true, "note": "Reads all contracts and can approve approval requests." },
-    { "role": "pmo", "view": true, "create": true, "approve": false, "note": "All contracts; drafts and submits; no terminate by default." },
-    { "role": "operations_head", "view": true, "create": false, "approve": false, "note": "Read-only access to all contracts." },
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Own contracts only; drafts and submits own contracts." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "All permissions, including templates.manage and terminate."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "All contracts by default; drafts, submits, approves, and terminates."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads all contracts and can approve approval requests."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads all contracts and can approve approval requests."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "All contracts; drafts and submits; no terminate by default."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only access to all contracts."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own contracts only; drafts and submits own contracts."
+    }
   ],
   "makerCheckerNote": "The person who drafted or edited a contract version cannot approve its own approval request. Separation of duties (SoD: one person prepares, another approves) is enforced by the API, and clause edits must be saved before submitting, revising, discarding, or terminating.",
   "keyRules": [

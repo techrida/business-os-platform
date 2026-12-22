@@ -7,22 +7,12 @@
     "type": "how-to",
     "app": "workspace",
     "module": "inventory",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant",
-      "procurement"
-    ],
+    "roles": ["founder", "finance", "accountant", "procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/inventory/items/[id]/edit",
     "sidebarPath": "Inventory → Items → Edit item",
-    "permissions": [
-      "catalogue.write"
-    ],
-    "prerequisites": [
-      "The item exists in your catalogue.",
-      "You hold catalogue write access."
-    ],
+    "permissions": ["catalogue.write"],
+    "prerequisites": ["The item exists in your catalogue.", "You hold catalogue write access."],
     "keywords": [
       "edit item",
       "update item",
@@ -42,29 +32,19 @@
       "id": "open-item",
       "title": "Open the item from the Items list",
       "summary": "Go to Inventory → Items and click the item code or row to open its detail page.",
-      "uiTargets": [
-        "Inventory → Items",
-        "Item code"
-      ]
+      "uiTargets": ["Inventory → Items", "Item code"]
     },
     {
       "id": "click-edit",
       "title": "Click Edit in the header actions",
       "summary": "The Edit button appears only when the API returns can.edit for this item.",
-      "uiTargets": [
-        "Edit"
-      ]
+      "uiTargets": ["Edit"]
     },
     {
       "id": "change-fields",
       "title": "Change the fields you need; Code stays read-only",
       "summary": "Update name, description, type, tracking, unit, category, codes, brand, model, warranty, Sold or Purchased, and standard cost if shown. Clearing an optional field sends null so the value is cleared.",
-      "uiTargets": [
-        "Code (read-only)",
-        "Name",
-        "Type",
-        "Tracking"
-      ],
+      "uiTargets": ["Code (read-only)", "Name", "Type", "Tracking"],
       "callout": {
         "tone": "warning",
         "title": "Leaving stock type",
@@ -75,10 +55,7 @@
       "id": "save-changes",
       "title": "Click Save changes",
       "summary": "Save sends expectedVersion for optimistic locking and redirects to the item detail page. Cancel returns to the item without saving.",
-      "uiTargets": [
-        "Save changes",
-        "Cancel"
-      ]
+      "uiTargets": ["Save changes", "Cancel"]
     }
   ],
   "outcome": {

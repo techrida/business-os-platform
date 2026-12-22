@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects -> UAT",
@@ -38,40 +35,25 @@
       "id": "open-uat-tab",
       "title": "Open the UAT tab",
       "summary": "Select Review on the Home to-do item for a UAT package ready for sign-off, or open Projects, choose the project, and select the UAT tab.",
-      "uiTargets": [
-        "Review",
-        "UAT"
-      ]
+      "uiTargets": ["Review", "UAT"]
     },
     {
       "id": "read-package",
       "title": "Read the package card",
       "summary": "Review Test cases (with Steps and Expected result), existing Observations, and Package files. Use Preview to view a package file.",
-      "uiTargets": [
-        "Test cases",
-        "Observations",
-        "Package files",
-        "Preview"
-      ]
+      "uiTargets": ["Test cases", "Observations", "Package files", "Preview"]
     },
     {
       "id": "open-decision-dialog",
       "title": "Select Record UAT decision",
       "summary": "Select Record UAT decision on the sent package.",
-      "uiTargets": [
-        "Record UAT decision"
-      ]
+      "uiTargets": ["Record UAT decision"]
     },
     {
       "id": "choose-decision",
       "title": "Choose your Decision",
       "summary": "In the Record UAT decision dialog, choose Accept, Accept with Observations, or Reject.",
-      "uiTargets": [
-        "Decision",
-        "Accept",
-        "Accept with Observations",
-        "Reject"
-      ]
+      "uiTargets": ["Decision", "Accept", "Accept with Observations", "Reject"]
     },
     {
       "id": "add-observations",
@@ -90,29 +72,19 @@
       "id": "add-comment-and-file",
       "title": "Add a comment and sign-off document",
       "summary": "Fill Comment (required for Reject unless you added an observation). Optionally attach the UAT sign-off document; it is required when the hint says this sign-off triggers billing.",
-      "uiTargets": [
-        "Comment",
-        "UAT sign-off document"
-      ]
+      "uiTargets": ["Comment", "UAT sign-off document"]
     },
     {
       "id": "save-decision",
       "title": "Select Save decision",
       "summary": "Select Save decision. The button shows Saving... while the decision is recorded.",
-      "uiTargets": [
-        "Save decision"
-      ]
+      "uiTargets": ["Save decision"]
     },
     {
       "id": "check-result",
       "title": "Check the updated package badge",
       "summary": "A toast says UAT decision recorded. The package badge becomes Accepted, With notes, or Rejected.",
-      "uiTargets": [
-        "UAT decision recorded.",
-        "Accepted",
-        "With notes",
-        "Rejected"
-      ]
+      "uiTargets": ["UAT decision recorded.", "Accepted", "With notes", "Rejected"]
     }
   ],
   "outcome": {

@@ -16,7 +16,14 @@
       "You hold crm.opportunity.read (Management, Finance, Accountant, Sales for own deals, Founder).",
       "At least one opportunity you can open was marked Lost in the last 12 months for rows to appear."
     ],
-    "keywords": ["lost deals", "lost reasons", "opportunities", "won lost", "monthly counts", "retired reason"],
+    "keywords": [
+      "lost deals",
+      "lost reasons",
+      "opportunities",
+      "won lost",
+      "monthly counts",
+      "retired reason"
+    ],
     "lastVerified": "2026-12-21",
     "order": 13,
     "status": "published",

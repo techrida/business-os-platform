@@ -22,11 +22,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/inventory/stock",
     "sidebarPath": "Inventory → Stock → On hand",
-    "permissions": [
-      "inventory.stock.read",
-      "catalogue.read",
-      "inventory.cost.read"
-    ],
+    "permissions": ["inventory.stock.read", "catalogue.read", "inventory.cost.read"],
     "prerequisites": [
       "At least one warehouse with active storage locations exists.",
       "Stock has been posted through receipts, deliveries, issues, transfers, returns or adjustments."

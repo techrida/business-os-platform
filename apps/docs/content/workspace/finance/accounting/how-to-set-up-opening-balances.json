@@ -17,7 +17,17 @@
       "Your roles include journal prepare permission.",
       "Customer and vendor records exist for every party in the opening items CSV."
     ],
-    "keywords": ["opening balances", "opening journal", "opening trial balance", "CSV", "receivables", "payables", "advances", "commit import", "NPR"],
+    "keywords": [
+      "opening balances",
+      "opening journal",
+      "opening trial balance",
+      "CSV",
+      "receivables",
+      "payables",
+      "advances",
+      "commit import",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 141,
     "status": "published",
@@ -29,13 +39,24 @@
       "id": "open-opening-balances",
       "title": "Open Finance → Ledger → Books → Opening balances",
       "summary": "Go to /accounting/opening. If the books start date is missing, a warning says \"Set the books start date on the Books page first.\" with a Books link. Otherwise the Start panel shows the Books start date, the Opening date (the day before) and the control totals.",
-      "uiTargets": ["Finance → Ledger → Books → Opening balances", "Books start date", "Opening date"]
+      "uiTargets": [
+        "Finance → Ledger → Books → Opening balances",
+        "Books start date",
+        "Opening date"
+      ]
     },
     {
       "id": "enter-opening-journal",
       "title": "Fill in the Opening trial balance journal",
       "summary": "Keep or edit the Memo (default \"Opening balances\"). For each line pick an Account (active postable accounts excluding control accounts), Debit or credit, and Amount (NPR), such as 1000000.00. Use Add line for more rows and Remove line N if you need fewer than shown.",
-      "uiTargets": ["Memo", "Account", "Debit or credit", "Amount (NPR)", "Add line", "Remove line"],
+      "uiTargets": [
+        "Memo",
+        "Account",
+        "Debit or credit",
+        "Amount (NPR)",
+        "Add line",
+        "Remove line"
+      ],
       "callout": {
         "tone": "info",
         "title": "Leave receivables and payables out",

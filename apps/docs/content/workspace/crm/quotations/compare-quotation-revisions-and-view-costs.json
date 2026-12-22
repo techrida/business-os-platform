@@ -16,7 +16,15 @@
       "You have quotation.read.",
       "Internal unit cost and margin additionally require quotation.cost.read; the API omits those fields for everyone else."
     ],
-    "keywords": ["quotation", "revisions", "compare", "Version", "unit cost", "margin", "Status history"],
+    "keywords": [
+      "quotation",
+      "revisions",
+      "compare",
+      "Version",
+      "unit cost",
+      "margin",
+      "Status history"
+    ],
     "lastVerified": "2026-12-21",
     "order": 45,
     "status": "published",

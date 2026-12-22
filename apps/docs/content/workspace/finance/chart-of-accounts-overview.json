@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder",
-      "management"
-    ],
+    "roles": ["finance", "accountant", "founder", "management"],
     "estimatedMinutes": 4,
     "appRoute": "/accounting/accounts",
     "sidebarPath": "Finance → Ledger → Chart of accounts",
-    "permissions": [
-      "gl.account.read",
-      "gl.account.write"
-    ],
+    "permissions": ["gl.account.read", "gl.account.write"],
     "prerequisites": [],
     "keywords": [
       "chart of accounts",

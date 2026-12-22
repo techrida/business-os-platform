@@ -13,7 +13,16 @@
     "sidebarPath": "Work → Expenses → Advances",
     "permissions": ["expense.read", "expense.claim"],
     "prerequisites": [],
-    "keywords": ["travel advance", "advance", "settlement", "refund", "payroll recovery", "overdue", "NPR", "expense"],
+    "keywords": [
+      "travel advance",
+      "advance",
+      "settlement",
+      "refund",
+      "payroll recovery",
+      "overdue",
+      "NPR",
+      "expense"
+    ],
     "lastVerified": "2026-12-22",
     "order": 620,
     "status": "published",

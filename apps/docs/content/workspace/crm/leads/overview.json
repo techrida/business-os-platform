@@ -13,7 +13,16 @@
     "sidebarPath": "CRM → Leads",
     "permissions": ["crm.lead.read"],
     "prerequisites": [],
-    "keywords": ["lead", "leads", "pipeline", "board", "qualify", "convert", "lost reason", "follow-up"],
+    "keywords": [
+      "lead",
+      "leads",
+      "pipeline",
+      "board",
+      "qualify",
+      "convert",
+      "lost reason",
+      "follow-up"
+    ],
     "lastVerified": "2026-12-21",
     "order": 30,
     "status": "published",
@@ -25,20 +34,86 @@
     "connectsTo": "Customers, Contacts, Opportunities, Activities, and Quotations."
   },
   "stateFlow": [
-    { "label": "New", "tone": "neutral", "branch": "main", "note": "Fresh enquiry; logging a call, email, or meeting moves it on." },
-    { "label": "Contacted", "tone": "info", "branch": "main", "note": "Reached the prospect at least once." },
-    { "label": "Qualified", "tone": "info", "branch": "main", "note": "Ready to convert into a customer/contact and opportunity." },
-    { "label": "Converted", "tone": "success", "branch": "main", "note": "Final state set only by the Convert wizard." },
-    { "label": "On Hold", "tone": "warning", "branch": "exception", "note": "Paused with a reason; Resume returns to the stage it was held at." },
-    { "label": "Lost", "tone": "error", "branch": "exception", "note": "Closed with a reason and note; managers can reopen to Contacted." }
+    {
+      "label": "New",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Fresh enquiry; logging a call, email, or meeting moves it on."
+    },
+    {
+      "label": "Contacted",
+      "tone": "info",
+      "branch": "main",
+      "note": "Reached the prospect at least once."
+    },
+    {
+      "label": "Qualified",
+      "tone": "info",
+      "branch": "main",
+      "note": "Ready to convert into a customer/contact and opportunity."
+    },
+    {
+      "label": "Converted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Final state set only by the Convert wizard."
+    },
+    {
+      "label": "On Hold",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Paused with a reason; Resume returns to the stage it was held at."
+    },
+    {
+      "label": "Lost",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Closed with a reason and note; managers can reopen to Contacted."
+    }
   ],
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Own-scope leads; creates, moves, converts, and reopens when level allows." },
-    { "role": "marketing", "view": true, "create": true, "approve": false, "note": "Own-scope leads for campaign follow-up." },
-    { "role": "finance", "view": true, "create": true, "approve": false, "note": "Own-scope read and write; cross-team intake uses the default lead owner." },
-    { "role": "accountant", "view": true, "create": true, "approve": false, "note": "Own-scope read and write; cross-team intake uses the default lead owner." },
-    { "role": "pmo", "view": true, "create": false, "approve": false, "note": "Own-scope read access for created leads and assigned activities." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access, including reopening lost leads and converting any lead." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope leads; creates, moves, converts, and reopens when level allows."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope leads for campaign follow-up."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope read and write; cross-team intake uses the default lead owner."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope read and write; cross-team intake uses the default lead owner."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Own-scope read access for created leads and assigned activities."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access, including reopening lost leads and converting any lead."
+    }
   ],
   "keyRules": [
     {

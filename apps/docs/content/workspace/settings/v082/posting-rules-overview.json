@@ -12,9 +12,7 @@
     "appRoute": "/settings/posting-rules",
     "sidebarPath": "Settings → Finance → Posting rules",
     "permissions": ["gl.rules.write", "gl.account.read"],
-    "prerequisites": [
-      "You are signed in with permission to read or manage posting rules."
-    ],
+    "prerequisites": ["You are signed in with permission to read or manage posting rules."],
     "keywords": [
       "posting rules",
       "rule set",

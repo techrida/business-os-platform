@@ -16,7 +16,13 @@
       "A draft sales order exists, for example created from another quotation revision.",
       "Any blocker sentence on the draft banner is clear, and the customer is within their credit limit or an overrider is available."
     ],
-    "keywords": ["draft sales order", "confirm order", "unumbered", "fiscal year", "billing milestones"],
+    "keywords": [
+      "draft sales order",
+      "confirm order",
+      "unumbered",
+      "fiscal year",
+      "billing milestones"
+    ],
     "lastVerified": "2026-12-21",
     "order": 12,
     "status": "published",

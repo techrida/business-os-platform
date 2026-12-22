@@ -17,7 +17,16 @@
       "At least one tax code is configured.",
       "If you need to add, remove, or reorder lines, you must be allowed to see internal costs (quotation.cost.read)."
     ],
-    "keywords": ["quotation", "line items", "HS code", "tax code", "quantity", "rate", "unit", "cost"],
+    "keywords": [
+      "quotation",
+      "line items",
+      "HS code",
+      "tax code",
+      "quantity",
+      "rate",
+      "unit",
+      "cost"
+    ],
     "lastVerified": "2026-12-21",
     "order": 32,
     "status": "published",

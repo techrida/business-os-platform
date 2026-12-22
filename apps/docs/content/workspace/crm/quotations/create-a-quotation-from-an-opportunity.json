@@ -17,7 +17,15 @@
       "You can reach the deal: you are its owner, in the owner's department, or you created its lead.",
       "The opportunity is open (not Won or Lost) and has a customer."
     ],
-    "keywords": ["quotation", "quote", "opportunity", "draft", "New quotation", "Edit quotation", "another"],
+    "keywords": [
+      "quotation",
+      "quote",
+      "opportunity",
+      "draft",
+      "New quotation",
+      "Edit quotation",
+      "another"
+    ],
     "lastVerified": "2026-12-21",
     "order": 30,
     "status": "published",

@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "finance",
-      "founder"
-    ],
+    "roles": ["finance", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/payouts/[id]",
     "sidebarPath": "Finance → Payments → Vendor payments → payout",
-    "permissions": [
-      "payables.payout.confirm"
-    ],
+    "permissions": ["payables.payout.confirm"],
     "prerequisites": [
       "You hold payables.payout.confirm.",
       "The payout is Confirmed.",
@@ -41,19 +36,13 @@
       "id": "open-reverse-dialog",
       "title": "Click Reverse on the confirmed payout",
       "summary": "Open the confirmed payout under Finance → Payments → Vendor payments and click Reverse. The \"Reverse\" dialog says \"Reverse this payment, for example after a bounced cheque. The bills become unpaid again.\"",
-      "uiTargets": [
-        "Reverse",
-        "Vendor payments"
-      ]
+      "uiTargets": ["Reverse", "Vendor payments"]
     },
     {
       "id": "give-reason-and-confirm",
       "title": "Enter the required Reason and click Reverse",
       "summary": "Fill Reason and click Reverse. Done: \"The payment was reversed. The bills are unpaid again.\"",
-      "uiTargets": [
-        "Reason",
-        "Reverse"
-      ]
+      "uiTargets": ["Reason", "Reverse"]
     }
   ],
   "outcome": {

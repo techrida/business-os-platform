@@ -17,7 +17,16 @@
       "An issued purchase order has an advance share above zero that is not yet used up.",
       "An active company bank account exists in the purchase order's currency."
     ],
-    "keywords": ["advance", "purchase order", "payment request", "draft advance", "advance share", "vendor", "bank account", "NPR"],
+    "keywords": [
+      "advance",
+      "purchase order",
+      "payment request",
+      "draft advance",
+      "advance share",
+      "vendor",
+      "bank account",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 636,
     "status": "published",

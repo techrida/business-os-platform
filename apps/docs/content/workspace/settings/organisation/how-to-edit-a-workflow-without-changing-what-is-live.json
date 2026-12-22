@@ -7,10 +7,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/workflows",
     "sidebarPath": "Settings → Organisation → Approval workflows",
@@ -43,35 +40,25 @@
       "id": "open-workflow",
       "title": "Open the workflow disclosure",
       "summary": "On Settings → Organisation → Approval workflows find the workflow in the Workflows section and expand it. The summary shows its type and whether it is In use: version N or Not in use yet.",
-      "uiTargets": [
-        "Workflows",
-        "In use: version N"
-      ]
+      "uiTargets": ["Workflows", "In use: version N"]
     },
     {
       "id": "edit-as-new-draft",
       "title": "Expand Edit as a new draft",
       "summary": "Open Edit as a new draft. The editor note explains: \"Starts from version N. Saving adds version N+1 as a draft; it changes nothing until you publish it.\"",
-      "uiTargets": [
-        "Edit as a new draft"
-      ]
+      "uiTargets": ["Edit as a new draft"]
     },
     {
       "id": "save-draft-version",
       "title": "Make your changes and click Save as draft version N+1",
       "summary": "Edit steps, rules or timing, then click Save as draft version N+1. The confirmation reads \"Saved as draft version N+1. It is not in use until you publish it.\" The new version appears in Version history as a draft.",
-      "uiTargets": [
-        "Save as draft version N+1"
-      ]
+      "uiTargets": ["Save as draft version N+1"]
     },
     {
       "id": "try-it-and-publish",
       "title": "Optionally compare routes with Try it, then have a second person publish",
       "summary": "Expand Try it, fill the made-up facts from the document type's fact list and click Try it. The panel compares the saved draft route with the in-use version's route and saves nothing. When ready, another Management member clicks Publish and confirms.",
-      "uiTargets": [
-        "Try it",
-        "Publish"
-      ],
+      "uiTargets": ["Try it", "Publish"],
       "callout": {
         "tone": "warning",
         "title": "Restoring a retired version",

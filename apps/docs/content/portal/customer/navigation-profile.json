@@ -7,25 +7,13 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/",
     "sidebarPath": "Top bar",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Customer Portal."
-    ],
-    "keywords": [
-      "navigation",
-      "top bar",
-      "profile",
-      "sign out",
-      "install app",
-      "PWA"
-    ],
+    "prerequisites": ["You are signed in to the Customer Portal."],
+    "keywords": ["navigation", "top bar", "profile", "sign out", "install app", "PWA"],
     "lastVerified": "2026-12-21",
     "order": 110,
     "status": "published",

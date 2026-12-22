@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "finance"
-    ],
+    "roles": ["founder", "management", "finance"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]/billing-rates",
     "sidebarPath": "Projects → Project → Billing rates",
-    "permissions": [
-      "project.billing_rates.manage"
-    ],
+    "permissions": ["project.billing_rates.manage"],
     "prerequisites": [
       "You hold project billing rate manage access (default Founder, Management, Finance).",
       "The hourly rate is greater than zero and you know its effective date."
@@ -44,56 +38,37 @@
       "id": "open-billing-rates",
       "title": "Open the Billing rates tab",
       "summary": "Open Projects → Projects → project → Billing rates. With no rates the table says \"No billing rates yet. Time is billed at the rate card.\"",
-      "uiTargets": [
-        "Billing rates tab"
-      ]
+      "uiTargets": ["Billing rates tab"]
     },
     {
       "id": "click-add-rate",
       "title": "Click Add rate",
       "summary": "Click Add rate in the billing rates panel header to open the Add rate dialog.",
-      "uiTargets": [
-        "Add rate"
-      ]
+      "uiTargets": ["Add rate"]
     },
     {
       "id": "choose-person-role",
       "title": "Optionally choose Person or role and a Role label",
       "summary": "Pick a project team member in Person or role, leave it empty for \"Anyone on the project\", and optionally enter a Role label (maximum 120 characters).",
-      "uiTargets": [
-        "Person or role",
-        "Anyone on the project",
-        "Role"
-      ]
+      "uiTargets": ["Person or role", "Anyone on the project", "Role"]
     },
     {
       "id": "set-currency-rate-from",
       "title": "Choose Currency, Hourly rate and From",
       "summary": "Pick Currency (NPR, INR or USD; defaults to the project currency), enter Hourly rate above zero and set From (required, defaults to today in Asia/Kathmandu).",
-      "uiTargets": [
-        "Currency",
-        "Hourly rate",
-        "From"
-      ]
+      "uiTargets": ["Currency", "Hourly rate", "From"]
     },
     {
       "id": "save-rate",
       "title": "Click Add rate to save",
       "summary": "Confirm with Add rate. The toast says \"Rate added.\" and the new open row appears in the table.",
-      "uiTargets": [
-        "Add rate",
-        "Cancel"
-      ]
+      "uiTargets": ["Add rate", "Cancel"]
     },
     {
       "id": "end-open-rate",
       "title": "Click End rate on an open rate",
       "summary": "On a row with no To date click End rate. In the End this rate? dialog set the required To date (default today) and a required Reason (maximum 500 characters), then confirm with End rate. The toast says \"Rate ended.\"",
-      "uiTargets": [
-        "End rate",
-        "To",
-        "Reason"
-      ],
+      "uiTargets": ["End rate", "To", "Reason"],
       "callout": {
         "tone": "info",
         "title": "Billed time is untouched",

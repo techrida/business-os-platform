@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "inventory",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant",
-      "procurement"
-    ],
+    "roles": ["founder", "finance", "accountant", "procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/inventory/items/[id]",
     "sidebarPath": "Inventory → Items → Item detail",
-    "permissions": [
-      "catalogue.write"
-    ],
+    "permissions": ["catalogue.write"],
     "prerequisites": [
       "An active item to retire, or a retired item to restore.",
       "You hold catalogue write access."
@@ -42,27 +35,19 @@
       "id": "click-retire",
       "title": "Click Retire on an active item",
       "summary": "Open the item detail page and click Retire in the header actions.",
-      "uiTargets": [
-        "Retire"
-      ]
+      "uiTargets": ["Retire"]
     },
     {
       "id": "confirm-retire",
       "title": "Confirm Retire item",
       "summary": "The dialog asks \"Retire {code} {name}?\" and explains \"It is no longer offered on new documents. Documents that already name it keep it.\" Click Retire item to confirm or Cancel to keep it active.",
-      "uiTargets": [
-        "Retire item",
-        "Cancel"
-      ]
+      "uiTargets": ["Retire item", "Cancel"]
     },
     {
       "id": "restore-item",
       "title": "Click Restore on a retired item",
       "summary": "To bring the item back, find it in the Items list with the Status filter including Retired, open it and click Restore. No confirmation dialog appears.",
-      "uiTargets": [
-        "Status: Retired",
-        "Restore"
-      ]
+      "uiTargets": ["Status: Retired", "Restore"]
     }
   ],
   "outcome": {

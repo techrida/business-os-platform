@@ -7,17 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "sales"
-    ],
+    "roles": ["founder", "management", "sales"],
     "estimatedMinutes": 4,
     "appRoute": "/settings/documents/templates",
     "sidebarPath": "Settings → Company → Templates",
-    "permissions": [
-      "templates.manage"
-    ],
+    "permissions": ["templates.manage"],
     "prerequisites": [],
     "keywords": [
       "templates",

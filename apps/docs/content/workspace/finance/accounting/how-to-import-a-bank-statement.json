@@ -17,7 +17,17 @@
       "You have a CSV bank statement file no larger than 5 MB.",
       "Your roles include bank statement import permission."
     ],
-    "keywords": ["bank statement", "import CSV", "column mapping", "date format", "money out", "money in", "preview", "duplicate", "NPR"],
+    "keywords": [
+      "bank statement",
+      "import CSV",
+      "column mapping",
+      "date format",
+      "money out",
+      "money in",
+      "preview",
+      "duplicate",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 121,
     "status": "published",
@@ -35,7 +45,20 @@
       "id": "map-columns",
       "title": "Describe how the CSV columns are laid out",
       "summary": "On first use, fill Header rows (default 1), Date format (YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY or DD-MMM-YYYY) and Amounts: \"Money out and money in in two columns\" or \"One amount column, minus for money out\". Enter column numbers starting at 1 for Date, Value date, Description, Reference, Money out/Money in or Amount, and Balance, then click Save columns.",
-      "uiTargets": ["Header rows", "Date format", "Amounts", "Date column", "Value date column", "Description column", "Reference column", "Money out column", "Money in column", "Amount column", "Balance column", "Save columns"],
+      "uiTargets": [
+        "Header rows",
+        "Date format",
+        "Amounts",
+        "Date column",
+        "Value date column",
+        "Description column",
+        "Reference column",
+        "Money out column",
+        "Money in column",
+        "Amount column",
+        "Balance column",
+        "Save columns"
+      ],
       "callout": {
         "tone": "info",
         "title": "Saved per account",

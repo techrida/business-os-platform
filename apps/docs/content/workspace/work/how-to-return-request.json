@@ -6,12 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "finance",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "finance", "founder"],
     "lastVerified": "2026-12-21",
     "order": 70,
     "status": "published",
@@ -20,22 +15,12 @@
     "estimatedMinutes": 2,
     "appRoute": "/inbox/[id]",
     "sidebarPath": "Work → Inbox",
-    "permissions": [
-      "approvals.requests.act"
-    ],
+    "permissions": ["approvals.requests.act"],
     "prerequisites": [
       "You are the active-step approver, or you hold approvals.requests.act.",
       "You will write a clear reason for the change."
     ],
-    "keywords": [
-      "return",
-      "inbox",
-      "changes",
-      "reason",
-      "resubmit",
-      "approval",
-      "Nepal"
-    ]
+    "keywords": ["return", "inbox", "changes", "reason", "resubmit", "approval", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -43,36 +28,25 @@
       "id": "read-snapshot",
       "title": "Open the request and read the snapshot",
       "summary": "Check Submitted details, the Approval route, and History before returning. Returning skips all remaining waiting steps.",
-      "uiTargets": [
-        "Submitted details",
-        "Approval route"
-      ]
+      "uiTargets": ["Submitted details", "Approval route"]
     },
     {
       "id": "click-return",
       "title": "Click Return for changes",
       "summary": "In the Your decision panel, click Return for changes.",
-      "uiTargets": [
-        "Your decision",
-        "Return for changes"
-      ]
+      "uiTargets": ["Your decision", "Return for changes"]
     },
     {
       "id": "write-reason",
       "title": "Write the reason for return",
       "summary": "Read the guidance \"The requester can update and resubmit this request. Tell them what needs to change.\" and fill Reason for return (required, placeholder \"Describe what needs to change\").",
-      "uiTargets": [
-        "Return request for changes",
-        "Reason for return"
-      ]
+      "uiTargets": ["Return request for changes", "Reason for return"]
     },
     {
       "id": "confirm-return",
       "title": "Confirm Return for changes",
       "summary": "Click Return for changes in the dialog footer to record the decision.",
-      "uiTargets": [
-        "Return for changes"
-      ]
+      "uiTargets": ["Return for changes"]
     }
   ],
   "outcome": {

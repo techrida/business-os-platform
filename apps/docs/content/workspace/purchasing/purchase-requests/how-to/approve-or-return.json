@@ -10,20 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "management",
-      "finance",
-      "accountant",
-      "founder",
-      "operations_head",
-      "procurement"
-    ],
+    "roles": ["management", "finance", "accountant", "founder", "operations_head", "procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/inbox/[id]",
     "sidebarPath": "Work → Inbox",
-    "permissions": [
-      "approvals.requests.act"
-    ],
+    "permissions": ["approvals.requests.act"],
     "prerequisites": [
       "You hold approvals.requests.act at the step you are deciding (department head; Management for an emergency step).",
       "The request is in Awaiting approval."
@@ -45,37 +36,25 @@
       "id": "open-approval-item",
       "title": "Open the approval item in Work → Inbox",
       "summary": "Go to Work → Inbox and open the request (/inbox/[id]). Review the request details, Who acted and the approval timeline before deciding.",
-      "uiTargets": [
-        "Work → Inbox",
-        "Who acted"
-      ]
+      "uiTargets": ["Work → Inbox", "Who acted"]
     },
     {
       "id": "approve",
       "title": "Approve the request",
       "summary": "Click Approve, review the \"Approve request\" dialog (\"Your approval is recorded. If another step is required, the request goes to the next approver.\"), optionally add a Comment (\"Anything the requester should know\") and click Approve.",
-      "uiTargets": [
-        "Approve",
-        "Comment"
-      ]
+      "uiTargets": ["Approve", "Comment"]
     },
     {
       "id": "return-for-changes",
       "title": "Or return it for changes",
       "summary": "Click Return for changes, fill the required Reason for return (\"Describe what needs to change\") in the \"Return request for changes\" dialog and confirm. The request becomes Returned for editing.",
-      "uiTargets": [
-        "Return for changes",
-        "Reason for return"
-      ]
+      "uiTargets": ["Return for changes", "Reason for return"]
     },
     {
       "id": "reject",
       "title": "Or reject the request",
       "summary": "Click Reject, fill the required Reason for rejection in the \"Reject request\" dialog and confirm. The request becomes Rejected and cannot be reopened.",
-      "uiTargets": [
-        "Reject",
-        "Reason for rejection"
-      ]
+      "uiTargets": ["Reject", "Reason for rejection"]
     }
   ],
   "outcome": {

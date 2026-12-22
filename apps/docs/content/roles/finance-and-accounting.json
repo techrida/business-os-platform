@@ -13,7 +13,20 @@
     "sidebarPath": "Finance → Payments",
     "permissions": ["payment.read", "invoice.read", "payables.bill.read", "vat.sales.read"],
     "prerequisites": [],
-    "keywords": ["finance", "accountant", "quickstart", "onboarding", "invoices", "payments", "VAT", "TDS", "FX", "receipts", "payouts", "checklist"],
+    "keywords": [
+      "finance",
+      "accountant",
+      "quickstart",
+      "onboarding",
+      "invoices",
+      "payments",
+      "VAT",
+      "TDS",
+      "FX",
+      "receipts",
+      "payouts",
+      "checklist"
+    ],
     "lastVerified": "2026-12-21",
     "order": 2,
     "status": "published",
@@ -78,13 +91,55 @@
     ]
   },
   "roleMatrix": [
-    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Maker: confirms sales orders, drafts and submits invoices, enters vendor bills, records and allocates payments; approves routed steps when assigned." },
-    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Checker: issues invoices and credit/debit notes, verifies payments, verifies vendor bank accounts, records and confirms vendor payouts; manages FX rates and credit limits." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves above NPR 1,00,000, credit overrides, delivery hold releases above the threshold and project budgets; can publish workflow drafts." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission, approves above NPR 10,00,000, controls currencies and max FX rate age and all settings." },
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Creates quotations and records customer acceptance with evidence; does not issue invoices or verify payments." },
-    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Issues POs and proposes vendor bank accounts; Finance verifies the proposal." },
-    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Confirms receipts that bills are matched against; no payment or approval rights." }
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maker: confirms sales orders, drafts and submits invoices, enters vendor bills, records and allocates payments; approves routed steps when assigned."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Checker: issues invoices and credit/debit notes, verifies payments, verifies vendor bank accounts, records and confirms vendor payouts; manages FX rates and credit limits."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves above NPR 1,00,000, credit overrides, delivery hold releases above the threshold and project budgets; can publish workflow drafts."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission, approves above NPR 10,00,000, controls currencies and max FX rate age and all settings."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates quotations and records customer acceptance with evidence; does not issue invoices or verify payments."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Issues POs and proposes vendor bank accounts; Finance verifies the proposal."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Confirms receipts that bills are matched against; no payment or approval rights."
+    }
   ],
   "makerCheckerNote": "Finance is a maker-checker discipline. A staff member who records a payment cannot verify it, a Finance user who records a vendor payout cannot confirm it, and the creator of an invoice, credit note, debit note or vendor bill cannot approve it. Keep a second eligible Finance person available; in a small team, a sole-eligible Founder exception requires a recorded reason.",
   "keyRules": [

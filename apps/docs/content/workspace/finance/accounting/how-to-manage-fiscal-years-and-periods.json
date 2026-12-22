@@ -17,7 +17,17 @@
       "The books are Live before any month can be closed.",
       "Another Finance person is available to hard close a month you soft closed."
     ],
-    "keywords": ["fiscal year", "periods", "BS", "soft close", "hard close", "reopen", "Founder approval", "separation of duties", "2083/84"],
+    "keywords": [
+      "fiscal year",
+      "periods",
+      "BS",
+      "soft close",
+      "hard close",
+      "reopen",
+      "Founder approval",
+      "separation of duties",
+      "2083/84"
+    ],
     "lastVerified": "2026-12-22",
     "order": 151,
     "status": "published",

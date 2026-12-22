@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder",
-      "management"
-    ],
+    "roles": ["hr", "founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/admin",
     "sidebarPath": "Work → Attendance → All",
-    "permissions": [
-      "attendance.read",
-      "attendance.config.manage"
-    ],
+    "permissions": ["attendance.read", "attendance.config.manage"],
     "prerequisites": [
       "You hold attendance.read at scope all.",
       "Shifts and the work calendar are set up in Settings → People.",
@@ -46,21 +39,13 @@
       "id": "open-register",
       "title": "Open All from Attendance",
       "summary": "Select All at /attendance/admin, or choose Register in the admin sub-tabs. Without attendance.read at scope all the page returns not found.",
-      "uiTargets": [
-        "Work → Attendance",
-        "All",
-        "Register"
-      ]
+      "uiTargets": ["Work → Attendance", "All", "Register"]
     },
     {
       "id": "filter-month-employee",
       "title": "Choose the month and optionally an employee",
       "summary": "Pick a Bikram Sambat (BS: Nepali calendar) month from the last 12 months and optionally an employee, then click Show. The month stays in the URL as ?month=YYYY-MM.",
-      "uiTargets": [
-        "Month",
-        "Employee",
-        "Show"
-      ],
+      "uiTargets": ["Month", "Employee", "Show"],
       "callout": {
         "tone": "info",
         "title": "Large months are capped",
@@ -71,22 +56,13 @@
       "id": "read-cells",
       "title": "Read the register codes",
       "summary": "Rows are employees ordered by employee number. Each cell shows a short code: P Present, HD Half day, A Absent, L On leave, H Holiday, W Weekend, I Incomplete, or a dash when no day is recorded. Click any cell to open that day.",
-      "uiTargets": [
-        "Employee",
-        "P Present",
-        "A Absent",
-        "I Incomplete"
-      ]
+      "uiTargets": ["Employee", "P Present", "A Absent", "I Incomplete"]
     },
     {
       "id": "recalculate-range",
       "title": "Recalculate a date range when records change",
       "summary": "With attendance.config.manage, click Recalculate in the header. Choose From and To dates (no later than today) and click Recalculate. Days are recalculated in the background and the toast reports how many days were queued.",
-      "uiTargets": [
-        "Recalculate",
-        "From",
-        "To"
-      ],
+      "uiTargets": ["Recalculate", "From", "To"],
       "callout": {
         "tone": "warning",
         "title": "Locked periods",

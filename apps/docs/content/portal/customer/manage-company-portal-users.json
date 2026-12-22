@@ -7,16 +7,12 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin"
-    ],
+    "roles": ["customer_admin"],
     "estimatedMinutes": 4,
     "appRoute": "/users",
     "sidebarPath": "Users",
     "permissions": [],
-    "prerequisites": [
-      "You are a company portal administrator for your customer account."
-    ],
+    "prerequisites": ["You are a company portal administrator for your customer account."],
     "keywords": [
       "invite user",
       "change role",
@@ -35,62 +31,37 @@
       "id": "open-users",
       "title": "Open Users in the top bar",
       "summary": "Select Users to open the Company users page.",
-      "uiTargets": [
-        "Users",
-        "Company users"
-      ]
+      "uiTargets": ["Users", "Company users"]
     },
     {
       "id": "start-invite",
       "title": "Select Invite user",
       "summary": "Select Invite user to open the invitation dialog.",
-      "uiTargets": [
-        "Invite user"
-      ]
+      "uiTargets": ["Invite user"]
     },
     {
       "id": "fill-invite",
       "title": "Fill the new user details",
       "summary": "Enter First name, Last name, Email, and choose Role (Customer user or Customer admin). Select Send invitation. A toast says Invitation sent. and the new row shows Invited.",
-      "uiTargets": [
-        "First name",
-        "Last name",
-        "Email",
-        "Role",
-        "Send invitation",
-        "Invited"
-      ]
+      "uiTargets": ["First name", "Last name", "Email", "Role", "Send invitation", "Invited"]
     },
     {
       "id": "change-role",
       "title": "Change a user role if needed",
       "summary": "On the user row select Change role, choose the new role in the Change role dialog, and select Save role. A toast says Role updated.",
-      "uiTargets": [
-        "Change role",
-        "Save role",
-        "Role updated."
-      ]
+      "uiTargets": ["Change role", "Save role", "Role updated."]
     },
     {
       "id": "toggle-access",
       "title": "Deactivate or reactivate a user",
       "summary": "Select Deactivate, or Reactivate on a disabled user, then confirm in the Deactivate user or Reactivate user dialog. The toast says User deactivated. or User reactivated.",
-      "uiTargets": [
-        "Deactivate",
-        "Reactivate",
-        "User deactivated.",
-        "User reactivated."
-      ]
+      "uiTargets": ["Deactivate", "Reactivate", "User deactivated.", "User reactivated."]
     },
     {
       "id": "cancel-invite",
       "title": "Cancel a pending invitation",
       "summary": "On an Invited row select Cancel invitation, then confirm in Cancel invitation? with Cancel invitation. A toast says Invitation cancelled and the row is removed.",
-      "uiTargets": [
-        "Cancel invitation",
-        "Cancel invitation?",
-        "Keep invitation"
-      ]
+      "uiTargets": ["Cancel invitation", "Cancel invitation?", "Keep invitation"]
     }
   ],
   "outcome": {

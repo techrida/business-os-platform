@@ -28,7 +28,12 @@
       "id": "open-portal-access-row",
       "title": "Open the Portal access row",
       "summary": "Go to CRM → Customers, open the customer, and find **Portal access** in the **Commercial terms** card. The badge shows Active, Waiting for KYB, or Not invited. Click **Invite portal admin** for the first user or **Invite portal user** afterwards.",
-      "uiTargets": ["Commercial terms", "Portal access", "Invite portal admin", "Invite portal user"]
+      "uiTargets": [
+        "Commercial terms",
+        "Portal access",
+        "Invite portal admin",
+        "Invite portal user"
+      ]
     },
     {
       "id": "choose-existing-contact",

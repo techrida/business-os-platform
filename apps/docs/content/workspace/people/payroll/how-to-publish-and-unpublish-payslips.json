@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "finance"
-    ],
+    "roles": ["founder", "hr", "finance"],
     "estimatedMinutes": 2,
     "appRoute": "/payroll/runs/[id]",
     "sidebarPath": "People → Payroll → Runs",
-    "permissions": [
-      "payroll.payslip.publish",
-      "payroll.run.read"
-    ],
+    "permissions": ["payroll.payslip.publish", "payroll.run.read"],
     "prerequisites": [
       "The payroll run is Locked, is not a trial run, relies on live books, and has no example settings in force.",
       "You hold payroll.payslip.publish and you did not prepare the run."
@@ -53,12 +46,7 @@
       "id": "publish-payslips",
       "title": "Click Publish payslips, choose email notification, and confirm Publish",
       "summary": "Click Publish payslips. Read Each employee sees their own payslip under My record > Payslips and gets a notice. No amount is sent in the notice. Leave Also send an email ticked to email each employee as well as writing the bell notice, then click Publish. A toast says Payslips published. Each final or previously unpublished payslip becomes Published and its PDF is queued for rendering.",
-      "uiTargets": [
-        "Publish payslips",
-        "Also send an email",
-        "Publish",
-        "Payslips published"
-      ],
+      "uiTargets": ["Publish payslips", "Also send an email", "Publish", "Payslips published"],
       "callout": {
         "tone": "info",
         "title": "What the employee receives",
@@ -69,12 +57,7 @@
       "id": "unpublish-payslips",
       "title": "Click Unpublish, give a reason, and confirm",
       "summary": "If any payslip of the run is published, Unpublish appears. Click Unpublish, read Employees stop seeing these payslips at once., enter a Reason of up to 500 characters, and click Unpublish. A toast says Payslips unpublished. The payslips become Unpublished and disappear from employee My record → Payslips at once; they can be published again later.",
-      "uiTargets": [
-        "Unpublish",
-        "Unpublish payslips",
-        "Reason",
-        "Payslips unpublished"
-      ]
+      "uiTargets": ["Unpublish", "Unpublish payslips", "Reason", "Payslips unpublished"]
     },
     {
       "id": "review-all-payslips",

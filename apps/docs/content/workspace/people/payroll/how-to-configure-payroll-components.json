@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 4,
     "appRoute": "/payroll/components",
     "sidebarPath": "People → Payroll → Salary setup → Components",
-    "permissions": [
-      "payroll.config.write",
-      "payroll.run.read"
-    ],
+    "permissions": ["payroll.config.write", "payroll.run.read"],
     "prerequisites": [
       "Your account holds payroll.config.write to add or change components; payroll.run.read can view them.",
       "Any band table a table or band() formula reads (for example income_tax) already exists."
@@ -85,11 +78,7 @@
       "id": "write-formulas-and-parameters",
       "title": "Write formula parameters and formulas (for formula components)",
       "summary": "Enter Parameters one per line as name = value, for example pct = 40, and write the Formula using uppercase component codes, lowercase parameter or input names, and functions min, max, round, if, prorate, and band. Examples: round(BASIC * pct / 100, 2); prorate(3000, present_days, period_days); BASIC * 11 / 100 (SSF employee deduction); BASIC * 20 / 100 (SSF employer contribution); round(band(income_tax, (BASIC + HRA) * 12) / 12, 2) for annual-slab income tax divided across twelve months.",
-      "uiTargets": [
-        "Formula",
-        "Parameters",
-        "Add component"
-      ],
+      "uiTargets": ["Formula", "Parameters", "Add component"],
       "callout": {
         "tone": "info",
         "title": "Monthly input names",
@@ -113,16 +102,7 @@
       "id": "edit-or-retire-a-component",
       "title": "Use Edit to rename, retag, reorder, or retire a component",
       "summary": "Click Edit to change Name, Tags, Order, or Status (Active or Retired). The code, kind, and calculation type stay fixed. A component cannot be retired while another active component's formula uses it; the error names that component. Retired components drop out of every new calculation.",
-      "uiTargets": [
-        "Edit",
-        "Name",
-        "Tags",
-        "Order",
-        "Status",
-        "Active",
-        "Retired",
-        "Save"
-      ]
+      "uiTargets": ["Edit", "Name", "Tags", "Order", "Status", "Active", "Retired", "Save"]
     },
     {
       "id": "run-a-test-calculation",

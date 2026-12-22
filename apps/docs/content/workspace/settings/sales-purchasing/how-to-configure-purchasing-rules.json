@@ -12,10 +12,16 @@
     "appRoute": "/settings/purchasing",
     "sidebarPath": "Settings → Sales and purchasing → Purchasing",
     "permissions": ["admin.settings.write"],
-    "prerequisites": [
-      "You are signed in as a Founder with permission to change company settings."
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "purchasing rules",
+      "sourcing",
+      "quote exemption",
+      "bill matching tolerance",
+      "PO terms",
+      "approval bands",
+      "NPR"
     ],
-    "keywords": ["purchasing rules", "sourcing", "quote exemption", "bill matching tolerance", "PO terms", "approval bands", "NPR"],
     "lastVerified": "2026-12-21",
     "order": 413,
     "status": "published",
@@ -33,13 +39,21 @@
       "id": "set-sourcing-and-exemption",
       "title": "Set sourcing quote count and the one-quote exemption",
       "summary": "Under Sourcing, set Quotes needed before a recommendation from 1 to 10; asking for fewer requires a written reason. Under Three-quote exemption, optionally enter One quote is enough at or below (NPR).",
-      "uiTargets": ["Quotes needed before a recommendation", "One quote is enough at or below (NPR)"]
+      "uiTargets": [
+        "Quotes needed before a recommendation",
+        "One quote is enough at or below (NPR)"
+      ]
     },
     {
       "id": "set-bill-matching-tolerances",
       "title": "Set bill matching tolerances",
       "summary": "Under Bill matching tolerance, enter Quantity tolerance (%), Price tolerance (%), Price tolerance (NPR), and Tax difference allowed per line (NPR) to define what a vendor bill may differ by before it is flagged.",
-      "uiTargets": ["Quantity tolerance", "Price tolerance", "Price tolerance (NPR)", "Tax difference allowed per line (NPR)"]
+      "uiTargets": [
+        "Quantity tolerance",
+        "Price tolerance",
+        "Price tolerance (NPR)",
+        "Tax difference allowed per line (NPR)"
+      ]
     },
     {
       "id": "set-purchase-order-terms",
@@ -51,7 +65,11 @@
       "id": "set-reminder-and-approval-bands",
       "title": "Set the reminder delay and approval bands",
       "summary": "Under Acknowledgement reminder, enter Remind the vendor after (days) from 1 to 60. Under Approval bands, enter Management approval above (NPR) and Founder approval above (NPR).",
-      "uiTargets": ["Remind the vendor after (days)", "Management approval above (NPR)", "Founder approval above (NPR)"]
+      "uiTargets": [
+        "Remind the vendor after (days)",
+        "Management approval above (NPR)",
+        "Founder approval above (NPR)"
+      ]
     },
     {
       "id": "save-purchasing-rules",

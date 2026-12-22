@@ -13,7 +13,18 @@
     "sidebarPath": "CRM → Customers",
     "permissions": ["customer.read"],
     "prerequisites": [],
-    "keywords": ["customer", "customers", "organisation", "organization", "PAN", "VAT", "credit limit", "payment terms", "portal access", "KYB"],
+    "keywords": [
+      "customer",
+      "customers",
+      "organisation",
+      "organization",
+      "PAN",
+      "VAT",
+      "credit limit",
+      "payment terms",
+      "portal access",
+      "KYB"
+    ],
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",
@@ -25,23 +36,105 @@
     "connectsTo": "CSV imports, Leads, Opportunities, Quotations, Sales Orders, Invoices, and the Customer Portal."
   },
   "stateFlow": [
-    { "label": "Prospect", "tone": "neutral", "branch": "main", "note": "New customer relationship before trading starts." },
-    { "label": "Active", "tone": "success", "branch": "main", "note": "Trading customer that can be quoted and invoiced." },
-    { "label": "Inactive", "tone": "neutral", "branch": "main", "note": "Relationship no longer trading; record stays on file." },
-    { "label": "Merged (read-only)", "tone": "warning", "branch": "exception", "note": "Merged records point to the surviving customer and hide edit actions." },
-    { "label": "Unverified / Draft", "tone": "neutral", "branch": "main", "note": "KYB verification not yet submitted." },
-    { "label": "Awaiting review", "tone": "info", "branch": "main", "note": "Documents are locked while reviewers decide." },
-    { "label": "Verified", "tone": "success", "branch": "main", "note": "Approved KYB unlocks portal invites and locks legal name, PAN/VAT, and country." },
-    { "label": "Rejected / Expired", "tone": "error", "branch": "exception", "note": "Replace documents or reopen an expired verification to continue." }
+    {
+      "label": "Prospect",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "New customer relationship before trading starts."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Trading customer that can be quoted and invoiced."
+    },
+    {
+      "label": "Inactive",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Relationship no longer trading; record stays on file."
+    },
+    {
+      "label": "Merged (read-only)",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Merged records point to the surviving customer and hide edit actions."
+    },
+    {
+      "label": "Unverified / Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "KYB verification not yet submitted."
+    },
+    {
+      "label": "Awaiting review",
+      "tone": "info",
+      "branch": "main",
+      "note": "Documents are locked while reviewers decide."
+    },
+    {
+      "label": "Verified",
+      "tone": "success",
+      "branch": "main",
+      "note": "Approved KYB unlocks portal invites and locks legal name, PAN/VAT, and country."
+    },
+    {
+      "label": "Rejected / Expired",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Replace documents or reopen an expired verification to continue."
+    }
   ],
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Creates and edits customers, contacts, and payment terms within scope." },
-    { "role": "marketing", "view": true, "create": false, "approve": false, "note": "Read-only access to own-scope customers." },
-    { "role": "finance", "view": true, "create": false, "approve": false, "note": "Reads all customers; sets credit limits and automatic reminder opt-outs." },
-    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads all customers and changes the account owner." },
-    { "role": "pmo", "view": true, "create": false, "approve": false, "note": "Reads customers for project and delivery context." },
-    { "role": "operations_head", "view": true, "create": false, "approve": false, "note": "Reads customers across legal entities." },
-    { "role": "founder", "view": true, "create": true, "approve": false, "note": "Full access, including account owner, credit limit, and reminder settings." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates and edits customers, contacts, and payment terms within scope."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Read-only access to own-scope customers."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all customers; sets credit limits and automatic reminder opt-outs."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all customers and changes the account owner."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads customers for project and delivery context."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads customers across legal entities."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Full access, including account owner, credit limit, and reminder settings."
+    }
   ],
   "keyRules": [
     {

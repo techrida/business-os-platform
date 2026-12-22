@@ -16,7 +16,14 @@
       "Payment terms need edit access to the customer; credit limits need the credit-limit permission (Finance or Founder by default).",
       "The customer is not merged and you are acting for a legal entity (terms are stored per legal entity in NPR)."
     ],
-    "keywords": ["payment terms", "credit limit", "NPR", "legal entity", "credit hold", "terms by legal entity"],
+    "keywords": [
+      "payment terms",
+      "credit limit",
+      "NPR",
+      "legal entity",
+      "credit hold",
+      "terms by legal entity"
+    ],
     "lastVerified": "2026-12-21",
     "order": 15,
     "status": "published",
@@ -33,7 +40,13 @@
       "id": "change-credit-limit",
       "title": "Set or remove the credit limit",
       "summary": "Click **Change** on the **Credit limit** row. In **Credit limit with `<entity>`** choose **Set a limit** and enter **Credit limit (NPR)**, or choose **No limit (orders are never held for credit)**. Click **Save**.",
-      "uiTargets": ["Credit limit", "Set a limit", "No limit (orders are never held for credit)", "Credit limit (NPR)", "Save"],
+      "uiTargets": [
+        "Credit limit",
+        "Set a limit",
+        "No limit (orders are never held for credit)",
+        "Credit limit (NPR)",
+        "Save"
+      ],
       "callout": {
         "tone": "warning",
         "title": "Zero is a real limit",

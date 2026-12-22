@@ -12,9 +12,7 @@
     "appRoute": "/activities",
     "sidebarPath": "CRM → Activities",
     "permissions": ["crm.lead.read"],
-    "prerequisites": [
-      "You can read leads; the API decides which activity rows you see."
-    ],
+    "prerequisites": ["You can read leads; the API decides which activity rows you see."],
     "keywords": ["activities", "filter", "search", "planned", "logged", "calls", "follow-ups"],
     "lastVerified": "2026-12-21",
     "order": 64,

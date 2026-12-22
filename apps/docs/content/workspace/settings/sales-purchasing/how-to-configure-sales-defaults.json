@@ -12,10 +12,16 @@
     "appRoute": "/settings/sales",
     "sidebarPath": "Settings → Sales and purchasing → Sales",
     "permissions": ["admin.settings.write"],
-    "prerequisites": [
-      "You are signed in as a Founder with permission to change company settings."
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "sales defaults",
+      "lead owner",
+      "quotation validity",
+      "billing schedule",
+      "delivery hold",
+      "lost reasons",
+      "NPR"
     ],
-    "keywords": ["sales defaults", "lead owner", "quotation validity", "billing schedule", "delivery hold", "lost reasons", "NPR"],
     "lastVerified": "2026-12-21",
     "order": 411,
     "status": "published",
@@ -44,13 +50,23 @@
       "id": "set-quotation-and-deal-defaults",
       "title": "Set quotation validity, win evidence, and hold limits",
       "summary": "Under Quotations, enter Quotation validity (days) from 1 to 365. Under Winning a deal, choose the Evidence before an opportunity is won option. Under Delivery holds, enter the Management releases holds above (NPR) amount.",
-      "uiTargets": ["Quotation validity (days)", "Evidence before an opportunity is won", "Management releases holds above (NPR)"]
+      "uiTargets": [
+        "Quotation validity (days)",
+        "Evidence before an opportunity is won",
+        "Management releases holds above (NPR)"
+      ]
     },
     {
       "id": "complete-billing-schedules",
       "title": "Complete each default billing schedule to 100%",
       "summary": "Under Billing schedule, edit the rows for Goods, Services, and Goods and services. Each row has Label, Percent, and Billed when (for example, advance, milestone, after acceptance, on delivery, on a date, or manual). Use Add row (up to 12) or Remove row until Total reads 100% of 100%.",
-      "uiTargets": ["Default billing schedule", "Goods", "Services", "Goods and services", "Total {x}% of 100%"],
+      "uiTargets": [
+        "Default billing schedule",
+        "Goods",
+        "Services",
+        "Goods and services",
+        "Total {x}% of 100%"
+      ],
       "callout": {
         "tone": "warning",
         "title": "Schedules must total 100%",

@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/people/structure",
     "sidebarPath": "People → Employees → Structure",
-    "permissions": [
-      "employee.directory.read"
-    ],
+    "permissions": ["employee.directory.read"],
     "prerequisites": [
       "You hold employee.directory.read.",
       "Employees have manager assignments in their Employment tab for the tree to nest under a manager."
@@ -43,27 +36,19 @@
       "id": "open-structure",
       "title": "Open Structure",
       "summary": "From People → Employees select Structure at /people/structure. The tab appears with employee.directory.read.",
-      "uiTargets": [
-        "People → Employees",
-        "Structure"
-      ]
+      "uiTargets": ["People → Employees", "Structure"]
     },
     {
       "id": "read-tree",
       "title": "Read the reporting lines tree",
       "summary": "The Reporting lines panel nests each employee under their manager. Each node shows the employee name as a link, then position title and department joined by a dot, and a Head badge when the employee is a department head. Nodes with no manager, or whose manager is not in the structure, appear at the top level; people are sorted by name under each manager.",
-      "uiTargets": [
-        "Reporting lines",
-        "Head"
-      ]
+      "uiTargets": ["Reporting lines", "Head"]
     },
     {
       "id": "open-record-from-tree",
       "title": "Open an employee record from the tree",
       "summary": "Click any employee name to open /people/[id], where you can view employment and, with people.structure.manage, assign or end manager and position assignments.",
-      "uiTargets": [
-        "Employee name link"
-      ]
+      "uiTargets": ["Employee name link"]
     }
   ],
   "outcome": {

@@ -34,45 +34,31 @@
       "id": "open-contract-signing",
       "title": "Open the contract and select Sign contract",
       "summary": "In Contracts open the contract waiting for your signature and select Sign contract to open the signing page.",
-      "uiTargets": [
-        "Contracts",
-        "Sign contract"
-      ]
+      "uiTargets": ["Contracts", "Sign contract"]
     },
     {
       "id": "open-decline-dialog",
       "title": "Select Decline",
       "summary": "On the signing page select the Decline button. The dialog Decline this contract? opens and explains that your reason will be shared with the contract owner.",
-      "uiTargets": [
-        "Decline",
-        "Decline this contract?"
-      ]
+      "uiTargets": ["Decline", "Decline this contract?"]
     },
     {
       "id": "enter-reason",
       "title": "Enter a reason",
       "summary": "In the Reason box write why you are declining, up to 1000 characters. A reason is required.",
-      "uiTargets": [
-        "Reason"
-      ]
+      "uiTargets": ["Reason"]
     },
     {
       "id": "confirm-decline",
       "title": "Confirm Decline",
       "summary": "Select Decline in the dialog footer. The button shows Declining… while the refusal is saved.",
-      "uiTargets": [
-        "Decline",
-        "Declining…"
-      ]
+      "uiTargets": ["Decline", "Declining…"]
     },
     {
       "id": "check-result",
       "title": "Confirm the contract was declined",
       "summary": "The page reloads and shows You declined this contract. The contract status becomes Declined and the reason is shared with the contract owner.",
-      "uiTargets": [
-        "You declined this contract.",
-        "Declined"
-      ]
+      "uiTargets": ["You declined this contract.", "Declined"]
     }
   ],
   "outcome": {

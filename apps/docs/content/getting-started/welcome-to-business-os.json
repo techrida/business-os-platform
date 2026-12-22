@@ -7,13 +7,40 @@
     "type": "overview",
     "app": "shared",
     "module": "getting-started",
-    "roles": ["all-staff", "founder", "management", "finance", "accountant", "sales", "marketing", "pmo", "operations_head", "operations_officer", "procurement", "warehouse", "hr", "customer_admin", "customer_user", "vendor_user"],
+    "roles": [
+      "all-staff",
+      "founder",
+      "management",
+      "finance",
+      "accountant",
+      "sales",
+      "marketing",
+      "pmo",
+      "operations_head",
+      "operations_officer",
+      "procurement",
+      "warehouse",
+      "hr",
+      "customer_admin",
+      "customer_user",
+      "vendor_user"
+    ],
     "estimatedMinutes": 4,
     "appRoute": "/",
     "sidebarPath": "Overview → Overview",
     "permissions": [],
     "prerequisites": [],
-    "keywords": ["welcome", "getting started", "workspace", "customer portal", "vendor portal", "sign in", "MFA", "role", "onboarding"],
+    "keywords": [
+      "welcome",
+      "getting started",
+      "workspace",
+      "customer portal",
+      "vendor portal",
+      "sign in",
+      "MFA",
+      "role",
+      "onboarding"
+    ],
     "lastVerified": "2026-12-21",
     "order": 1,
     "status": "published",
@@ -25,12 +52,42 @@
     "connectsTo": "The identity provider sign-in with mandatory MFA (Multi-Factor Authentication: a password plus a second code), the staff Workspace, the Customer Portal, the Vendor Portal, and the shared records behind them."
   },
   "stateFlow": [
-    { "label": "Sign in with password + TOTP", "tone": "info", "branch": "main", "note": "ZITADEL sign-in with a 6-digit authenticator code (TOTP: Time-based One-Time Password)." },
-    { "label": "Role and party check", "tone": "neutral", "branch": "main", "note": "Staff need at least one role; portal users need an active invite linked to a verified party." },
-    { "label": "Workspace", "tone": "success", "branch": "main", "note": "Staff app: Overview, Work, CRM, Sales, Purchasing, Inventory, Projects, Finance, Insights, System (Settings)." },
-    { "label": "Customer or Vendor Portal", "tone": "success", "branch": "main", "note": "External counterparties work only in their own portal." },
-    { "label": "No access yet", "tone": "warning", "branch": "exception", "note": "/no-access: the account is signed in but has no role yet." },
-    { "label": "This is the staff workspace", "tone": "error", "branch": "exception", "note": "/staff-only: a customer or vendor account tried to open the staff area." }
+    {
+      "label": "Sign in with password + TOTP",
+      "tone": "info",
+      "branch": "main",
+      "note": "ZITADEL sign-in with a 6-digit authenticator code (TOTP: Time-based One-Time Password)."
+    },
+    {
+      "label": "Role and party check",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Staff need at least one role; portal users need an active invite linked to a verified party."
+    },
+    {
+      "label": "Workspace",
+      "tone": "success",
+      "branch": "main",
+      "note": "Staff app: Overview, Work, CRM, Sales, Purchasing, Inventory, Projects, Finance, Insights, System (Settings)."
+    },
+    {
+      "label": "Customer or Vendor Portal",
+      "tone": "success",
+      "branch": "main",
+      "note": "External counterparties work only in their own portal."
+    },
+    {
+      "label": "No access yet",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "/no-access: the account is signed in but has no role yet."
+    },
+    {
+      "label": "This is the staff workspace",
+      "tone": "error",
+      "branch": "exception",
+      "note": "/staff-only: a customer or vendor account tried to open the staff area."
+    }
   ],
   "keyRules": [
     {

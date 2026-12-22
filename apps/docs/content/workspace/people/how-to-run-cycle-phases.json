@@ -6,11 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "management"
-    ],
+    "roles": ["founder", "hr", "management"],
     "lastVerified": "2026-12-21",
     "order": 130,
     "status": "draft",
@@ -18,9 +14,7 @@
     "shortTitle": "Run cycle phases",
     "estimatedMinutes": 3,
     "appRoute": "/performance/cycles/[id]",
-    "permissions": [
-      "performance.manage"
-    ],
+    "permissions": ["performance.manage"],
     "prerequisites": [
       "Your account holds performance.manage.",
       "To open: the cycle is Draft with at least one participant and a published template version.",
@@ -45,9 +39,7 @@
       "id": "open-draft-cycle",
       "title": "Click Open cycle on a Draft cycle",
       "summary": "On /performance/cycles/[id] with participants added, click Open cycle in the header.",
-      "uiTargets": [
-        "Open cycle"
-      ]
+      "uiTargets": ["Open cycle"]
     },
     {
       "id": "confirm-open",
@@ -67,51 +59,31 @@
       "id": "move-to-manager-review",
       "title": "Click Next phase to move to Manager review",
       "summary": "When ready, click Next phase and confirm \"Move to manager review? Managers are told to write their evaluations.\" with Next phase. The badge becomes Manager review.",
-      "uiTargets": [
-        "Next phase",
-        "Move to manager review?",
-        "Manager review"
-      ]
+      "uiTargets": ["Next phase", "Move to manager review?", "Manager review"]
     },
     {
       "id": "move-to-moderation",
       "title": "Click Next phase to move to Moderation",
       "summary": "Click Next phase and confirm \"Move to moderation? Managers can no longer be reminded by this cycle.\" with Next phase. The badge becomes Moderation.",
-      "uiTargets": [
-        "Next phase",
-        "Move to moderation?",
-        "Moderation"
-      ]
+      "uiTargets": ["Next phase", "Move to moderation?", "Moderation"]
     },
     {
       "id": "release-reviews",
       "title": "Click Next phase to release reviews",
       "summary": "Click Next phase and confirm \"Release all moderated reviews? Employees can then read them.\" with Next phase. The badge becomes Released and moderated reviews become Released.",
-      "uiTargets": [
-        "Next phase",
-        "Release all moderated reviews?",
-        "Released"
-      ]
+      "uiTargets": ["Next phase", "Release all moderated reviews?", "Released"]
     },
     {
       "id": "close-cycle",
       "title": "Click Close cycle once every review is Final",
       "summary": "When every review reaches Final, click Close cycle, confirm \"Close this cycle?\" (\"Every review must be final.\") with Close cycle, and the badge becomes Closed with no header actions left.",
-      "uiTargets": [
-        "Close cycle",
-        "Close this cycle?",
-        "Closed"
-      ]
+      "uiTargets": ["Close cycle", "Close this cycle?", "Closed"]
     },
     {
       "id": "discard-draft",
       "title": "Optional: discard a Draft cycle",
       "summary": "A Draft cycle can be abandoned: click Discard, confirm \"Discard this cycle?\" with Discard, and the badge becomes Discarded.",
-      "uiTargets": [
-        "Discard",
-        "Discard this cycle?",
-        "Discarded"
-      ]
+      "uiTargets": ["Discard", "Discard this cycle?", "Discarded"]
     }
   ],
   "outcome": {

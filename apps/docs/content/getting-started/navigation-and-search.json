@@ -13,7 +13,17 @@
     "sidebarPath": "Header search",
     "permissions": [],
     "prerequisites": [],
-    "keywords": ["navigation", "sidebar", "search", "Ctrl+K", "Cmd+K", "notifications", "bell", "filters", "shortcuts"],
+    "keywords": [
+      "navigation",
+      "sidebar",
+      "search",
+      "Ctrl+K",
+      "Cmd+K",
+      "notifications",
+      "bell",
+      "filters",
+      "shortcuts"
+    ],
     "lastVerified": "2026-12-21",
     "order": 2,
     "status": "published",
@@ -25,15 +35,52 @@
     "connectsTo": "Every Workspace module and list page. Header search finds records across types you may read and also filters the sidebar menu."
   },
   "stateFlow": [
-    { "label": "Type 1 character", "tone": "neutral", "branch": "main", "note": "Menu filters; record search waits for a second character." },
-    { "label": "Type 2+ characters", "tone": "info", "branch": "main", "note": "After a short pause (about 150 ms), records you may read are grouped by type." },
-    { "label": "Pick a result", "tone": "success", "branch": "main", "note": "Click a hit, press Enter for the first hit, or use ArrowDown then Enter." },
-    { "label": "No results", "tone": "warning", "branch": "exception", "note": "No results for \"…\" — check spelling, filters or your access scope." },
-    { "label": "Search unavailable", "tone": "error", "branch": "exception", "note": "Search is not available right now. Try again." }
+    {
+      "label": "Type 1 character",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Menu filters; record search waits for a second character."
+    },
+    {
+      "label": "Type 2+ characters",
+      "tone": "info",
+      "branch": "main",
+      "note": "After a short pause (about 150 ms), records you may read are grouped by type."
+    },
+    {
+      "label": "Pick a result",
+      "tone": "success",
+      "branch": "main",
+      "note": "Click a hit, press Enter for the first hit, or use ArrowDown then Enter."
+    },
+    {
+      "label": "No results",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "No results for \"…\" — check spelling, filters or your access scope."
+    },
+    {
+      "label": "Search unavailable",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Search is not available right now. Try again."
+    }
   ],
   "roleMatrix": [
-    { "role": "all-staff", "view": true, "create": false, "approve": false, "note": "Sees the shipped modules and search hits allowed by live grants." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission, so every shipped module can appear." }
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Sees the shipped modules and search hits allowed by live grants."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission, so every shipped module can appear."
+    }
   ],
   "keyRules": [
     {

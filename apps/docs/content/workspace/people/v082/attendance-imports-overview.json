@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder",
-      "management"
-    ],
+    "roles": ["hr", "founder", "management"],
     "estimatedMinutes": 3,
     "appRoute": "/attendance/imports",
     "sidebarPath": "Work → Attendance → All → Imports",
-    "permissions": [
-      "attendance.raw.read",
-      "attendance.import",
-      "attendance.config.manage"
-    ],
+    "permissions": ["attendance.raw.read", "attendance.import", "attendance.config.manage"],
     "prerequisites": [
       "You hold attendance.raw.read; uploading and every import decision also need attendance.import.",
       "At least one active device exists in Settings → People → Attendance for the upload panel to appear."

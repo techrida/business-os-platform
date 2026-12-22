@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/invoices",
     "sidebarPath": "Billing -> Invoices",
@@ -19,13 +16,7 @@
       "You are signed in to the Customer Portal.",
       "The company has issued an invoice, debit note, or credit note to your company."
     ],
-    "keywords": [
-      "invoice",
-      "tax invoice PDF",
-      "payment status",
-      "amount open",
-      "customer portal"
-    ],
+    "keywords": ["invoice", "tax invoice PDF", "payment status", "amount open", "customer portal"],
     "lastVerified": "2026-12-21",
     "order": 300,
     "status": "published",
@@ -37,54 +28,37 @@
       "id": "open-billing",
       "title": "Select Billing in the top bar",
       "summary": "Select Billing to open the Invoices tab titled Your invoices.",
-      "uiTargets": [
-        "Billing",
-        "Invoices"
-      ]
+      "uiTargets": ["Billing", "Invoices"]
     },
     {
       "id": "find-invoice",
       "title": "Find the invoice",
       "summary": "Search by invoice number in Search invoices or filter Type (All types, Tax invoice, Credit note, Debit note).",
-      "uiTargets": [
-        "Search invoices",
-        "Type"
-      ]
+      "uiTargets": ["Search invoices", "Type"]
     },
     {
       "id": "open-invoice",
       "title": "Select the invoice number",
       "summary": "Select the invoice number in the Invoice column to open the detail page.",
-      "uiTargets": [
-        "Invoice"
-      ]
+      "uiTargets": ["Invoice"]
     },
     {
       "id": "read-status",
       "title": "Read the payment status and amount open",
       "summary": "Check the Payment status badge (Unpaid, Partly paid, Paid, Overdue, or Credited), the Amount open, any Under review badge, and the overdue note if shown.",
-      "uiTargets": [
-        "Payment status",
-        "Amount open",
-        "Under review"
-      ]
+      "uiTargets": ["Payment status", "Amount open", "Under review"]
     },
     {
       "id": "download-pdf",
       "title": "Preview or download the PDF",
       "summary": "Select View PDF to preview the tax invoice, or Download to save it. The paper view shows the seller details, line items, taxes, amount in words, and signatory.",
-      "uiTargets": [
-        "View PDF",
-        "Download"
-      ]
+      "uiTargets": ["View PDF", "Download"]
     },
     {
       "id": "start-payment",
       "title": "Start a payment if a balance is due",
       "summary": "For an open tax invoice or debit note, select Submit a payment to open the payment form with the invoice preselected.",
-      "uiTargets": [
-        "Submit a payment"
-      ]
+      "uiTargets": ["Submit a payment"]
     }
   ],
   "outcome": {

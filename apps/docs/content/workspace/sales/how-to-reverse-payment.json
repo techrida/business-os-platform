@@ -16,7 +16,14 @@
       "The payment is in Verified status, for example after a bounced cheque or an erroneous receipt.",
       "You hold payment.verify (Finance; Founder all)."
     ],
-    "keywords": ["reverse payment", "bounced cheque", "erroneous receipt", "reopen invoices", "RCPT", "reversal"],
+    "keywords": [
+      "reverse payment",
+      "bounced cheque",
+      "erroneous receipt",
+      "reopen invoices",
+      "RCPT",
+      "reversal"
+    ],
     "lastVerified": "2026-12-21",
     "order": 43,
     "status": "published",

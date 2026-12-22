@@ -6,12 +6,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "founder",
-      "hr"
-    ],
+    "roles": ["all-staff", "management", "founder", "hr"],
     "lastVerified": "2026-12-21",
     "order": 90,
     "status": "published",
@@ -20,11 +15,7 @@
     "estimatedMinutes": 5,
     "appRoute": "/memos",
     "sidebarPath": "Work → Memos",
-    "permissions": [
-      "memo.read",
-      "memo.create",
-      "memo.update"
-    ],
+    "permissions": ["memo.read", "memo.create", "memo.update"],
     "prerequisites": [
       "Your role grants memo.read to see memos in scope and memo.create to prepare new ones."
     ],

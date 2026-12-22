@@ -11,9 +11,24 @@
     "estimatedMinutes": 5,
     "appRoute": "/receivables/reminders",
     "sidebarPath": "Sales → Receivables → Reminders",
-    "permissions": ["settings.finance.write", "receivables.hold.manage", "receivables.reminder.send", "payment.record", "ar.read"],
+    "permissions": [
+      "settings.finance.write",
+      "receivables.hold.manage",
+      "receivables.reminder.send",
+      "payment.record",
+      "ar.read"
+    ],
     "prerequisites": [],
-    "keywords": ["reminder", "payment reminder", "reminder rules", "hold", "dispute", "promise to pay", "collections", "skip Saturday"],
+    "keywords": [
+      "reminder",
+      "payment reminder",
+      "reminder rules",
+      "hold",
+      "dispute",
+      "promise to pay",
+      "collections",
+      "skip Saturday"
+    ],
     "lastVerified": "2026-12-21",
     "order": 60,
     "status": "published",

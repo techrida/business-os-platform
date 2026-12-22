@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/rfqs/new",
     "sidebarPath": "Purchasing → Purchase requests → Start RFQ",
-    "permissions": [
-      "procurement.sourcing"
-    ],
+    "permissions": ["procurement.sourcing"],
     "prerequisites": [
       "You hold procurement.sourcing.",
       "At least one purchase request is Department approved with no RFQ yet, and at least one vendor is Approved."
@@ -40,37 +35,25 @@
       "id": "start-rfq",
       "title": "Click Start RFQ on the purchase request",
       "summary": "On the department-approved request page click Start RFQ. It opens /procurement/rfqs/new?pr={id} with the request preselected. Alternatively use Purchasing → RFQs → New RFQ.",
-      "uiTargets": [
-        "Start RFQ",
-        "New RFQ"
-      ]
+      "uiTargets": ["Start RFQ", "New RFQ"]
     },
     {
       "id": "set-request-and-deadline",
       "title": "Choose the purchase request and quotation deadline",
       "summary": "In Request details confirm Purchase request and set Quotation deadline in Kathmandu time (+05:45). The hint reads \"Kathmandu time. Quotations sent after it are refused; you can extend it while the RFQ is open.\"",
-      "uiTargets": [
-        "Purchase request",
-        "Quotation deadline"
-      ]
+      "uiTargets": ["Purchase request", "Quotation deadline"]
     },
     {
       "id": "invite-vendors",
       "title": "Tick the vendors to invite",
       "summary": "Under Vendors to invite tick approved vendors who have an account in this entity (Invited vendors (n chosen), up to 50).",
-      "uiTargets": [
-        "Vendors to invite",
-        "Invited vendors (n chosen)",
-        "Open RFQ"
-      ]
+      "uiTargets": ["Vendors to invite", "Invited vendors (n chosen)", "Open RFQ"]
     },
     {
       "id": "open-rfq",
       "title": "Click Open RFQ",
       "summary": "Click Open RFQ. You land on /procurement/rfqs/{id}?created=1 with the notice \"The RFQ was opened and the purchase request moved to sourcing.\"",
-      "uiTargets": [
-        "Open RFQ"
-      ]
+      "uiTargets": ["Open RFQ"]
     }
   ],
   "outcome": {

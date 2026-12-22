@@ -16,7 +16,16 @@
       "The original document is an issued Tax invoice (status Issued, kind Tax invoice).",
       "You hold invoice.credit_note (Finance; Founder all) on that invoice."
     ],
-    "keywords": ["credit note", "CN", "credit", "issued invoice", "quantities", "adjustments", "separation of duties", "return"],
+    "keywords": [
+      "credit note",
+      "CN",
+      "credit",
+      "issued invoice",
+      "quantities",
+      "adjustments",
+      "separation of duties",
+      "return"
+    ],
     "lastVerified": "2026-12-21",
     "order": 28,
     "status": "published",

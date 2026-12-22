@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 4,
     "appRoute": "/settings/access",
     "sidebarPath": "Settings → Organisation → Access",
-    "permissions": [
-      "admin.roles.read",
-      "admin.roles.write",
-      "audit.read"
-    ],
+    "permissions": ["admin.roles.read", "admin.roles.write", "audit.read"],
     "prerequisites": [],
     "keywords": [
       "access",

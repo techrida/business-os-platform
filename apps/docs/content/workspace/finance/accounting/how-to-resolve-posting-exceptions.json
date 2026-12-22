@@ -16,7 +16,18 @@
       "Your roles include account read to view exceptions and exception resolve to retry or ignore them.",
       "The books have been started in trial so posting events have been generated."
     ],
-    "keywords": ["posting exceptions", "NO_RULE", "NO_ACCOUNT", "UNBALANCED", "PERIOD_CLOSED", "retry", "ignore", "reason", "books", "NPR"],
+    "keywords": [
+      "posting exceptions",
+      "NO_RULE",
+      "NO_ACCOUNT",
+      "UNBALANCED",
+      "PERIOD_CLOSED",
+      "retry",
+      "ignore",
+      "reason",
+      "books",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 162,
     "status": "published",

@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 3,
     "appRoute": "/vendor/bank-account",
     "sidebarPath": "Account -> Bank account",
@@ -18,13 +16,7 @@
       "Your vendor account is fully approved.",
       "You can confirm the account with the company by phone or other agreed contact."
     ],
-    "keywords": [
-      "bank account change",
-      "verification",
-      "call-back",
-      "vendor portal",
-      "payment"
-    ],
+    "keywords": ["bank account change", "verification", "call-back", "vendor portal", "payment"],
     "lastVerified": "2026-12-21",
     "order": 300,
     "status": "published",
@@ -36,27 +28,19 @@
       "id": "request-change",
       "title": "Submit the bank account request",
       "summary": "Open Account -> Bank account, fill Bank name, optional Branch, Account name, Account number, Account number again, and optional SWIFT code, then select Request change.",
-      "uiTargets": [
-        "Account",
-        "Bank account",
-        "Request change"
-      ]
+      "uiTargets": ["Account", "Bank account", "Request change"]
     },
     {
       "id": "see-confirmation",
       "title": "Check the confirmation alert",
       "summary": "The page shows We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it. The form clears.",
-      "uiTargets": [
-        "We received your request"
-      ]
+      "uiTargets": ["We received your request"]
     },
     {
       "id": "company-verifies",
       "title": "The company verifies the account with you",
       "summary": "The company contacts you to confirm the new account before it is used. Another company representative checks the request as an additional safeguard.",
-      "uiTargets": [
-        "Account"
-      ]
+      "uiTargets": ["Account"]
     },
     {
       "id": "account-used",

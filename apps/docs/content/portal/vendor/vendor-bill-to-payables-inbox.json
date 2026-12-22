@@ -7,24 +7,13 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 4,
     "appRoute": "/vendor/bills/new",
     "sidebarPath": "Bills",
     "permissions": [],
-    "prerequisites": [
-      "Your vendor account is fully approved.",
-      "You have an invoice to submit."
-    ],
-    "keywords": [
-      "bill submission",
-      "bill status",
-      "payment",
-      "TDS withheld",
-      "vendor portal"
-    ],
+    "prerequisites": ["Your vendor account is fully approved.", "You have an invoice to submit."],
+    "keywords": ["bill submission", "bill status", "payment", "TDS withheld", "vendor portal"],
     "lastVerified": "2026-12-21",
     "order": 290,
     "status": "published",
@@ -36,50 +25,31 @@
       "id": "submit-bill",
       "title": "Submit your bill",
       "summary": "Open Bills -> Submit a bill, upload Your bill, fill Your invoice number, Invoice date, Currency, Total on your invoice, and optional Purchase order, then select Submit bill. A success alert says We received your bill. Our team will check it, and it will appear in your bills once we have entered it.",
-      "uiTargets": [
-        "Bills",
-        "Submit a bill",
-        "We received your bill."
-      ]
+      "uiTargets": ["Bills", "Submit a bill", "We received your bill."]
     },
     {
       "id": "company-review",
       "title": "The company reviews the submission",
       "summary": "The company checks the uploaded file and invoice details. If something cannot be accepted, the company rejects the submission with a reason.",
-      "uiTargets": [
-        "Your bills"
-      ]
+      "uiTargets": ["Your bills"]
     },
     {
       "id": "bill-appears",
       "title": "The bill appears in Your bills",
       "summary": "After the company enters the bill, it appears in Your bills with a status such as Received or Being checked and a Payable amount.",
-      "uiTargets": [
-        "Your bills",
-        "Received",
-        "Being checked",
-        "Payable"
-      ]
+      "uiTargets": ["Your bills", "Received", "Being checked", "Payable"]
     },
     {
       "id": "bill-detail",
       "title": "Open the bill detail",
       "summary": "Select the bill number to see Your invoice, Invoice date, TDS withheld, Payable, and the Payments section.",
-      "uiTargets": [
-        "TDS withheld",
-        "Payments"
-      ]
+      "uiTargets": ["TDS withheld", "Payments"]
     },
     {
       "id": "payment-recorded",
       "title": "See the payment recorded",
       "summary": "Once the company records a payment, the Payments table shows Paid on, Bank reference, and Amount. Home may show a to-do such as Bill ... paid on a date with the action Open.",
-      "uiTargets": [
-        "Paid on",
-        "Bank reference",
-        "Amount",
-        "Home"
-      ]
+      "uiTargets": ["Paid on", "Bank reference", "Amount", "Home"]
     }
   ],
   "outcome": {

@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 3,
     "appRoute": "/quotations/[id]",
     "sidebarPath": "Quotations",
@@ -37,39 +34,25 @@
       "id": "open-quotations",
       "title": "Open Quotations in the top bar",
       "summary": "Sign in to the Customer Portal and select Quotations in the top bar.",
-      "uiTargets": [
-        "Quotations"
-      ]
+      "uiTargets": ["Quotations"]
     },
     {
       "id": "choose-quotation",
       "title": "Open the quotation awaiting your response",
       "summary": "Find the quotation marked Awaiting your response and select its number, for example QT-2083-0042 Rev 1.",
-      "uiTargets": [
-        "Awaiting your response",
-        "QT-... Rev 1"
-      ]
+      "uiTargets": ["Awaiting your response", "QT-... Rev 1"]
     },
     {
       "id": "review-document",
       "title": "Review the quotation document",
       "summary": "Check Parties, Items, Terms, and Payment schedule. Select View PDF if you want to preview the frozen copy before responding.",
-      "uiTargets": [
-        "Parties",
-        "Items",
-        "Terms",
-        "Payment schedule",
-        "View PDF"
-      ]
+      "uiTargets": ["Parties", "Items", "Terms", "Payment schedule", "View PDF"]
     },
     {
       "id": "enter-name",
       "title": "Type your full name in Your full name",
       "summary": "In the Your response panel, enter your full name in Your full name. Typing your name signs this acceptance.",
-      "uiTargets": [
-        "Your response",
-        "Your full name"
-      ],
+      "uiTargets": ["Your response", "Your full name"],
       "callout": {
         "tone": "info",
         "title": "Your name is your signature",
@@ -80,9 +63,7 @@
       "id": "tick-confirmation",
       "title": "Tick the acceptance checkbox",
       "summary": "Tick the box that reads I accept {number} Rev {revision} for {amount} on the terms shown on this page.",
-      "uiTargets": [
-        "I accept ... on the terms shown on this page"
-      ]
+      "uiTargets": ["I accept ... on the terms shown on this page"]
     },
     {
       "id": "add-documents",
@@ -102,20 +83,13 @@
       "id": "submit-acceptance",
       "title": "Select Accept quotation",
       "summary": "Select Accept quotation, or Accept and send when documents are attached. The button shows Accepting... while the page sends your acceptance.",
-      "uiTargets": [
-        "Accept quotation",
-        "Accept and send"
-      ]
+      "uiTargets": ["Accept quotation", "Accept and send"]
     },
     {
       "id": "check-confirmation",
       "title": "Check the confirmation alert",
       "summary": "The page reloads with the status badge Accepted and the alert Thank you. Your acceptance is recorded. A What happens next or Acceptance confirmed banner explains the next step.",
-      "uiTargets": [
-        "Accepted",
-        "Thank you. Your acceptance is recorded.",
-        "What happens next"
-      ]
+      "uiTargets": ["Accepted", "Thank you. Your acceptance is recorded.", "What happens next"]
     }
   ],
   "outcome": {

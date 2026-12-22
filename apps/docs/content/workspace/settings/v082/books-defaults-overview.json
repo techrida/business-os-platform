@@ -12,9 +12,7 @@
     "appRoute": "/settings/books-defaults",
     "sidebarPath": "Settings → Finance → Chart and periods defaults",
     "permissions": ["gl.period.close"],
-    "prerequisites": [
-      "You are signed in with permission to close accounting periods."
-    ],
+    "prerequisites": ["You are signed in with permission to close accounting periods."],
     "keywords": [
       "books defaults",
       "closed period",

@@ -10,18 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/payouts/[id]",
     "sidebarPath": "Finance → Payments → Vendor payments → payout",
-    "permissions": [
-      "payables.payout.confirm",
-      "payables.payout.record"
-    ],
+    "permissions": ["payables.payout.confirm", "payables.payout.record"],
     "prerequisites": [
       "Confirm or Reject needs payables.payout.confirm and a clean proof file for confirm.",
       "Confirm should be a different person from the recorder unless you are the sole eligible confirmer with a reason.",
@@ -45,27 +38,19 @@
       "id": "confirm-payout",
       "title": "Confirm the recorded payment",
       "summary": "On Finance → Payments → Vendor payments open the recorded payout and click Confirm. The \"Confirm\" dialog says \"Confirm that this money left the account. This numbers the payment, settles the bills and cannot be edited afterwards.\" If you recorded it yourself and nobody else can confirm, fill \"Reason (only if you recorded this payment yourself)\". Click Confirm. Done: \"The payment was confirmed and numbered.\"",
-      "uiTargets": [
-        "Confirm",
-        "Reason (only if you recorded this payment yourself)"
-      ]
+      "uiTargets": ["Confirm", "Reason (only if you recorded this payment yourself)"]
     },
     {
       "id": "reject-payout",
       "title": "Or reject the payment record",
       "summary": "Click Reject, fill the required Reason in the \"Reject\" dialog (\"Reject this payment record. Nothing was settled.\") and click Reject. Done: \"The payment was rejected.\"",
-      "uiTargets": [
-        "Reject",
-        "Reason"
-      ]
+      "uiTargets": ["Reject", "Reason"]
     },
     {
       "id": "withdraw-payout",
       "title": "Or withdraw it as the recorder",
       "summary": "The recorder clicks Withdraw, confirms in the \"Withdraw\" dialog (\"Withdraw this payment record. Nothing was settled.\") and clicks Withdraw. Done: \"The payment was withdrawn.\"",
-      "uiTargets": [
-        "Withdraw"
-      ]
+      "uiTargets": ["Withdraw"]
     }
   ],
   "outcome": {

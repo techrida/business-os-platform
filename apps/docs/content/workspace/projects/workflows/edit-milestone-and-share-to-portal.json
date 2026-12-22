@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/milestones",
     "sidebarPath": "Projects → Project → Milestones",
-    "permissions": [
-      "project.milestone.write",
-      "documents.upload"
-    ],
+    "permissions": ["project.milestone.write", "documents.upload"],
     "prerequisites": [
       "A milestone exists on an open project.",
       "Milestone write access for edits; document upload access to publish or revoke portal documents."
@@ -44,9 +37,7 @@
       "id": "edit-milestone",
       "title": "Click Edit milestone on a non-accepted milestone",
       "summary": "On the milestone article click Edit milestone. Accepted milestones are locked with the tooltip \"Accepted milestones cannot be edited.\"",
-      "uiTargets": [
-        "Edit milestone"
-      ]
+      "uiTargets": ["Edit milestone"]
     },
     {
       "id": "update-fields-status",
@@ -65,11 +56,7 @@
       "id": "upload-and-publish",
       "title": "Upload a document and publish it to the portal",
       "summary": "In Customer Portal shared documents, upload a file with the document upload control, choose its kind (for example Deliverable, UAT or UAT feedback) and wait for a clean virus scan. Click Publish to Customer Portal for the toast \"Document published to the customer portal.\"",
-      "uiTargets": [
-        "Customer Portal shared documents",
-        "Publish to Customer Portal",
-        "Published"
-      ],
+      "uiTargets": ["Customer Portal shared documents", "Publish to Customer Portal", "Published"],
       "callout": {
         "tone": "warning",
         "title": "Clean scan and permission first",
@@ -80,29 +67,19 @@
       "id": "revoke-document",
       "title": "Revoke a published document",
       "summary": "Click Revoke from Portal on a published file, confirm the destructive dialog \"Revoke from Portal?\" (\"Customers will lose access to {filename}.\") with Revoke from portal. The toast says \"Portal access revoked.\"",
-      "uiTargets": [
-        "Revoke from Portal",
-        "Revoke from portal"
-      ]
+      "uiTargets": ["Revoke from Portal", "Revoke from portal"]
     },
     {
       "id": "post-comment",
       "title": "Post a comment visible to the customer",
       "summary": "In Customer Portal comments, remember the alert \"Comments posted here are visible to the customer in the Customer Portal.\" Write in Comment (up to 10,000 characters) and click Post to portal for \"Comment posted to the customer portal.\"",
-      "uiTargets": [
-        "Customer Portal comments",
-        "Comment",
-        "Post to portal"
-      ]
+      "uiTargets": ["Customer Portal comments", "Comment", "Post to portal"]
     },
     {
       "id": "delete-comment",
       "title": "Delete your own portal comment",
       "summary": "Click Delete comment on a comment you posted and confirm \"Delete portal comment?\" with \"This comment will be removed from the customer portal.\" Confirming Delete comment shows \"Comment deleted.\"",
-      "uiTargets": [
-        "Delete comment",
-        "Delete portal comment?"
-      ]
+      "uiTargets": ["Delete comment", "Delete portal comment?"]
     }
   ],
   "outcome": {

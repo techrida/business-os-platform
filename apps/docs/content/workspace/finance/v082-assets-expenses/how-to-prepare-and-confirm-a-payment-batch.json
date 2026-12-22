@@ -17,7 +17,16 @@
       "You hold the payables payout confirm grant to record the bank outcome.",
       "Recorded bank transfers exist that are not already in a batch, all from one active company account."
     ],
-    "keywords": ["payment batch", "bank file", "bank transfer", "export", "confirm batch", "payout", "proof", "NPR"],
+    "keywords": [
+      "payment batch",
+      "bank file",
+      "bank transfer",
+      "export",
+      "confirm batch",
+      "payout",
+      "proof",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 633,
     "status": "published",
@@ -35,7 +44,13 @@
       "id": "create-a-batch",
       "title": "Click New batch, choose the paying account and tick payments",
       "summary": "In New payment batch choose one active company account under Paying account. The list shows recorded bank transfers from that account that are not yet in a batch. Tick the payments and click Create batch. The new Draft batch opens at /payables/batches/{id}.",
-      "uiTargets": ["New batch", "New payment batch", "Paying account", "Payments eligible for this account", "Create batch"],
+      "uiTargets": [
+        "New batch",
+        "New payment batch",
+        "Paying account",
+        "Payments eligible for this account",
+        "Create batch"
+      ],
       "callout": {
         "tone": "info",
         "title": "One account, one currency",
@@ -52,7 +67,15 @@
       "id": "confirm-the-batch",
       "title": "Click Confirm the batch and record each outcome",
       "summary": "On an Exported batch with payables payout confirm, click Confirm the batch. For every payment choose Outcome Paid or Failed, add an optional Bank reference, and give Reason it failed when Failed. If you prepared the batch and are the only eligible confirmer, fill Reason if you are the only eligible confirmer. Save; only Paid rows receive payment numbers and settle their bills.",
-      "uiTargets": ["Confirm the batch", "Outcome", "Paid", "Failed", "Bank reference", "Reason it failed", "Reason if you are the only eligible confirmer"]
+      "uiTargets": [
+        "Confirm the batch",
+        "Outcome",
+        "Paid",
+        "Failed",
+        "Bank reference",
+        "Reason it failed",
+        "Reason if you are the only eligible confirmer"
+      ]
     },
     {
       "id": "cancel-a-batch",

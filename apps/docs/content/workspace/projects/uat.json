@@ -7,14 +7,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "finance",
-      "accountant",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "management", "finance", "accountant", "pmo", "operations_head"],
     "estimatedMinutes": 6,
     "appRoute": "/projects/[id]/uat",
     "sidebarPath": "Projects → Project → UAT",

@@ -16,7 +16,15 @@
       "You have approvals.requests.act and are an eligible approver for the current step.",
       "It is your turn and you are not barred by separation of duties."
     ],
-    "keywords": ["contract", "approval", "Inbox", "Approve", "Return for changes", "Reject", "separation of duties"],
+    "keywords": [
+      "contract",
+      "approval",
+      "Inbox",
+      "Approve",
+      "Return for changes",
+      "Reject",
+      "separation of duties"
+    ],
     "lastVerified": "2026-12-21",
     "order": 55,
     "status": "published",

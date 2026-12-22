@@ -6,9 +6,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",
@@ -23,9 +21,7 @@
       "employee.personal.read",
       "employee.personal.write"
     ],
-    "prerequisites": [
-      "You are signed in to Business OS Workspace with a staff account."
-    ],
+    "prerequisites": ["You are signed in to Business OS Workspace with a staff account."],
     "keywords": [
       "my record",
       "my work",

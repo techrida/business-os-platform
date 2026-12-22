@@ -22,10 +22,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/inventory/movements",
     "sidebarPath": "Inventory → Stock → Movements",
-    "permissions": [
-      "inventory.stock.read",
-      "inventory.cost.read"
-    ],
+    "permissions": ["inventory.stock.read", "inventory.cost.read"],
     "prerequisites": [
       "Stock read access is granted.",
       "At least one stock movement has been posted."

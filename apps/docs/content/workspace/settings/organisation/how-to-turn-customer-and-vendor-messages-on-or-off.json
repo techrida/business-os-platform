@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 1,
     "appRoute": "/settings/outbound-messages",
     "sidebarPath": "Settings → Organisation → Messages to customers and vendors",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [
       "You hold the settings write permission.",
       "You are signed in to Workspace with access to Settings → Organisation."

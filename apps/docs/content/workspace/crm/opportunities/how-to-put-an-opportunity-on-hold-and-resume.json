@@ -12,9 +12,7 @@
     "appRoute": "/opportunities/[id]",
     "sidebarPath": "CRM → Opportunities",
     "permissions": ["crm.opportunity.write"],
-    "prerequisites": [
-      "You can edit the opportunity and it is at the Negotiation stage."
-    ],
+    "prerequisites": ["You can edit the opportunity and it is at the Negotiation stage."],
     "keywords": ["opportunity", "on hold", "pause", "resume", "negotiation", "reason"],
     "lastVerified": "2026-12-21",
     "order": 52,

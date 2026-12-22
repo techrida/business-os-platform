@@ -15,7 +15,16 @@
     "prerequisites": [
       "You are signed in with permission to manage the people calendar (Founder or HR)."
     ],
-    "keywords": ["calendar", "weekend days", "holidays", "Bikram Sambat", "BS year", "half day", "leave", "attendance"],
+    "keywords": [
+      "calendar",
+      "weekend days",
+      "holidays",
+      "Bikram Sambat",
+      "BS year",
+      "half day",
+      "leave",
+      "attendance"
+    ],
     "lastVerified": "2026-12-21",
     "order": 420,
     "status": "published",
@@ -28,16 +37,59 @@
     "connectsTo": "Leave types and balances, attendance and shifts, and employee holiday views."
   },
   "stateFlow": [
-    { "label": "Default weekend rule", "tone": "warning", "branch": "main", "note": "Unconfirmed default shows Default, please confirm." },
-    { "label": "Weekend rule saved", "tone": "success", "branch": "main", "note": "Weekday choices take effect from Starts on." },
-    { "label": "Holiday year Draft", "tone": "info", "branch": "main", "note": "Add, edit, or delete holidays before publishing." },
-    { "label": "Holiday year Published", "tone": "success", "branch": "main", "note": "Revision recorded; leave and attendance counts can use the year." },
-    { "label": "Duplicate holiday", "tone": "error", "branch": "exception", "note": "The same date and people group cannot be added twice." }
+    {
+      "label": "Default weekend rule",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Unconfirmed default shows Default, please confirm."
+    },
+    {
+      "label": "Weekend rule saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Weekday choices take effect from Starts on."
+    },
+    {
+      "label": "Holiday year Draft",
+      "tone": "info",
+      "branch": "main",
+      "note": "Add, edit, or delete holidays before publishing."
+    },
+    {
+      "label": "Holiday year Published",
+      "tone": "success",
+      "branch": "main",
+      "note": "Revision recorded; leave and attendance counts can use the year."
+    },
+    {
+      "label": "Duplicate holiday",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The same date and people group cannot be added twice."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to weekend rules, holidays, and publishing." },
-    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Manages weekend days and publishes holiday years with calendar permission." },
-    { "role": "operations_head", "view": true, "create": false, "approve": false, "note": "Reads the calendar for team planning." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access to weekend rules, holidays, and publishing."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages weekend days and publishes holiday years with calendar permission."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the calendar for team planning."
+    }
   ],
   "keyRules": [
     {

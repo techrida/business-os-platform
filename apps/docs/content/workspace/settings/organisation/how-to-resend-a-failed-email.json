@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 1,
     "appRoute": "/settings/email-delivery",
     "sidebarPath": "Settings → Organisation → Email delivery",
-    "permissions": [
-      "email_delivery.read",
-      "email_delivery.resend"
-    ],
+    "permissions": ["email_delivery.read", "email_delivery.resend"],
     "prerequisites": [
       "You can open Settings → Organisation → Email delivery.",
       "Your account holds the email delivery resend grant to see the Resend action."
@@ -41,20 +35,13 @@
       "id": "open-needs-attention",
       "title": "Open Settings → Organisation → Email delivery",
       "summary": "In the Organisation settings group choose Email delivery. The Needs attention tab is selected by default and lists emails that failed or bounced.",
-      "uiTargets": [
-        "Settings → Organisation → Email delivery",
-        "Needs attention"
-      ]
+      "uiTargets": ["Settings → Organisation → Email delivery", "Needs attention"]
     },
     {
       "id": "find-and-resend",
       "title": "Find the Failed or Bounced row and click Resend",
       "summary": "Locate the row with a Failed or Bounced status badge, check the last error and recipient, then click Resend (confirm if prompted). The email is queued again and shows Sent again once or times.",
-      "uiTargets": [
-        "Failed",
-        "Bounced",
-        "Resend"
-      ],
+      "uiTargets": ["Failed", "Bounced", "Resend"],
       "callout": {
         "tone": "info",
         "title": "All emails tab",

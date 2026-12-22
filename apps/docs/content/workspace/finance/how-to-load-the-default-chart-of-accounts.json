@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/accounting/accounts",
     "sidebarPath": "Finance → Ledger → Chart of accounts",
-    "permissions": [
-      "gl.account.write"
-    ],
+    "permissions": ["gl.account.write"],
     "prerequisites": [
       "You have chart write access.",
       "The chart of accounts has no accounts yet; Load default chart appears only when the chart is empty."
@@ -41,19 +35,13 @@
       "id": "open-empty-chart",
       "title": "Open an empty Chart of accounts",
       "summary": "Go to Finance → Ledger → Chart of accounts. When no accounts exist, the page header shows Load default chart next to Add account.",
-      "uiTargets": [
-        "Finance → Ledger → Chart of accounts",
-        "Load default chart"
-      ]
+      "uiTargets": ["Finance → Ledger → Chart of accounts", "Load default chart"]
     },
     {
       "id": "confirm-load-default",
       "title": "Confirm Load the default chart",
       "summary": "Click Load default chart. In the dialog titled Load the default chart, review the explanation that it adds example accounts, links each bank and expense account and sets account roles, with every row marked Example until an accountant signs it off. Click Load default chart to confirm.",
-      "uiTargets": [
-        "Load the default chart",
-        "Load default chart"
-      ],
+      "uiTargets": ["Load the default chart", "Load default chart"],
       "callout": {
         "tone": "info",
         "title": "Review before real postings",

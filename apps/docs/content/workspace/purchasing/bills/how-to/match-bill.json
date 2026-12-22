@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder"
-    ],
+    "roles": ["accountant", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/bills/[id]",
     "sidebarPath": "Purchasing → Bills → Match against the order and receipts",
-    "permissions": [
-      "payables.bill.enter"
-    ],
+    "permissions": ["payables.bill.enter"],
     "prerequisites": [
       "You hold payables.bill.enter.",
       "The bill is linked to a PO and its status is Draft, Matching or Outside tolerance. Goods may have arrived since entry."
@@ -56,20 +51,13 @@
       "id": "run-match-again",
       "title": "Click Match again and confirm",
       "summary": "Click Match again. The dialog \"Match {bill}\" explains \"Compares this bill with its purchase order and the receipts again, line by line. Use it after goods were received or the order changed. Nothing is approved by matching.\" Click Match bill.",
-      "uiTargets": [
-        "Match again",
-        "Match bill"
-      ]
+      "uiTargets": ["Match again", "Match bill"]
     },
     {
       "id": "read-result",
       "title": "Read the result and close with Done",
       "summary": "The done message reads \"The bill was matched against its purchase order and receipts again. Result: {matched|outside tolerance}.\" Click Done to refresh the status badge.",
-      "uiTargets": [
-        "Done",
-        "Matched",
-        "Outside tolerance"
-      ]
+      "uiTargets": ["Done", "Matched", "Outside tolerance"]
     }
   ],
   "outcome": {

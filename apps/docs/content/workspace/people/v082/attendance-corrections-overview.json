@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/attendance/corrections",
     "sidebarPath": "Work → Attendance → Corrections",
-    "permissions": [
-      "attendance.read",
-      "attendance.correct"
-    ],
+    "permissions": ["attendance.read", "attendance.correct"],
     "prerequisites": [
       "You are signed in with attendance.read and hold attendance.correct to create or cancel your own corrections.",
       "Your employee record exists when you request a correction for yourself."

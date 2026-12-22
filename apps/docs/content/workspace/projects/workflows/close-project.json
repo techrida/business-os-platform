@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/closure",
     "sidebarPath": "Projects → Project → Closure",
-    "permissions": [
-      "project.close"
-    ],
+    "permissions": ["project.close"],
     "prerequisites": [
       "The project is in UAT status.",
       "You are the assigned Project Manager and hold project.close access.",
@@ -45,19 +39,13 @@
       "id": "open-closure-tab",
       "title": "Open the Closure tab",
       "summary": "Open Projects → Projects → project → Closure, or use the Overview Complete Project link. The Closure checklist panel shows \"x of 5 items verified\" and the Mandatory closure checklist table.",
-      "uiTargets": [
-        "Closure tab",
-        "Closure checklist"
-      ]
+      "uiTargets": ["Closure tab", "Closure checklist"]
     },
     {
       "id": "verify-open-item",
       "title": "Click Mark done on an Open checklist item",
       "summary": "In the Action column click Mark done on an open row. The Verify dialog is titled \"Verify {label}\" and asks \"Confirm this requirement has been met.\" Add an optional Verification note (maximum 2,000 characters) and click Mark done.",
-      "uiTargets": [
-        "Mark done",
-        "Verification note"
-      ],
+      "uiTargets": ["Mark done", "Verification note"],
       "callout": {
         "tone": "info",
         "title": "Five required items",
@@ -81,17 +69,13 @@
       "id": "click-complete-project",
       "title": "Click Complete Project",
       "summary": "Once all items are resolved and the project is in UAT, the Complete Project header action becomes available. Until then it is disabled with the missing reason shown.",
-      "uiTargets": [
-        "Complete Project"
-      ]
+      "uiTargets": ["Complete Project"]
     },
     {
       "id": "confirm-complete-project",
       "title": "Confirm Complete project?",
       "summary": "The confirm dialog says \"All closure requirements are verified. Completing the project closes it to further changes.\" Confirm Complete Project. The toast says \"Project completed\" and the project becomes Completed.",
-      "uiTargets": [
-        "Complete Project"
-      ],
+      "uiTargets": ["Complete Project"],
       "callout": {
         "tone": "warning",
         "title": "Completed is terminal",

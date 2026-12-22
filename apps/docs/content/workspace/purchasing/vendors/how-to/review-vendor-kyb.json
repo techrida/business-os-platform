@@ -10,19 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "pmo",
-      "founder",
-      "management",
-      "procurement"
-    ],
+    "roles": ["pmo", "founder", "management", "procurement"],
     "estimatedMinutes": 4,
     "appRoute": "/verification/[id]",
     "sidebarPath": "Purchasing → Vendors → Verification",
-    "permissions": [
-      "verification.read",
-      "verification.review"
-    ],
+    "permissions": ["verification.read", "verification.review"],
     "prerequisites": [
       "You hold verification.read to open the case and verification.review on the case to decide it.",
       "The KYB case is Submitted."
@@ -44,12 +36,7 @@
       "id": "open-vendor-case",
       "title": "Open the vendor case from the Verification tab",
       "summary": "On /vendors/verification find the vendor case (columns Organization, Status, Required documents, Decided) and click the vendor name, or open the vendor page and click Open the KYB case.",
-      "uiTargets": [
-        "Verification",
-        "Organization",
-        "Required documents",
-        "Decided"
-      ],
+      "uiTargets": ["Verification", "Organization", "Required documents", "Decided"],
       "callout": {
         "tone": "warning",
         "title": "The shared screen says \"customer\"",
@@ -60,21 +47,13 @@
       "id": "decide-documents",
       "title": "Approve or reject each document",
       "summary": "In the Documents panel open each clean file to preview it, then click Approve or Reject per item. A rejection requires a reason (\"Enter a rejection reason\"). Toasts: \"Document approved\" / \"Document rejected\".",
-      "uiTargets": [
-        "Documents",
-        "Approve",
-        "Reject"
-      ]
+      "uiTargets": ["Documents", "Approve", "Reject"]
     },
     {
       "id": "record-final-decision",
       "title": "Record the final case decision",
       "summary": "Once all required documents are accepted, use the header decision: click Approve customer (the shared wording for the vendor) and confirm in \"Approve this customer?\" → Approve customer. The case banner shows \"This vendor is verified.\" To reject, click Reject, add a comment in \"Reject this case?\" and click Reject case.",
-      "uiTargets": [
-        "Approve customer",
-        "Reject",
-        "Reject case"
-      ]
+      "uiTargets": ["Approve customer", "Reject", "Reject case"]
     }
   ],
   "outcome": {

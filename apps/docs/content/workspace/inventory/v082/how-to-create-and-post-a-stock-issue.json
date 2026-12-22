@@ -44,7 +44,15 @@
       "id": "fill-issue-details",
       "title": "Choose the purpose, project, department, cost centre and warehouse",
       "summary": "Pick Purpose (Project, Internal use or Fixed asset). For Project choose the Project from open projects. Choose the required Department, an optional Cost centre (None or an active centre), the Warehouse, the Date (today by default) and an optional Reason up to 500 characters.",
-      "uiTargets": ["Purpose", "Project", "Department", "Cost centre", "Warehouse", "Date", "Reason"],
+      "uiTargets": [
+        "Purpose",
+        "Project",
+        "Department",
+        "Cost centre",
+        "Warehouse",
+        "Date",
+        "Reason"
+      ],
       "callout": {
         "tone": "info",
         "title": "Project purpose is strict",
@@ -55,7 +63,15 @@
       "id": "add-issue-lines",
       "title": "Add item, location, quantity and tracking details per line",
       "summary": "On each line pick a stock Item, a storage Location in the chosen warehouse and a Quantity above zero with up to four decimals. Enter a Batch number for batch-tracked items or pick Serial numbers (one per unit) for serial-tracked items. Use Add line for up to 50 lines and Remove to drop extra ones.",
-      "uiTargets": ["Item", "Location", "Batch number", "Quantity", "Serial numbers", "Add line", "Remove"]
+      "uiTargets": [
+        "Item",
+        "Location",
+        "Batch number",
+        "Quantity",
+        "Serial numbers",
+        "Add line",
+        "Remove"
+      ]
     },
     {
       "id": "post-or-save",

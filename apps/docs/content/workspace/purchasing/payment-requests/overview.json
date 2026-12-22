@@ -10,11 +10,7 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 5,
     "appRoute": "/payables/payment-requests",
     "sidebarPath": "Finance → Payments → Payment requests",

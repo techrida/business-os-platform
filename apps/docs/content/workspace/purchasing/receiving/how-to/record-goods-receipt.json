@@ -10,15 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "warehouse"
-    ],
+    "roles": ["warehouse"],
     "estimatedMinutes": 3,
     "appRoute": "/procurement/receipts/new?po=",
     "sidebarPath": "Inventory → Receiving → New receipt",
-    "permissions": [
-      "procurement.receipt.confirm"
-    ],
+    "permissions": ["procurement.receipt.confirm"],
     "prerequisites": [
       "You hold procurement.receipt.confirm (Warehouse by default).",
       "The PO is Issued or Partly received with goods lines that still have open quantity."
@@ -74,9 +70,7 @@
       "id": "save-draft-receipt",
       "title": "Click Save draft receipt",
       "summary": "Click Save draft receipt. You are redirected to /procurement/receipts/{id}?created=1 with the notice \"The draft receipt was saved.\"",
-      "uiTargets": [
-        "Save draft receipt"
-      ]
+      "uiTargets": ["Save draft receipt"]
     }
   ],
   "outcome": {

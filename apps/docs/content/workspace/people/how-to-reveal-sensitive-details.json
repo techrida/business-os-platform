@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",
@@ -17,10 +15,7 @@
     "estimatedMinutes": 1,
     "appRoute": "/me/profile",
     "sidebarPath": "Work → My record → Details",
-    "permissions": [
-      "employee.identifier.read",
-      "employee.bank.read"
-    ],
+    "permissions": ["employee.identifier.read", "employee.bank.read"],
     "prerequisites": [
       "You have an employee record and your role grants employee.identifier.read or employee.bank.read.",
       "Your sign-in is recent enough for step-up."
@@ -44,37 +39,25 @@
       "id": "open-masked-values",
       "title": "Open Identity numbers or Bank accounts",
       "summary": "Go to Work → My record → Details (/me/profile) and find the Identity numbers or Bank accounts panel. Values start masked, showing only the last four digits such as •••• 1234.",
-      "uiTargets": [
-        "Work → My record",
-        "Details",
-        "Identity numbers",
-        "Bank accounts"
-      ]
+      "uiTargets": ["Work → My record", "Details", "Identity numbers", "Bank accounts"]
     },
     {
       "id": "click-show",
       "title": "Click Show beside the value",
       "summary": "Click Show next to the masked value. Its accessible label names the field, for example \"Show PAN\" or \"Show Bank account number\".",
-      "uiTargets": [
-        "Show",
-        "Show PAN"
-      ]
+      "uiTargets": ["Show", "Show PAN"]
     },
     {
       "id": "step-up-if-asked",
       "title": "Sign in again if prompted",
       "summary": "If the page shows \"Sign in again to see this.\", click it to re-authenticate, then return and click Show again. The reveal needs a recent sign-in ID token.",
-      "uiTargets": [
-        "Sign in again to see this."
-      ]
+      "uiTargets": ["Sign in again to see this."]
     },
     {
       "id": "hide-again",
       "title": "Read the value and click Hide",
       "summary": "Read the revealed value, which stays only in the page's component state, then click Hide to mask it again.",
-      "uiTargets": [
-        "Hide"
-      ]
+      "uiTargets": ["Hide"]
     }
   ],
   "outcome": {

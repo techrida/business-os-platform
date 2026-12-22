@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["management", "hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/corrections/[id]",
     "sidebarPath": "Work → Attendance → Corrections",
-    "permissions": [
-      "attendance.read",
-      "attendance.correct"
-    ],
+    "permissions": ["attendance.read", "attendance.correct"],
     "prerequisites": [
       "You hold attendance.read for the employee or approve through an assigned approval step.",
       "The correction is submitted and waiting for your step."
@@ -43,42 +36,25 @@
       "id": "open-correction",
       "title": "Open the correction from the list or Inbox",
       "summary": "Open the correction number at /attendance/corrections/[id], or open the approval request from Inbox. The page shows a status badge: Waiting for manager, Waiting for HR, Approved, Returned, Rejected, Cancelled, or Draft.",
-      "uiTargets": [
-        "Number",
-        "Status badge"
-      ]
+      "uiTargets": ["Number", "Status badge"]
     },
     {
       "id": "read-facts-files",
       "title": "Check the facts and attached files",
       "summary": "Review Employee, Day, Kind, Check-in, Check-out, Reason, Files, and the Locked period note when shown. Click File 1, File 2, and so on to open the evidence.",
-      "uiTargets": [
-        "Employee",
-        "Day",
-        "Kind",
-        "Reason",
-        "Files",
-        "Locked period"
-      ]
+      "uiTargets": ["Employee", "Day", "Kind", "Reason", "Files", "Locked period"]
     },
     {
       "id": "read-approval-route",
       "title": "Read the approval route",
       "summary": "The Approval panel shows the waiting sentence, each planned step, who acted, and any routed people. When it is your turn, the decision buttons appear in that panel.",
-      "uiTargets": [
-        "Approval",
-        "Approval route"
-      ]
+      "uiTargets": ["Approval", "Approval route"]
     },
     {
       "id": "decide",
       "title": "Approve, return, or reject the request",
       "summary": "Click Approve to accept the step (the next step moves to HR, or the correction becomes Approved on the final step). Click Return for changes with a required reason so the requester can edit and resubmit. Click Reject with a required reason to end the request.",
-      "uiTargets": [
-        "Approve",
-        "Return for changes",
-        "Reject"
-      ],
+      "uiTargets": ["Approve", "Return for changes", "Reject"],
       "callout": {
         "tone": "warning",
         "title": "Locked-period days",

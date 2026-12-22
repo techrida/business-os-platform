@@ -16,7 +16,16 @@
       "You are signed in with permission to manage attendance configuration.",
       "You know the working hours and thresholds for the shift."
     ],
-    "keywords": ["shift", "assign shift", "attendance", "grace period", "overtime", "half day", "weekdays", "Kathmandu time"],
+    "keywords": [
+      "shift",
+      "assign shift",
+      "attendance",
+      "grace period",
+      "overtime",
+      "half day",
+      "weekdays",
+      "Kathmandu time"
+    ],
     "lastVerified": "2026-12-21",
     "order": 426,
     "status": "published",

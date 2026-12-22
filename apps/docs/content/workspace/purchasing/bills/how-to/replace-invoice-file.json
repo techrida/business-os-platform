@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder"
-    ],
+    "roles": ["accountant", "founder"],
     "estimatedMinutes": 1,
     "appRoute": "/payables/bills/[id]",
     "sidebarPath": "Purchasing → Bills → Invoice file",
-    "permissions": [
-      "payables.bill.enter"
-    ],
+    "permissions": ["payables.bill.enter"],
     "prerequisites": [
       "You hold payables.bill.enter.",
       "The bill is Draft and its file status is not clean (for example Infected or Scan failed)."
@@ -40,28 +35,19 @@
       "id": "choose-replacement-file",
       "title": "Choose the Replacement invoice file",
       "summary": "On the draft bill's Invoice file panel (the description shows the scan status, e.g. Infected or Scan failed), choose Replacement invoice file. Hint: \"Up to 25 MB. This replaces the file on this draft bill; the invoice details and lines stay as keyed in.\"",
-      "uiTargets": [
-        "Invoice file",
-        "Replacement invoice file"
-      ]
+      "uiTargets": ["Invoice file", "Replacement invoice file"]
     },
     {
       "id": "upload-replacement",
       "title": "Click Upload a replacement file",
       "summary": "Click Upload a replacement file. Toast: \"Replacement invoice uploaded\". The panel changes to the alert \"Check the scan status\" with \"The new file must scan clean before this bill can be submitted. Reload the bill to check its scan status.\"",
-      "uiTargets": [
-        "Upload a replacement file",
-        "Check the scan status",
-        "Reload the bill"
-      ]
+      "uiTargets": ["Upload a replacement file", "Check the scan status", "Reload the bill"]
     },
     {
       "id": "reload-until-clean",
       "title": "Reload the bill until the scan is clean",
       "summary": "Click Reload the bill until the file shows clean, then continue to matching or submitting for approval.",
-      "uiTargets": [
-        "Reload the bill"
-      ]
+      "uiTargets": ["Reload the bill"]
     }
   ],
   "outcome": {

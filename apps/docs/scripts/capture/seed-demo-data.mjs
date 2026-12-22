@@ -1,8 +1,4 @@
-import {
-  launchBrowser,
-  loginDevAccount,
-  settlePage,
-} from './capture-lib.mjs';
+import { launchBrowser, loginDevAccount, settlePage } from './capture-lib.mjs';
 
 const VIEWPORT = { width: 1280, height: 800 };
 
@@ -104,8 +100,7 @@ const DEMO = {
     unit: 'pcs',
     quantity: '4',
     unitPrice: '48500.00',
-    justification:
-      'Quarterly warehouse equipment for the Kathmandu hub - HIMALAYAN-DEMO-PR-001',
+    justification: 'Quarterly warehouse equipment for the Kathmandu hub - HIMALAYAN-DEMO-PR-001',
   },
   rfq: {
     deadlineDate: '2027-01-15',
@@ -130,9 +125,7 @@ async function waitFor(fn, { timeout = 15000, interval = 150, label = 'condition
       lastErr = err;
     }
     if (Date.now() - started > timeout) {
-      throw new Error(
-        `Timed out waiting for ${label}${lastErr ? `: ${lastErr.message}` : ''}`,
-      );
+      throw new Error(`Timed out waiting for ${label}${lastErr ? `: ${lastErr.message}` : ''}`);
     }
     await new Promise((resolve) => setTimeout(resolve, interval));
   }
@@ -152,18 +145,14 @@ function selectByLabel(scope, label) {
 
 function selectByName(scope, name) {
   const attr = name.replace(/(["\\])/g, '\\$1');
-  return scope
-    .locator(`input[type="hidden"][name="${attr}"]`)
-    .locator('xpath=..')
-    .locator(TRIGGER);
+  return scope.locator(`input[type="hidden"][name="${attr}"]`).locator('xpath=..').locator(TRIGGER);
 }
 
 async function chooseOption(trigger, choice) {
   await trigger.click();
-  await waitFor(
-    async () => (await trigger.getAttribute('aria-expanded')) === 'true',
-    { label: 'dropdown to open' },
-  );
+  await waitFor(async () => (await trigger.getAttribute('aria-expanded')) === 'true', {
+    label: 'dropdown to open',
+  });
   const id = await trigger.getAttribute('aria-controls');
   const list = id ? trigger.page().locator(`[id="${id}"]`) : trigger.page().getByRole('listbox');
   await list.getByRole('option').first().waitFor({ state: 'visible', timeout: 8000 });
@@ -178,28 +167,25 @@ async function chooseOption(trigger, choice) {
     option = options.filter({ hasText: choice.label }).first();
   }
   await option.click();
-  await waitFor(
-    async () => (await trigger.getAttribute('aria-expanded')) === 'false',
-    { label: 'dropdown to close' },
-  );
+  await waitFor(async () => (await trigger.getAttribute('aria-expanded')) === 'false', {
+    label: 'dropdown to close',
+  });
 }
 
 async function chooseFirstRealOption(trigger) {
   await trigger.click();
-  await waitFor(
-    async () => (await trigger.getAttribute('aria-expanded')) === 'true',
-    { label: 'dropdown to open' },
-  );
+  await waitFor(async () => (await trigger.getAttribute('aria-expanded')) === 'true', {
+    label: 'dropdown to open',
+  });
   const id = await trigger.getAttribute('aria-controls');
   const list = id ? trigger.page().locator(`[id="${id}"]`) : trigger.page().getByRole('listbox');
   await list.getByRole('option').first().waitFor({ state: 'visible', timeout: 8000 });
   const labels = (await list.getByRole('option').allInnerTexts()).map((t) => t.trim());
   const picked = labels.find((label) => label && !/^(Choose|Select|Loading)\b/i.test(label));
   await trigger.page().keyboard.press('Escape');
-  await waitFor(
-    async () => (await trigger.getAttribute('aria-expanded')) === 'false',
-    { label: 'dropdown to close' },
-  );
+  await waitFor(async () => (await trigger.getAttribute('aria-expanded')) === 'false', {
+    label: 'dropdown to close',
+  });
   if (!picked) return null;
   await chooseOption(trigger, { label: new RegExp(`^${escapeRegex(picked)}$`) });
   return picked;
@@ -213,10 +199,7 @@ async function fillDateField(page, label, iso, time) {
   const [year, month, day] = iso.split('-');
   const name = (segment) =>
     typeof label === 'string'
-      ? new RegExp(
-          `${segment}.*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
-          'i',
-        )
+      ? new RegExp(`${segment}.*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i')
       : new RegExp(`${segment}.*${label.source}`, label.flags.includes('i') ? 'i' : '');
   for (const [segment, value] of [
     ['month', month],
@@ -284,7 +267,10 @@ async function findListRow(page, baseUrl, listPath, needle, linkPrefix) {
     const links = row.locator('a[href]');
     const linkCount = await links.count();
     for (let j = 0; j < linkCount; j++) {
-      const href = await links.nth(j).getAttribute('href').catch(() => null);
+      const href = await links
+        .nth(j)
+        .getAttribute('href')
+        .catch(() => null);
       if (href && href.startsWith(linkPrefix)) {
         return { href, text };
       }
@@ -294,7 +280,12 @@ async function findListRow(page, baseUrl, listPath, needle, linkPrefix) {
 }
 
 async function mainBody(page) {
-  return ((await page.locator('main').innerText().catch(() => '')) || '')
+  return (
+    (await page
+      .locator('main')
+      .innerText()
+      .catch(() => '')) || ''
+  )
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -318,7 +309,11 @@ async function createCustomer(page, baseUrl, data) {
   }
   await openPath(page, baseUrl, '/customers/new');
   await page.getByLabel('Organization legal name').fill(data.legalName);
-  if (data.industry) await page.getByLabel('Industry').fill(data.industry).catch(() => {});
+  if (data.industry)
+    await page
+      .getByLabel('Industry')
+      .fill(data.industry)
+      .catch(() => {});
   const address = page.getByRole('region', { name: 'Business Address' });
   await address.getByLabel('Address', { exact: true }).fill(data.addressLine);
   await address.getByLabel('City', { exact: true }).fill(data.city);
@@ -329,7 +324,10 @@ async function createCustomer(page, baseUrl, data) {
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const createBtn = page.getByRole('button', { name: /^(Create Organization|Create anyway)$/ });
-    if (attempt === 0 || (await page.getByRole('button', { name: 'Create Organization', exact: true }).count()) > 0) {
+    if (
+      attempt === 0 ||
+      (await page.getByRole('button', { name: 'Create Organization', exact: true }).count()) > 0
+    ) {
       await page.getByRole('button', { name: 'Create Organization', exact: true }).click();
     }
     try {
@@ -351,7 +349,10 @@ async function createCustomer(page, baseUrl, data) {
       break;
     } catch (err) {
       if (attempt === 2) {
-        const alert = await page.getByRole('alert').allInnerTexts().catch(() => []);
+        const alert = await page
+          .getByRole('alert')
+          .allInnerTexts()
+          .catch(() => []);
         throw new Error(`${err.message}. Alerts: ${alert.join(' | ')}`);
       }
     }
@@ -374,10 +375,10 @@ async function createVendor(page, baseUrl, data) {
   await page.getByLabel('Address', { exact: true }).fill(data.addressLine);
   await page.getByLabel('City', { exact: true }).fill(data.city);
   await page.getByRole('button', { name: 'Add vendor', exact: true }).click();
-  await waitFor(
-    async () => /\/vendors\/[0-9a-f-]{36}/i.test(page.url()),
-    { timeout: 20_000, label: `vendor "${data.legalName}" to be created` },
-  );
+  await waitFor(async () => /\/vendors\/[0-9a-f-]{36}/i.test(page.url()), {
+    timeout: 20_000,
+    label: `vendor "${data.legalName}" to be created`,
+  });
   const href = pathFromUrl(page.url());
   log(`  + vendor created: ${data.legalName} (${href})`);
   return { skipped: false, href };
@@ -410,7 +411,11 @@ async function createLead(page, baseUrl, data) {
   await page.getByRole('button', { name: 'Create lead', exact: true }).click();
   await waitFor(
     async () => {
-      const heading = await page.getByRole('heading', { level: 1 }).first().innerText().catch(() => '');
+      const heading = await page
+        .getByRole('heading', { level: 1 })
+        .first()
+        .innerText()
+        .catch(() => '');
       return heading.includes(data.title) || /\/leads\/[0-9a-f-]{36}/i.test(page.url());
     },
     { timeout: 25_000, label: `lead "${data.title}" to be created` },
@@ -450,8 +455,7 @@ async function qualifyLead(page) {
   await dialog.getByRole('button', { name: 'Qualify lead', exact: true }).click();
   await page.getByText('Moved to Qualified.').waitFor({ state: 'visible', timeout: 15_000 });
   await waitFor(
-    async () =>
-      (await page.getByRole('button', { name: /Convert to opportunity/i }).count()) > 0,
+    async () => (await page.getByRole('button', { name: /Convert to opportunity/i }).count()) > 0,
     { label: 'lead to become Qualified' },
   );
 }
@@ -475,10 +479,10 @@ async function convertLead(page, data) {
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
   await dialog.getByRole('button', { name: 'Convert', exact: true }).click();
-  await waitFor(
-    async () => /\/opportunities\/[0-9a-f-]{36}$/i.test(new URL(page.url()).pathname),
-    { timeout: 30_000, label: 'lead conversion to reach the opportunity' },
-  );
+  await waitFor(async () => /\/opportunities\/[0-9a-f-]{36}$/i.test(new URL(page.url()).pathname), {
+    timeout: 30_000,
+    label: 'lead conversion to reach the opportunity',
+  });
   const oppPath = new URL(page.url()).pathname;
   const oppId = idFromUrl(page.url());
   log(`  + opportunity created from lead (${oppPath})`);
@@ -503,14 +507,29 @@ async function ensureOpportunity(page, baseUrl, leadData) {
     if (/\/opportunities\/[0-9a-f-]{36}/i.test(page.url())) {
       return { oppId: idFromUrl(page.url()), oppPath: new URL(page.url()).pathname };
     }
-    if (await page.getByRole('button', { name: /Convert to opportunity/i }).isVisible().catch(() => false)) {
+    if (
+      await page
+        .getByRole('button', { name: /Convert to opportunity/i })
+        .isVisible()
+        .catch(() => false)
+    ) {
       return convertLead(page, leadData);
     }
-    if (await page.getByRole('button', { name: 'Qualify', exact: true }).isVisible().catch(() => false)) {
+    if (
+      await page
+        .getByRole('button', { name: 'Qualify', exact: true })
+        .isVisible()
+        .catch(() => false)
+    ) {
       await qualifyLead(page);
       continue;
     }
-    if (await page.getByRole('button', { name: 'Mark contacted', exact: true }).isVisible().catch(() => false)) {
+    if (
+      await page
+        .getByRole('button', { name: 'Mark contacted', exact: true })
+        .isVisible()
+        .catch(() => false)
+    ) {
       await markLeadContacted(page);
       continue;
     }
@@ -558,7 +577,11 @@ async function ensureQuotation(page, baseUrl, oppId, customerName, quoteData) {
   await waitFor(
     async () => {
       if (/\/quotations\/[0-9a-f-]{36}\/edit\?saved=1/i.test(page.url())) return true;
-      const heading = await page.getByRole('heading', { level: 1 }).first().innerText().catch(() => '');
+      const heading = await page
+        .getByRole('heading', { level: 1 })
+        .first()
+        .innerText()
+        .catch(() => '');
       return /\/quotations\/[0-9a-f-]{36}\/edit/.test(page.url()) && /^QT-/.test(heading);
     },
     { timeout: 30_000, label: 'quotation draft to be saved' },
@@ -570,12 +593,16 @@ async function ensureQuotation(page, baseUrl, oppId, customerName, quoteData) {
 
 async function createPurchaseRequest(page, baseUrl, data) {
   await openPath(page, baseUrl, '/procurement/requests/new');
-  await page.getByRole('heading', { name: 'New purchase request', level: 1 }).waitFor({ timeout: 20_000 });
+  await page
+    .getByRole('heading', { name: 'New purchase request', level: 1 })
+    .waitFor({ timeout: 20_000 });
   await fillDateField(page, 'Needed by', '2027-01-15');
   await chooseOption(selectByName(page, 'departmentId'), { label: /operations/i });
-  await chooseOption(selectByName(page, 'costCenterId'), { label: /operations/i }).catch(async () => {
-    await chooseFirstRealOption(selectByName(page, 'costCenterId'));
-  });
+  await chooseOption(selectByName(page, 'costCenterId'), { label: /operations/i }).catch(
+    async () => {
+      await chooseFirstRealOption(selectByName(page, 'costCenterId'));
+    },
+  );
   await page.getByLabel('Budget code').fill(data.budgetCode);
   await page.getByLabel('Why is this needed?').fill(data.justification);
   await page.getByLabel('Description', { exact: true }).fill(data.description);
@@ -583,10 +610,10 @@ async function createPurchaseRequest(page, baseUrl, data) {
   await page.getByLabel('Quantity', { exact: true }).fill(data.quantity);
   await page.getByLabel(/Estimated unit price/).fill(data.unitPrice);
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-  await waitFor(
-    async () => /\/procurement\/requests\/[0-9a-f-]{36}\?created=1/i.test(page.url()),
-    { timeout: 30_000, label: 'purchase request draft to be saved' },
-  );
+  await waitFor(async () => /\/procurement\/requests\/[0-9a-f-]{36}\?created=1/i.test(page.url()), {
+    timeout: 30_000,
+    label: 'purchase request draft to be saved',
+  });
   const prId = idFromUrl(page.url());
   const href = new URL(page.url()).pathname;
   log(`  + purchase request draft created (${href})`);
@@ -608,19 +635,19 @@ async function approveInInbox(page, baseUrl, needle, comment) {
     { timeout: 45_000, interval: 1500, label: `inbox approval row for ${needle}` },
   );
   await row.first().getByRole('link').first().click();
-  await waitFor(
-    async () => /\/inbox\/[0-9a-f-]{36}$/i.test(new URL(page.url()).pathname),
-    { timeout: 20_000, label: 'inbox request detail' },
-  );
+  await waitFor(async () => /\/inbox\/[0-9a-f-]{36}$/i.test(new URL(page.url()).pathname), {
+    timeout: 20_000,
+    label: 'inbox request detail',
+  });
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Approve request' });
   await dialog.getByPlaceholder('Anything the requester should know').fill(comment);
   await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
-  await waitFor(
-    async () => /\/inbox\?decided=approve/.test(page.url()),
-    { timeout: 30_000, label: 'inbox approval to be recorded' },
-  );
+  await waitFor(async () => /\/inbox\?decided=approve/.test(page.url()), {
+    timeout: 30_000,
+    label: 'inbox approval to be recorded',
+  });
 }
 
 async function ensurePurchaseRequestAndRfq(procPage, deptPage, baseUrl, data) {
@@ -642,11 +669,20 @@ async function ensurePurchaseRequestAndRfq(procPage, deptPage, baseUrl, data) {
 
   await openPath(procPage, baseUrl, prPath);
   const initialBody = await mainBody(procPage);
-  if (/Submit for approval/i.test(initialBody) && (await procPage.getByRole('button', { name: 'Submit for approval', exact: true }).isVisible().catch(() => false))) {
+  if (
+    /Submit for approval/i.test(initialBody) &&
+    (await procPage
+      .getByRole('button', { name: 'Submit for approval', exact: true })
+      .isVisible()
+      .catch(() => false))
+  ) {
     await procPage.getByRole('button', { name: 'Submit for approval', exact: true }).click();
     const dialog = procPage.getByRole('dialog', { name: 'Submit for approval?' });
     await dialog.getByRole('button', { name: 'Submit for approval', exact: true }).click();
-    await procPage.getByText('Awaiting approval', { exact: true }).first().waitFor({ timeout: 20_000 });
+    await procPage
+      .getByText('Awaiting approval', { exact: true })
+      .first()
+      .waitFor({ timeout: 20_000 });
     log('  + purchase request submitted for approval');
   }
 
@@ -654,12 +690,24 @@ async function ensurePurchaseRequestAndRfq(procPage, deptPage, baseUrl, data) {
   let detailBody = await mainBody(procPage);
   const hasStart = async () =>
     (await procPage.getByRole('link', { name: 'Start RFQ', exact: true }).count()) > 0 &&
-    (await procPage.getByRole('link', { name: 'Start RFQ', exact: true }).isVisible().catch(() => false));
+    (await procPage
+      .getByRole('link', { name: 'Start RFQ', exact: true })
+      .isVisible()
+      .catch(() => false));
   const hasOpen = async () =>
     (await procPage.getByRole('link', { name: 'Open RFQ', exact: true }).count()) > 0 &&
-    (await procPage.getByRole('link', { name: 'Open RFQ', exact: true }).isVisible().catch(() => false));
+    (await procPage
+      .getByRole('link', { name: 'Open RFQ', exact: true })
+      .isVisible()
+      .catch(() => false));
   if (!(await hasStart()) && !(await hasOpen())) {
-    const number = (await procPage.getByRole('heading', { level: 1 }).first().innerText().catch(() => '')).trim();
+    const number = (
+      await procPage
+        .getByRole('heading', { level: 1 })
+        .first()
+        .innerText()
+        .catch(() => '')
+    ).trim();
     if (number) {
       await approveInInbox(deptPage, baseUrl, number, 'Approved for demo sourcing');
       log(`  + purchase request ${number} approved by department head`);
@@ -680,32 +728,22 @@ async function ensurePurchaseRequestAndRfq(procPage, deptPage, baseUrl, data) {
   }
 
   await procPage.getByRole('link', { name: 'Start RFQ', exact: true }).click();
-  await waitFor(
-    async () => /\/procurement\/rfqs\/new/.test(new URL(procPage.url()).pathname),
-    { timeout: 20_000, label: 'new RFQ form' },
-  );
+  await waitFor(async () => /\/procurement\/rfqs\/new/.test(new URL(procPage.url()).pathname), {
+    timeout: 20_000,
+    label: 'new RFQ form',
+  });
   await settlePage(procPage);
-  await fillDateField(
-    procPage,
-    'Quotation deadline',
-    data.rfq.deadlineDate,
-    data.rfq.deadlineTime,
-  );
-  await pickFromCombobox(
-    procPage,
-    'Add a vendor',
-    data.rfq.vendorSearch,
-    data.rfq.vendorOption,
-  );
-  await waitFor(
-    async () => (await procPage.locator('input[name="vendorIds"]').count()) >= 1,
-    { timeout: 15_000, label: 'invited vendor to be added to the RFQ' },
-  );
+  await fillDateField(procPage, 'Quotation deadline', data.rfq.deadlineDate, data.rfq.deadlineTime);
+  await pickFromCombobox(procPage, 'Add a vendor', data.rfq.vendorSearch, data.rfq.vendorOption);
+  await waitFor(async () => (await procPage.locator('input[name="vendorIds"]').count()) >= 1, {
+    timeout: 15_000,
+    label: 'invited vendor to be added to the RFQ',
+  });
   await procPage.getByRole('button', { name: 'Open RFQ', exact: true }).click();
-  await waitFor(
-    async () => /\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1/i.test(procPage.url()),
-    { timeout: 30_000, label: 'RFQ to be opened' },
-  );
+  await waitFor(async () => /\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1/i.test(procPage.url()), {
+    timeout: 30_000,
+    label: 'RFQ to be opened',
+  });
   const rfqPath = new URL(procPage.url()).pathname;
   log(`  + RFQ opened for the purchase request (${rfqPath})`);
   return { prId, rfqPath };
@@ -760,10 +798,10 @@ async function ensureProject(page, baseUrl, data) {
   await firstPerson.click();
   await dialog.getByLabel('Description', { exact: true }).fill(data.project.description);
   await dialog.getByRole('button', { name: 'Create Project', exact: true }).click();
-  await waitFor(
-    async () => /\/projects\/[0-9a-f-]{36}/i.test(new URL(page.url()).pathname),
-    { timeout: 25_000, label: 'project to be created' },
-  );
+  await waitFor(async () => /\/projects\/[0-9a-f-]{36}/i.test(new URL(page.url()).pathname), {
+    timeout: 25_000,
+    label: 'project to be created',
+  });
   log(`  + project created: ${data.project.name} (${new URL(page.url()).pathname})`);
 }
 
@@ -804,13 +842,7 @@ async function main() {
     void openLead;
     const opportunity = await ensureOpportunity(sales, baseUrl, DEMO.leads.converting);
     const convertedCustomer = DEMO.leads.converting.company;
-    await ensureQuotation(
-      sales,
-      baseUrl,
-      opportunity.oppId,
-      convertedCustomer,
-      DEMO.quotation,
-    );
+    await ensureQuotation(sales, baseUrl, opportunity.oppId, convertedCustomer, DEMO.quotation);
 
     const procurement = await pageFor('procurement');
     log('\nVendor');

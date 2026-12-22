@@ -15,7 +15,15 @@
     "prerequisites": [
       "The follow-up row's API can flags allow completing, rescheduling, or cancelling; rows without flags show no buttons."
     ],
-    "keywords": ["follow-up", "complete", "reschedule", "cancel", "overdue", "activity", "assignee"],
+    "keywords": [
+      "follow-up",
+      "complete",
+      "reschedule",
+      "cancel",
+      "overdue",
+      "activity",
+      "assignee"
+    ],
     "lastVerified": "2026-12-21",
     "order": 63,
     "status": "published",

@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 2,
     "appRoute": "/handovers/[id]",
     "sidebarPath": "Projects → Handovers → Handover",
-    "permissions": [
-      "project.handover.decide"
-    ],
+    "permissions": ["project.handover.decide"],
     "prerequisites": [
       "The handover is in Submitted status.",
       "You hold handover decide access and you are the proposed Project Manager."
@@ -41,26 +35,19 @@
       "id": "click-return",
       "title": "Click Return Handover",
       "summary": "Open the submitted handover from Projects → Handovers and click Return Handover in the header actions.",
-      "uiTargets": [
-        "Return Handover"
-      ]
+      "uiTargets": ["Return Handover"]
     },
     {
       "id": "enter-reason",
       "title": "Enter the reason Sales must revise",
       "summary": "In the Return handover dialog, type what needs to change before resubmission. The Reason is required and accepts up to 2,000 characters.",
-      "uiTargets": [
-        "Reason"
-      ]
+      "uiTargets": ["Reason"]
     },
     {
       "id": "confirm-return",
       "title": "Click Return handover",
       "summary": "Click Return handover to confirm or Cancel to keep it submitted. The toast says \"Handover returned\".",
-      "uiTargets": [
-        "Return handover",
-        "Cancel"
-      ],
+      "uiTargets": ["Return handover", "Cancel"],
       "callout": {
         "tone": "warning",
         "title": "Two returns escalate",

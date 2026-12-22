@@ -13,7 +13,17 @@
     "sidebarPath": "Finance → Bank → Statement import",
     "permissions": ["bank.read", "bank.statement.import", "bank.reconcile"],
     "prerequisites": [],
-    "keywords": ["bank statement", "CSV import", "column mapping", "reconciliation", "match board", "statement balance", "book balance", "difference", "NPR"],
+    "keywords": [
+      "bank statement",
+      "CSV import",
+      "column mapping",
+      "reconciliation",
+      "match board",
+      "statement balance",
+      "book balance",
+      "difference",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 120,
     "status": "published",

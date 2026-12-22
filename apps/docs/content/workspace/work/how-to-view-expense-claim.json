@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 230,
     "status": "published",
@@ -17,22 +15,9 @@
     "estimatedMinutes": 2,
     "appRoute": "/expenses/claims/[id]",
     "sidebarPath": "Work → Expenses",
-    "permissions": [
-      "expense.read"
-    ],
-    "prerequisites": [
-      "Your role grants expense.read over the claim; own claims by default."
-    ],
-    "keywords": [
-      "expense",
-      "claim",
-      "view",
-      "status",
-      "payout",
-      "NPR",
-      "receipt",
-      "Nepal"
-    ]
+    "permissions": ["expense.read"],
+    "prerequisites": ["Your role grants expense.read over the claim; own claims by default."],
+    "keywords": ["expense", "claim", "view", "status", "payout", "NPR", "receipt", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -40,19 +25,13 @@
       "id": "open-expenses-list",
       "title": "Open Work → Expenses",
       "summary": "Scan the My expense claims table: Number, Date (\"Not submitted\" or the submitted date), Purpose, Total (NPR), and Status badge.",
-      "uiTargets": [
-        "Work → Expenses",
-        "My expense claims",
-        "Total (NPR)"
-      ]
+      "uiTargets": ["Work → Expenses", "My expense claims", "Total (NPR)"]
     },
     {
       "id": "open-claim",
       "title": "Click the claim Number",
       "summary": "Click the claim Number link to open /expenses/claims/[id].",
-      "uiTargets": [
-        "Number"
-      ]
+      "uiTargets": ["Number"]
     },
     {
       "id": "read-claim-detail",

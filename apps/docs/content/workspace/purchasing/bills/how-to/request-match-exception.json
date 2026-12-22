@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder"
-    ],
+    "roles": ["accountant", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/bills/[id]",
     "sidebarPath": "Purchasing → Bills → Request match exception",
-    "permissions": [
-      "payables.bill.enter",
-      "approvals.requests.act"
-    ],
+    "permissions": ["payables.bill.enter", "approvals.requests.act"],
     "prerequisites": [
       "You hold payables.bill.enter.",
       "The bill status is Outside tolerance and match status is Outside tolerance, with exceptions available (bill.can.exception is not false)."
@@ -42,27 +36,19 @@
       "id": "open-exception-dialog",
       "title": "Click Request match exception",
       "summary": "On the out-of-tolerance bill click Request match exception. The \"Match exception for {bill}\" dialog explains \"Explain why Finance should accept the variance. The bill remains blocked until Finance approves the exception.\"",
-      "uiTargets": [
-        "Request match exception",
-        "Match exception for {bill}"
-      ]
+      "uiTargets": ["Request match exception", "Match exception for {bill}"]
     },
     {
       "id": "fill-reason-and-evidence",
       "title": "Fill Reason for the exception and optional Evidence",
       "summary": "Enter the required Reason for the exception (1 to 1000 characters). Optionally add Evidence (\"A document supporting the exception, such as the vendor's agreement to the price.\") and confirm its upload.",
-      "uiTargets": [
-        "Reason for the exception",
-        "Evidence"
-      ]
+      "uiTargets": ["Reason for the exception", "Evidence"]
     },
     {
       "id": "send-to-finance",
       "title": "Click Send to Finance",
       "summary": "Click Send to Finance. Done: \"The match exception was sent to Finance. Finance decides it in the approvals inbox.\"",
-      "uiTargets": [
-        "Send to Finance"
-      ]
+      "uiTargets": ["Send to Finance"]
     }
   ],
   "outcome": {

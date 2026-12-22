@@ -12,9 +12,7 @@
     "appRoute": "/contracts",
     "sidebarPath": "Contracts",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Customer Portal."
-    ],
+    "prerequisites": ["You are signed in to the Customer Portal."],
     "keywords": [
       "contracts",
       "customer portal",

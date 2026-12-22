@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/performance/cycles",
     "sidebarPath": "People → Performance → Cycles",
-    "permissions": [
-      "performance.manage"
-    ],
+    "permissions": ["performance.manage"],
     "prerequisites": [
       "You hold performance.manage; otherwise every /performance/cycles route returns not found.",
       "At least one active performance template has a published version in Settings → People → Performance templates.",
@@ -65,53 +60,31 @@
       "id": "edit-draft-details",
       "title": "Edit the cycle while it is still a draft",
       "summary": "On the cycle page, the Details panel holds the same fields. Change them and click Save. Details are only editable while the cycle is Draft; after opening, the summary shows the phase, period, template, and due dates.",
-      "uiTargets": [
-        "Details",
-        "Save"
-      ]
+      "uiTargets": ["Details", "Save"]
     },
     {
       "id": "manage-participants",
       "title": "Add or remove participants",
       "summary": "In the Participants panel while the cycle is Draft, pick an employee and click Add participant, or click Add everyone to add every Onboarding and Active employee across all pages. Remove takes a participant out again. Once the cycle opens, the participant list is fixed and the add or remove controls disappear.",
-      "uiTargets": [
-        "Participants",
-        "Participant",
-        "Add participant",
-        "Add everyone",
-        "Remove"
-      ]
+      "uiTargets": ["Participants", "Participant", "Add participant", "Add everyone", "Remove"]
     },
     {
       "id": "open-and-advance",
       "title": "Open the cycle and move it through phases",
       "summary": "In the header for a Draft, click Open cycle and confirm; each participant gets a review and is told to write their self-review. For Self-review, Manager review, or Moderation, click Next phase and confirm the phase-specific prompt. On Released, click Close cycle, which requires every review to be final.",
-      "uiTargets": [
-        "Open cycle",
-        "Next phase",
-        "Close cycle"
-      ]
+      "uiTargets": ["Open cycle", "Next phase", "Close cycle"]
     },
     {
       "id": "discard-draft",
       "title": "Discard a draft cycle that should not run",
       "summary": "A Draft cycle also offers Discard. Confirm Discard to end the cycle before any reviews exist.",
-      "uiTargets": [
-        "Discard"
-      ]
+      "uiTargets": ["Discard"]
     },
     {
       "id": "open-reviews",
       "title": "Open a review from the cycle table",
       "summary": "Once reviews exist, the Reviews panel shows progress and a table with Employee, Manager, Status, Due, and an Open link to /performance/reviews/[id]. Click Open to work in the review.",
-      "uiTargets": [
-        "Reviews",
-        "Employee",
-        "Manager",
-        "Status",
-        "Due",
-        "Open"
-      ]
+      "uiTargets": ["Reviews", "Employee", "Manager", "Status", "Due", "Open"]
     }
   ],
   "outcome": {

@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/cost-centres",
     "sidebarPath": "Settings → Finance → Cost centres",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [
       "You are signed in as Founder or another holder of the settings write permission.",
       "You know the cost centre code (fixed once added) and name."
@@ -39,31 +35,19 @@
       "id": "open-cost-centres",
       "title": "Open Settings → Finance → Cost centres",
       "summary": "In the Finance settings group choose Cost centres. The header has New cost centre and the tables split Active and Inactive rows.",
-      "uiTargets": [
-        "Settings → Finance → Cost centres",
-        "New cost centre"
-      ]
+      "uiTargets": ["Settings → Finance → Cost centres", "New cost centre"]
     },
     {
       "id": "create-cost-centre",
       "title": "Click New cost centre and enter Code and Name",
       "summary": "In the New cost centre dialog enter Code (hint: fixed once added) and Name, then submit to create the cost centre.",
-      "uiTargets": [
-        "New cost centre",
-        "Code",
-        "Name"
-      ]
+      "uiTargets": ["New cost centre", "Code", "Name"]
     },
     {
       "id": "rename-deactivate-activate",
       "title": "Rename, Deactivate or Activate",
       "summary": "Use the inline rename control to change the name. Click Deactivate, read Deactivate {label}? and confirm with Deactivate cost centre. Find it under Inactive and click Activate to make it available again.",
-      "uiTargets": [
-        "Deactivate",
-        "Deactivate cost centre",
-        "Inactive",
-        "Activate"
-      ],
+      "uiTargets": ["Deactivate", "Deactivate cost centre", "Inactive", "Activate"],
       "callout": {
         "tone": "info",
         "title": "Existing requests keep it",

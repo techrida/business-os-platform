@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]/change-requests/[crId]",
     "sidebarPath": "Projects → Project → Change Requests → Request detail",
-    "permissions": [
-      "change_request.submit",
-      "project.milestone.write"
-    ],
+    "permissions": ["change_request.submit", "project.milestone.write"],
     "prerequisites": [
       "The change request is Assessing with Pricing and Scope impact saved.",
       "You hold submit access; above NPR 1,00,000.00 magnitude a signed addendum document is ready."
@@ -42,18 +35,13 @@
       "id": "click-submit-for-approval",
       "title": "Click Submit for approval",
       "summary": "Open the change request detail and click Submit for approval in the header. It appears when you can submit, the status is Assessing and both pricing and scope impact are saved.",
-      "uiTargets": [
-        "Submit for approval"
-      ]
+      "uiTargets": ["Submit for approval"]
     },
     {
       "id": "review-dialog-addendum",
       "title": "Review the dialog and add the signed addendum if required",
       "summary": "The dialog asks \"Send the saved impact assessment for internal approval?\" When the magnitude is above NPR 1,00,000.00 it asks for the Signed addendum document. Click Choose signed addendum, upload it and wait for a clean scan; \"Check scan again\" appears if the scan stalls.",
-      "uiTargets": [
-        "Choose signed addendum",
-        "Check scan again"
-      ],
+      "uiTargets": ["Choose signed addendum", "Check scan again"],
       "callout": {
         "tone": "warning",
         "title": "Scan must pass",
@@ -64,10 +52,7 @@
       "id": "confirm-submission",
       "title": "Click Confirm submission",
       "summary": "Confirm with Confirm submission (disabled tooltip \"Complete the required fields first.\") or Cancel. The toast says \"Submitted for approval.\"",
-      "uiTargets": [
-        "Confirm submission",
-        "Cancel"
-      ]
+      "uiTargets": ["Confirm submission", "Cancel"]
     }
   ],
   "outcome": {

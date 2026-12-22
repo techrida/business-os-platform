@@ -11,10 +11,12 @@
     "estimatedMinutes": 3,
     "appRoute": "/settings/integrations/webhooks",
     "sidebarPath": "Settings → Integrations → Webhooks",
-    "permissions": ["integrations.webhooks.read", "integrations.webhooks.write", "integrations.webhooks.replay"],
-    "prerequisites": [
-      "You are signed in with permission to read or manage webhooks."
+    "permissions": [
+      "integrations.webhooks.read",
+      "integrations.webhooks.write",
+      "integrations.webhooks.replay"
     ],
+    "prerequisites": ["You are signed in with permission to read or manage webhooks."],
     "keywords": [
       "webhooks",
       "signing secret",

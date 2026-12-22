@@ -7,13 +7,34 @@
     "type": "quickstart",
     "app": "shared",
     "module": "getting-started",
-    "roles": ["pmo", "operations_head", "operations_officer", "marketing", "customer_admin", "customer_user"],
+    "roles": [
+      "pmo",
+      "operations_head",
+      "operations_officer",
+      "marketing",
+      "customer_admin",
+      "customer_user"
+    ],
     "estimatedMinutes": 6,
     "appRoute": "/projects",
     "sidebarPath": "Projects → Projects",
     "permissions": ["project.read", "project.handover.read", "pm.work_item.read"],
     "prerequisites": [],
-    "keywords": ["projects", "pmo", "operations", "operations head", "operations officer", "marketing", "customer portal", "handover", "UAT", "budget", "change request", "timesheets", "checklist"],
+    "keywords": [
+      "projects",
+      "pmo",
+      "operations",
+      "operations head",
+      "operations officer",
+      "marketing",
+      "customer portal",
+      "handover",
+      "UAT",
+      "budget",
+      "change request",
+      "timesheets",
+      "checklist"
+    ],
     "lastVerified": "2026-12-21",
     "order": 4,
     "status": "published",
@@ -78,17 +99,83 @@
     ]
   },
   "roleMatrix": [
-    { "role": "pmo", "view": true, "create": true, "approve": true, "note": "Project Manager: accepts or returns handovers, creates projects, writes scope, milestones, budget, change requests, UAT and closure; verifies customer and vendor KYB cases." },
-    { "role": "operations_head", "view": true, "create": true, "approve": true, "note": "Department-head approver for purchase requests; project manager grants; timesheet fallback approver; manages warehouses and counts where granted." },
-    { "role": "operations_officer", "view": true, "create": true, "approve": false, "note": "Raises own purchase requests, prepares deliveries where granted, logs time and updates own assigned work items; no default approvals." },
-    { "role": "marketing", "view": true, "create": true, "approve": false, "note": "Creates, reads and qualifies own leads, then hands off to Sales. No opportunity or quotation grants." },
-    { "role": "customer_admin", "view": true, "create": true, "approve": true, "note": "Customer Portal only: approves change requests, signs off UAT, manages the company's portal users; can accept quotations and submit payment proof." },
-    { "role": "customer_user", "view": true, "create": true, "approve": false, "note": "Customer Portal only: views projects, comments, uploads documents, submits change requests, accepts quotations and submits payment proof." },
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Prepares handovers at own scope and owns leads, opportunities and quotations; cannot approve budgets or UAT waivers." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves project budgets, change requests and UAT waivers; can waive critical UAT observations." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission; higher band above NPR 1,000,000 for budgets and UAT waiver contract value." },
-    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Manages cost and billing rates and sees project cost and margin; works with Accountant on change request amendments." },
-    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Applies approved change request amendments to the sales order and drafts or submits invoices for billable milestones." }
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Project Manager: accepts or returns handovers, creates projects, writes scope, milestones, budget, change requests, UAT and closure; verifies customer and vendor KYB cases."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Department-head approver for purchase requests; project manager grants; timesheet fallback approver; manages warehouses and counts where granted."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Raises own purchase requests, prepares deliveries where granted, logs time and updates own assigned work items; no default approvals."
+    },
+    {
+      "role": "marketing",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates, reads and qualifies own leads, then hands off to Sales. No opportunity or quotation grants."
+    },
+    {
+      "role": "customer_admin",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Customer Portal only: approves change requests, signs off UAT, manages the company's portal users; can accept quotations and submit payment proof."
+    },
+    {
+      "role": "customer_user",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Customer Portal only: views projects, comments, uploads documents, submits change requests, accepts quotations and submits payment proof."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares handovers at own scope and owns leads, opportunities and quotations; cannot approve budgets or UAT waivers."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves project budgets, change requests and UAT waivers; can waive critical UAT observations."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission; higher band above NPR 1,000,000 for budgets and UAT waiver contract value."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Manages cost and billing rates and sees project cost and margin; works with Accountant on change request amendments."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Applies approved change request amendments to the sales order and drafts or submits invoices for billable milestones."
+    }
   ],
   "makerCheckerNote": "Handovers, budgets, change requests, UAT waivers and timesheets all keep the maker and checker apart. A Project Manager cannot approve their own budget or change request; Management approves project budgets (Founder also above NPR 1,000,000) and may waive critical UAT observations (Founder above NPR 1,000,000 contract value). Timesheets need two distinct approvers: the line manager and the Project Manager, and nobody approves their own time.",
   "keyRules": [

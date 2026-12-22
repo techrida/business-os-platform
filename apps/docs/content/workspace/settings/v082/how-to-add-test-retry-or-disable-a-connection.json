@@ -36,23 +36,13 @@
       "id": "open-connections",
       "title": "Open Settings → Integrations → Connections",
       "summary": "In the sidebar go to Settings → Integrations → Connections. Each existing connection appears as a card with its state; with none the page says No connections yet.",
-      "uiTargets": [
-        "Settings → Integrations → Connections",
-        "No connections yet"
-      ]
+      "uiTargets": ["Settings → Integrations → Connections", "No connections yet"]
     },
     {
       "id": "add-connection",
       "title": "Click Add connection and fill the dialog",
       "summary": "Click Add connection. Choose Service, enter a Name such as E-signature provider, enter Settings as a JSON object ({} when the service needs none), and if Credentials are shown enter them as a JSON object. Click Add. The toast reads Added {name}. Press Test connection to switch it on.",
-      "uiTargets": [
-        "Add connection",
-        "Service",
-        "Name",
-        "Settings",
-        "Credentials",
-        "Add"
-      ],
+      "uiTargets": ["Add connection", "Service", "Name", "Settings", "Credentials", "Add"],
       "callout": {
         "tone": "warning",
         "title": "Credentials are never shown again",
@@ -63,29 +53,19 @@
       "id": "test-connection",
       "title": "Click Test connection",
       "summary": "On the connection card click Test connection. A successful test reports The connection works. It is active. A failure reports The test failed: ...; read Last error and Failed in a row on the card.",
-      "uiTargets": [
-        "Test connection"
-      ]
+      "uiTargets": ["Test connection"]
     },
     {
       "id": "retry-a-failed-call",
       "title": "Open the call log and retry a failed call",
       "summary": "Select the connection name to open its call log. Open the Failed tab, click Retry on the failed call, confirm Retry this call? and click Retry call. The toast reads Queued again. It runs within a few seconds.",
-      "uiTargets": [
-        "Failed",
-        "Retry",
-        "Retry this call?",
-        "Retry call"
-      ]
+      "uiTargets": ["Failed", "Retry", "Retry this call?", "Retry call"]
     },
     {
       "id": "disable-connection",
       "title": "Disable a connection you no longer need",
       "summary": "On the connection card click Disable, confirm Disable {name}? and click Disable connection. Business OS stops using the connection and keeps its call log; to use the service again, add a new connection.",
-      "uiTargets": [
-        "Disable",
-        "Disable connection"
-      ]
+      "uiTargets": ["Disable", "Disable connection"]
     }
   ],
   "outcome": {

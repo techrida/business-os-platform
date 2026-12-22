@@ -7,18 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 4,
     "appRoute": "/settings/users",
     "sidebarPath": "Settings → Organisation → Users",
-    "permissions": [
-      "admin.users.read",
-      "admin.users.invite"
-    ],
+    "permissions": ["admin.users.read", "admin.users.invite"],
     "prerequisites": [],
     "keywords": [
       "users",

@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 30,
     "status": "published",
@@ -17,10 +15,7 @@
     "estimatedMinutes": 2,
     "appRoute": "/me/profile",
     "sidebarPath": "Work → My record → Details",
-    "permissions": [
-      "employee.personal.read",
-      "employee.personal.write"
-    ],
+    "permissions": ["employee.personal.read", "employee.personal.write"],
     "prerequisites": [
       "You have an employee record and your role grants employee.personal.read and employee.personal.write.",
       "Your personal details are not past the retention period."
@@ -43,30 +38,19 @@
       "id": "open-personal-details",
       "title": "Open the Personal details panel",
       "summary": "Go to Work → My record → Details and find the Personal details panel on /me/profile.",
-      "uiTargets": [
-        "Work → My record",
-        "Details",
-        "Personal details"
-      ]
+      "uiTargets": ["Work → My record", "Details", "Personal details"]
     },
     {
       "id": "open-edit-dialog",
       "title": "Click Edit personal details",
       "summary": "Click Edit personal details to open the dialog.",
-      "uiTargets": [
-        "Edit personal details"
-      ]
+      "uiTargets": ["Edit personal details"]
     },
     {
       "id": "fill-contact",
       "title": "Fill gender, birth date, email, and phone",
       "summary": "Set any of Gender (Not set by default), Date of birth, Personal email, or Personal phone. All fields are optional.",
-      "uiTargets": [
-        "Gender",
-        "Date of birth",
-        "Personal email",
-        "Personal phone"
-      ]
+      "uiTargets": ["Gender", "Date of birth", "Personal email", "Personal phone"]
     },
     {
       "id": "fill-addresses",
@@ -87,21 +71,13 @@
       "id": "fill-emergency-contact",
       "title": "Fill Emergency contact",
       "summary": "Enter Name, Relationship, and Phone, or leave all three empty. A partial emergency contact is rejected.",
-      "uiTargets": [
-        "Emergency contact",
-        "Name",
-        "Relationship",
-        "Phone"
-      ]
+      "uiTargets": ["Emergency contact", "Name", "Relationship", "Phone"]
     },
     {
       "id": "save-details",
       "title": "Click Save",
       "summary": "Click Save to store the changes, or Cancel to discard them. The dialog closes and the panel refreshes.",
-      "uiTargets": [
-        "Save",
-        "Cancel"
-      ]
+      "uiTargets": ["Save", "Cancel"]
     }
   ],
   "outcome": {

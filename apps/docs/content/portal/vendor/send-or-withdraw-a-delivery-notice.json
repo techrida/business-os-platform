@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 4,
     "appRoute": "/vendor/deliveries/new",
     "sidebarPath": "Deliveries",
@@ -38,75 +36,49 @@
       "id": "open-deliveries",
       "title": "Select Deliveries in the top bar",
       "summary": "Open the Deliveries list.",
-      "uiTargets": [
-        "Deliveries"
-      ]
+      "uiTargets": ["Deliveries"]
     },
     {
       "id": "start-notice",
       "title": "Select Tell us about a delivery",
       "summary": "Select Tell us about a delivery to open the new notice page.",
-      "uiTargets": [
-        "Tell us about a delivery"
-      ]
+      "uiTargets": ["Tell us about a delivery"]
     },
     {
       "id": "choose-order",
       "title": "Choose the Purchase order",
       "summary": "Choose an open purchase order from Choose an order. Wait for Loading the order lines... and the What is on the way table to appear.",
-      "uiTargets": [
-        "Purchase order",
-        "Choose an order",
-        "What is on the way"
-      ]
+      "uiTargets": ["Purchase order", "Choose an order", "What is on the way"]
     },
     {
       "id": "fill-dispatch-details",
       "title": "Enter challan and dispatch details",
       "summary": "Enter Challan number (required, up to 100 characters), confirm Dispatch date (today or earlier), and optionally set Expected arrival.",
-      "uiTargets": [
-        "Challan number",
-        "Dispatch date",
-        "Expected arrival"
-      ]
+      "uiTargets": ["Challan number", "Dispatch date", "Expected arrival"]
     },
     {
       "id": "upload-files",
       "title": "Upload the challan and optional photos",
       "summary": "Upload the required Challan as a PDF or picture, then optionally add Photo 1 and more with Add another file, up to 10 files in total.",
-      "uiTargets": [
-        "Challan",
-        "Photo 1",
-        "Add another file"
-      ]
+      "uiTargets": ["Challan", "Photo 1", "Add another file"]
     },
     {
       "id": "enter-quantities",
       "title": "Enter Quantity sent for each line",
       "summary": "In the What is on the way table, enter Quantity sent for each item line you are dispatching.",
-      "uiTargets": [
-        "Quantity sent"
-      ]
+      "uiTargets": ["Quantity sent"]
     },
     {
       "id": "send-notice",
       "title": "Select Send delivery notice",
       "summary": "Select Send delivery notice. The button shows Sending... while the notice is sent. The list shows Delivery notice sent. and the row appears with status Sent.",
-      "uiTargets": [
-        "Send delivery notice",
-        "Delivery notice sent.",
-        "Sent"
-      ]
+      "uiTargets": ["Send delivery notice", "Delivery notice sent.", "Sent"]
     },
     {
       "id": "withdraw-notice",
       "title": "Withdraw a notice while it is still Sent",
       "summary": "On the Deliveries list, open Withdraw on a Sent row, read Withdraw this delivery notice?, and select Withdraw. The alert says Delivery notice withdrawn. and the badge becomes Withdrawn.",
-      "uiTargets": [
-        "Withdraw",
-        "Withdraw this delivery notice?",
-        "Withdrawn"
-      ]
+      "uiTargets": ["Withdraw", "Withdraw this delivery notice?", "Withdrawn"]
     }
   ],
   "outcome": {

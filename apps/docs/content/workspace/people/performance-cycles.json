@@ -6,11 +6,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "management"
-    ],
+    "roles": ["founder", "hr", "management"],
     "lastVerified": "2026-12-21",
     "order": 100,
     "status": "draft",
@@ -18,9 +14,7 @@
     "shortTitle": "Review cycles",
     "estimatedMinutes": 5,
     "appRoute": "/performance/cycles",
-    "permissions": [
-      "performance.manage"
-    ],
+    "permissions": ["performance.manage"],
     "prerequisites": [
       "Your account holds performance.manage; only Founder has it by default.",
       "At least one active performance template with a published version exists."

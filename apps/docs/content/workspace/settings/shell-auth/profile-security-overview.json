@@ -16,7 +16,16 @@
       "You are signed in to the Workspace.",
       "You can open the dialog from your account card at the bottom of the sidebar."
     ],
-    "keywords": ["profile", "profile picture", "change name", "password", "authenticator app", "passkey", "security key", "two-step sign-in"],
+    "keywords": [
+      "profile",
+      "profile picture",
+      "change name",
+      "password",
+      "authenticator app",
+      "passkey",
+      "security key",
+      "two-step sign-in"
+    ],
     "lastVerified": "2026-12-21",
     "order": 463,
     "status": "published",
@@ -29,14 +38,45 @@
     "connectsTo": "The sign-in service, your company's profile edit policy, and two-step sign-in requirements."
   },
   "stateFlow": [
-    { "label": "Loading profile", "tone": "neutral", "branch": "main", "note": "Shows Loading your profile until data arrives." },
-    { "label": "Profile loaded", "tone": "success", "branch": "main", "note": "Picture, name, and role are shown." },
-    { "label": "Profile load error", "tone": "error", "branch": "exception", "note": "Shows Your profile could not be loaded. with Try again." },
-    { "label": "Security method active", "tone": "info", "branch": "main", "note": "Password set, authenticator On, or keys added." },
-    { "label": "Removal blocked", "tone": "warning", "branch": "exception", "note": "Blocked when it is your only sign-in method or a second step is required." }
+    {
+      "label": "Loading profile",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Shows Loading your profile until data arrives."
+    },
+    {
+      "label": "Profile loaded",
+      "tone": "success",
+      "branch": "main",
+      "note": "Picture, name, and role are shown."
+    },
+    {
+      "label": "Profile load error",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Shows Your profile could not be loaded. with Try again."
+    },
+    {
+      "label": "Security method active",
+      "tone": "info",
+      "branch": "main",
+      "note": "Password set, authenticator On, or keys added."
+    },
+    {
+      "label": "Removal blocked",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Blocked when it is your only sign-in method or a second step is required."
+    }
   ],
   "roleMatrix": [
-    { "role": "all-staff", "view": true, "create": true, "approve": false, "note": "Manages their own picture, name, and sign-in methods; admins control edit policy." }
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Manages their own picture, name, and sign-in methods; admins control edit policy."
+    }
   ],
   "keyRules": [
     {

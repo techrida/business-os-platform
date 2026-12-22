@@ -16,7 +16,15 @@
       "The payment is in Awaiting verification status and its proof is readable.",
       "You hold payment.verify (Finance; Founder all) and you did not record this payment yourself."
     ],
-    "keywords": ["verify payment", "reject payment", "RCPT", "proof", "receipt", "separation of duties", "self verification"],
+    "keywords": [
+      "verify payment",
+      "reject payment",
+      "RCPT",
+      "proof",
+      "receipt",
+      "separation of duties",
+      "self verification"
+    ],
     "lastVerified": "2026-12-21",
     "order": 42,
     "status": "published",

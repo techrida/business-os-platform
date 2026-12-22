@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "accountant",
-      "finance"
-    ],
+    "roles": ["founder", "management", "accountant", "finance"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/audit",
     "sidebarPath": "Settings → Organisation → Audit log",
-    "permissions": [
-      "audit.read",
-      "audit.export"
-    ],
+    "permissions": ["audit.read", "audit.export"],
     "prerequisites": [],
     "keywords": [
       "audit log",

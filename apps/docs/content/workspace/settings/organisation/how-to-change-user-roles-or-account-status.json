@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/users",
     "sidebarPath": "Settings → Organisation → Users",
-    "permissions": [
-      "admin.users.read"
-    ],
+    "permissions": ["admin.users.read"],
     "prerequisites": [
       "You can open Settings → Organisation → Users.",
       "Your grants include the specific role or status action you need; the API checks each action separately."
@@ -42,55 +37,31 @@
       "id": "find-user",
       "title": "Find the person on Users and open Actions",
       "summary": "On Settings → Organisation → Users use Search users, Department, Role or Status filters to find the person, then use the action icons in their row.",
-      "uiTargets": [
-        "Search users",
-        "Department",
-        "Role",
-        "Status",
-        "Actions"
-      ]
+      "uiTargets": ["Search users", "Department", "Role", "Status", "Actions"]
     },
     {
       "id": "edit-roles",
       "title": "Click Edit roles, change the ticks and save",
       "summary": "Open the Edit roles dialog, tick or untick the roles the person should hold, and save. Success reports \"Roles saved.\" or \"All roles removed.\".",
-      "uiTargets": [
-        "Edit roles",
-        "Roles"
-      ]
+      "uiTargets": ["Edit roles", "Roles"]
     },
     {
       "id": "reset-sign-in",
       "title": "Send a sign-in reset if the person cannot sign in",
       "summary": "Use Send password reset email and confirm Send email, or use Reset two-step sign-in and confirm Reset. These actions need their own grants.",
-      "uiTargets": [
-        "Send password reset email",
-        "Send email",
-        "Reset two-step sign-in",
-        "Reset"
-      ]
+      "uiTargets": ["Send password reset email", "Send email", "Reset two-step sign-in", "Reset"]
     },
     {
       "id": "lock-or-deactivate",
       "title": "Lock or Deactivate the account to suspend access",
       "summary": "Choose Lock (with an until time) or Deactivate and confirm. Deactivating signs the person out and blocks sign-in until someone reactivates them; their records stay as they are. Later, use Reactivate.",
-      "uiTargets": [
-        "Lock",
-        "Unlock",
-        "Deactivate",
-        "Reactivate",
-        "Deactivated"
-      ]
+      "uiTargets": ["Lock", "Unlock", "Deactivate", "Reactivate", "Deactivated"]
     },
     {
       "id": "handle-invitation",
       "title": "Cancel a pending invitation or invite again",
       "summary": "For an Invited person click Cancel invitation and confirm Cancel invitation; the link stops working. Use Invite again later to prefill the Add user form.",
-      "uiTargets": [
-        "Cancel invitation",
-        "Keep invitation",
-        "Invite again"
-      ]
+      "uiTargets": ["Cancel invitation", "Keep invitation", "Invite again"]
     }
   ],
   "outcome": {

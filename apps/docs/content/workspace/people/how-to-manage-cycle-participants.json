@@ -6,11 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "management"
-    ],
+    "roles": ["founder", "hr", "management"],
     "lastVerified": "2026-12-21",
     "order": 120,
     "status": "draft",
@@ -18,9 +14,7 @@
     "shortTitle": "Manage participants",
     "estimatedMinutes": 2,
     "appRoute": "/performance/cycles/[id]",
-    "permissions": [
-      "performance.manage"
-    ],
+    "permissions": ["performance.manage"],
     "prerequisites": [
       "Your account holds performance.manage.",
       "The review cycle is in Draft status.",
@@ -43,38 +37,25 @@
       "id": "open-draft-cycle",
       "title": "Open the draft cycle",
       "summary": "From /performance/cycles click the cycle name, or open /performance/cycles/[id]. Confirm the phase badge reads Draft.",
-      "uiTargets": [
-        "Draft"
-      ]
+      "uiTargets": ["Draft"]
     },
     {
       "id": "add-one-participant",
       "title": "Add one participant",
       "summary": "In the Participants panel, use the Participant EmployeePicker to choose an onboarding or active employee and click Add participant.",
-      "uiTargets": [
-        "Participants",
-        "Participant",
-        "Add participant"
-      ]
+      "uiTargets": ["Participants", "Participant", "Add participant"]
     },
     {
       "id": "add-everyone",
       "title": "Or add everyone at once",
       "summary": "Click Add everyone to include all onboarding and active employees in the company.",
-      "uiTargets": [
-        "Add everyone"
-      ]
+      "uiTargets": ["Add everyone"]
     },
     {
       "id": "remove-participant",
       "title": "Review or remove participants",
       "summary": "Check the Participants table columns Employee and Employee number. To remove someone, click Remove on their row while the cycle is still Draft.",
-      "uiTargets": [
-        "Participants",
-        "Employee",
-        "Employee number",
-        "Remove"
-      ]
+      "uiTargets": ["Participants", "Employee", "Employee number", "Remove"]
     }
   ],
   "outcome": {

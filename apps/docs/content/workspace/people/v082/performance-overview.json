@@ -7,20 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/performance",
     "sidebarPath": "People → Performance",
-    "permissions": [
-      "performance.read",
-      "performance.respond",
-      "performance.manage"
-    ],
+    "permissions": ["performance.read", "performance.respond", "performance.manage"],
     "prerequisites": [
       "You are signed in with performance.read.",
       "Your employee record is linked so reviews list you as employee, manager, or project feedback author."

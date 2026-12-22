@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/terms",
     "sidebarPath": "Settings → Company → Saved terms",
-    "permissions": [
-      "settings.finance.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.finance.write", "admin.settings.write"],
     "prerequisites": [
       "Your roles include the finance settings write permission or the Founder settings write permission.",
       "You opened Settings → Company → Saved terms and scrolled to the Payment terms panel."
@@ -43,21 +36,13 @@
       "id": "open-payment-terms",
       "title": "Open the Payment terms panel and click Add payment term",
       "summary": "On Settings → Company → Saved terms, scroll to the Payment terms panel. It explains that payment terms control when an invoice or bill is due and are offered on quotations and on customer and supplier accounts. Click Add payment term.",
-      "uiTargets": [
-        "Payment terms",
-        "Add payment term"
-      ]
+      "uiTargets": ["Payment terms", "Add payment term"]
     },
     {
       "id": "fill-payment-term",
       "title": "Fill Name, Code and Days to pay, then add the term",
       "summary": "In the Add payment term dialog enter Name, Code and Days to pay from 0 to 365 (0 means due on receipt), then click Add payment term. The row shows its due text such as Due on receipt or Due in N days plus its code.",
-      "uiTargets": [
-        "Name",
-        "Code",
-        "Days to pay",
-        "Add payment term"
-      ],
+      "uiTargets": ["Name", "Code", "Days to pay", "Add payment term"],
       "callout": {
         "tone": "info",
         "title": "Days are fixed once created",
@@ -68,13 +53,7 @@
       "id": "rename-retire-restore",
       "title": "Rename, Retire or Restore the term from its row",
       "summary": "Click Rename, enter the new Name in the Rename {name} dialog and click Save name. Use Retire to stop offering the term on new records (it gets a Retired badge) and Restore to make it available again. Renaming affects sent quotations that reference the term.",
-      "uiTargets": [
-        "Rename",
-        "Save name",
-        "Retire",
-        "Restore",
-        "Retired"
-      ],
+      "uiTargets": ["Rename", "Save name", "Retire", "Restore", "Retired"],
       "callout": {
         "tone": "warning",
         "title": "Renaming reaches sent quotations",

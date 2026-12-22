@@ -16,7 +16,14 @@
       "The customer has open items or an unallocated advance.",
       "You hold ar.read (Accountant, Finance, Management; Founder all)."
     ],
-    "keywords": ["customer statement", "open items", "advances", "overdue", "statement of account", "receivables"],
+    "keywords": [
+      "customer statement",
+      "open items",
+      "advances",
+      "overdue",
+      "statement of account",
+      "receivables"
+    ],
     "lastVerified": "2026-12-21",
     "order": 52,
     "status": "published",
@@ -40,7 +47,14 @@
       "id": "review-open-items-and-advance",
       "title": "Review Open items and Customer advance",
       "summary": "Open items lists each invoice with its status badge, due date (+ n days overdue or No due date), Invoice total and Open amount; click an invoice number to open it. Customer advance shows unallocated money per currency or This customer has no advance.",
-      "uiTargets": ["Open items", "Status", "Due date", "Invoice total", "Open amount", "Customer advance"],
+      "uiTargets": [
+        "Open items",
+        "Status",
+        "Due date",
+        "Invoice total",
+        "Open amount",
+        "Customer advance"
+      ],
       "callout": {
         "tone": "info",
         "title": "Quick links to payments",

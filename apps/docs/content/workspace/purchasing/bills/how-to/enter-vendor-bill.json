@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder"
-    ],
+    "roles": ["accountant", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/payables/bills/new",
     "sidebarPath": "Purchasing → Bills → New bill",
-    "permissions": [
-      "payables.bill.enter"
-    ],
+    "permissions": ["payables.bill.enter"],
     "prerequisites": [
       "You hold payables.bill.enter.",
       "The vendor exists and the invoice PDF or image is ready.",
@@ -43,29 +38,19 @@
       "id": "choose-vendor-and-order",
       "title": "Choose the vendor and optional purchase order",
       "summary": "Go to Purchasing → Bills → New bill, or click Enter bill on a PO page to prefill /payables/bills/new?po={id}. Pick Vendor (search \"Search a vendor by name or PAN\"; read-only when opened from a PO) and optionally Purchase order — picking an order reloads the page with its lines.",
-      "uiTargets": [
-        "Vendor invoice",
-        "Vendor",
-        "Purchase order"
-      ]
+      "uiTargets": ["Vendor invoice", "Vendor", "Purchase order"]
     },
     {
       "id": "fill-invoice-identity",
       "title": "Enter the invoice number and date",
       "summary": "Fill Vendor invoice number and Invoice date (AD: Gregorian date, defaults today in Kathmandu, maximum today).",
-      "uiTargets": [
-        "Vendor invoice number",
-        "Invoice date (AD)"
-      ]
+      "uiTargets": ["Vendor invoice number", "Invoice date (AD)"]
     },
     {
       "id": "upload-invoice",
       "title": "Upload the invoice file",
       "summary": "Under Invoice file choose or drop the file (\"Drop the invoice here or choose a file\") and click Upload invoice. Toast: \"Invoice uploaded\". Note: \"The invoice file must pass its checks before the bill can be submitted for approval.\"",
-      "uiTargets": [
-        "Invoice file",
-        "Upload invoice"
-      ]
+      "uiTargets": ["Invoice file", "Upload invoice"]
     },
     {
       "id": "fill-invoice-lines",
@@ -85,9 +70,7 @@
       "id": "create-bill",
       "title": "Click Create bill",
       "summary": "Create bill enables once the invoice upload is ready. Click it to open /payables/bills/{id}?created=1 with the banner \"The bill was created.\"",
-      "uiTargets": [
-        "Create bill"
-      ]
+      "uiTargets": ["Create bill"]
     }
   ],
   "outcome": {

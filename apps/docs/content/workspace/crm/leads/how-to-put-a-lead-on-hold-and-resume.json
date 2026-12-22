@@ -12,9 +12,7 @@
     "appRoute": "/leads/[id]",
     "sidebarPath": "CRM → Leads",
     "permissions": ["crm.lead.write"],
-    "prerequisites": [
-      "You can edit the lead and it is at New, Contacted, or Qualified."
-    ],
+    "prerequisites": ["You can edit the lead and it is at New, Contacted, or Qualified."],
     "keywords": ["lead", "on hold", "pause", "resume", "reason", "stage"],
     "lastVerified": "2026-12-21",
     "order": 38,

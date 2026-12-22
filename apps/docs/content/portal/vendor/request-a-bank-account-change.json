@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 3,
     "appRoute": "/vendor/bank-account",
     "sidebarPath": "Account -> Bank account",
@@ -18,13 +16,7 @@
       "Your vendor account is fully approved.",
       "You can confirm the new bank account with the company when they contact you."
     ],
-    "keywords": [
-      "bank account change",
-      "bank details",
-      "SWIFT",
-      "account number",
-      "vendor portal"
-    ],
+    "keywords": ["bank account change", "bank details", "SWIFT", "account number", "vendor portal"],
     "lastVerified": "2026-12-21",
     "order": 270,
     "status": "published",
@@ -36,60 +28,43 @@
       "id": "open-bank-tab",
       "title": "Open Account and the Bank account tab",
       "summary": "Select Account in the top bar, then choose the Bank account tab.",
-      "uiTargets": [
-        "Account",
-        "Bank account"
-      ]
+      "uiTargets": ["Account", "Bank account"]
     },
     {
       "id": "enter-bank",
       "title": "Enter Bank name and optional Branch",
       "summary": "Enter the bank name (required, up to 120 characters) and a branch if you have one.",
-      "uiTargets": [
-        "Bank name",
-        "Branch"
-      ]
+      "uiTargets": ["Bank name", "Branch"]
     },
     {
       "id": "enter-holder",
       "title": "Fill Account name",
       "summary": "Enter the name the account is held in, up to 160 characters.",
-      "uiTargets": [
-        "Account name"
-      ]
+      "uiTargets": ["Account name"]
     },
     {
       "id": "enter-account-number",
       "title": "Enter the account number twice",
       "summary": "Enter Account number and retype it in Account number again. The two numbers must match and contain 6 to 34 letters, digits, or hyphens, without spaces.",
-      "uiTargets": [
-        "Account number",
-        "Account number again"
-      ]
+      "uiTargets": ["Account number", "Account number again"]
     },
     {
       "id": "enter-swift",
       "title": "Optionally add a SWIFT code",
       "summary": "For an account outside Nepal, add the 8 or 11 character SWIFT code.",
-      "uiTargets": [
-        "SWIFT code"
-      ]
+      "uiTargets": ["SWIFT code"]
     },
     {
       "id": "submit-request",
       "title": "Select Request change",
       "summary": "Select Request change. The button shows Sending... while the request is sent.",
-      "uiTargets": [
-        "Request change"
-      ]
+      "uiTargets": ["Request change"]
     },
     {
       "id": "check-confirmation",
       "title": "Check the confirmation alert",
       "summary": "The page shows We received your request for the {bank name} account ending {last four digits}. Our team will check it with you before we pay into it. The form clears.",
-      "uiTargets": [
-        "We received your request"
-      ]
+      "uiTargets": ["We received your request"]
     }
   ],
   "outcome": {

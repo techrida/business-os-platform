@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/check-in",
     "sidebarPath": "Work → Attendance → Check in",
-    "permissions": [
-      "attendance.checkin"
-    ],
+    "permissions": ["attendance.checkin"],
     "prerequisites": [
       "You are signed in to Business OS Workspace with attendance.checkin.",
       "HR has created your employee record and added the check-in consent text in Settings → People → Attendance.",
@@ -45,20 +39,13 @@
       "id": "open-check-in",
       "title": "Open Check in from Attendance",
       "summary": "Go to Work → Attendance, then click Check in (or Check out when you are already checked in) in the page header. You can also open /attendance/check-in directly.",
-      "uiTargets": [
-        "Work → Attendance",
-        "Check in",
-        "Check out"
-      ]
+      "uiTargets": ["Work → Attendance", "Check in", "Check out"]
     },
     {
       "id": "accept-consent",
       "title": "Read and accept the consent text",
       "summary": "The first time, the Check in screen shows the company consent text with its version. Click I agree. You can withdraw consent later with Withdraw consent, which asks you to confirm.",
-      "uiTargets": [
-        "I agree",
-        "Withdraw consent"
-      ],
+      "uiTargets": ["I agree", "Withdraw consent"],
       "callout": {
         "tone": "info",
         "title": "Consent is versioned",
@@ -69,11 +56,7 @@
       "id": "capture-location-photo",
       "title": "Allow location and take a selfie when asked",
       "summary": "The screen shows your current status in Kathmandu time. If the policy collects location, allow the browser prompt; if location is required and denied, the button stays disabled with a reason. If photos are collected, take a selfie with the camera before continuing.",
-      "uiTargets": [
-        "Selfie",
-        "Location captured",
-        "Location denied"
-      ],
+      "uiTargets": ["Selfie", "Location captured", "Location denied"],
       "callout": {
         "tone": "warning",
         "title": "Blocked button reasons",
@@ -84,20 +67,13 @@
       "id": "choose-work-mode",
       "title": "Choose work mode and add an optional note",
       "summary": "Pick Office, Remote, or Field, and add a short note if useful (up to 500 characters). Click Check in or Check out.",
-      "uiTargets": [
-        "Work mode",
-        "Note",
-        "Check in",
-        "Check out"
-      ]
+      "uiTargets": ["Work mode", "Note", "Check in", "Check out"]
     },
     {
       "id": "confirm-saved",
       "title": "Confirm the recorded time",
       "summary": "A status line shows Checked in at HH:mm or Checked out at HH:mm in Kathmandu time. If the photo upload fails, the check-in is kept and you can click Send photo again.",
-      "uiTargets": [
-        "Send photo again"
-      ]
+      "uiTargets": ["Send photo again"]
     }
   ],
   "outcome": {

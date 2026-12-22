@@ -16,7 +16,14 @@
       "The invoice is in Approved status, for example because its due date passed since approval.",
       "You hold invoice.issue (Finance; Founder all)."
     ],
-    "keywords": ["back to draft", "approved invoice", "return to draft", "resubmit", "reason", "invoice"],
+    "keywords": [
+      "back to draft",
+      "approved invoice",
+      "return to draft",
+      "resubmit",
+      "reason",
+      "invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 26,
     "status": "published",

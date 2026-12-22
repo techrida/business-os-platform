@@ -16,7 +16,15 @@
       "You are signed in with permission to manage the people calendar.",
       "You know the public and company holidays for the Bikram Sambat year you are publishing."
     ],
-    "keywords": ["weekend days", "holidays", "Bikram Sambat", "BS year", "publish calendar", "half day", "calendar not published"],
+    "keywords": [
+      "weekend days",
+      "holidays",
+      "Bikram Sambat",
+      "BS year",
+      "publish calendar",
+      "half day",
+      "calendar not published"
+    ],
     "lastVerified": "2026-12-21",
     "order": 421,
     "status": "published",
@@ -40,7 +48,17 @@
       "id": "add-holidays",
       "title": "Add holidays for the BS year",
       "summary": "Use Previous year or Next year to reach the Bikram Sambat (BS: Nepali calendar) year. Fill Name, optional Name in Nepali, BS month, and BS day; check the computed AD date. Pick Kind (Public or Company), For (Everyone, Women, or Men), tick Half day if needed, and click Add holiday.",
-      "uiTargets": ["Previous year", "Next year", "Name", "BS month", "BS day", "Kind", "For", "Half day", "Add holiday"],
+      "uiTargets": [
+        "Previous year",
+        "Next year",
+        "Name",
+        "BS month",
+        "BS day",
+        "Kind",
+        "For",
+        "Half day",
+        "Add holiday"
+      ],
       "callout": {
         "tone": "info",
         "title": "Check the AD date line",

@@ -15,7 +15,16 @@
     "prerequisites": [
       "You hold reports.commercial.read; Management, Finance and Accountant see all records, while Sales and Marketing see only their own scope."
     ],
-    "keywords": ["commercial dashboard", "pipeline", "quotations", "by stage", "by owner", "by status", "by value", "filters"],
+    "keywords": [
+      "commercial dashboard",
+      "pipeline",
+      "quotations",
+      "by stage",
+      "by owner",
+      "by status",
+      "by value",
+      "filters"
+    ],
     "lastVerified": "2026-12-21",
     "order": 12,
     "status": "published",

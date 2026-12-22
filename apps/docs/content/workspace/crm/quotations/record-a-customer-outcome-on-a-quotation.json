@@ -17,7 +17,16 @@
       "The current version is Sent.",
       "For Accepted, the opportunity must allow acceptance (not On Hold or Lost) and at least one evidence kind is required; for Rejected, a comment is required."
     ],
-    "keywords": ["quotation", "acceptance", "rejection", "outcome", "evidence", "purchase order", "Won", "credit hold"],
+    "keywords": [
+      "quotation",
+      "acceptance",
+      "rejection",
+      "outcome",
+      "evidence",
+      "purchase order",
+      "Won",
+      "credit hold"
+    ],
     "lastVerified": "2026-12-21",
     "order": 41,
     "status": "published",
@@ -35,7 +44,12 @@
       "id": "choose-outcome",
       "title": "Choose Accepted or Rejected and the answer date",
       "summary": "In Record outcome for revision N, pick Accepted or Rejected under What did the customer say? When the opportunity blocks acceptance, only Rejected is offered with the reason as a hint. Set Date the customer answered; it defaults to today in Kathmandu and cannot be after today.",
-      "uiTargets": ["Record outcome for revision N", "Accepted", "Rejected", "Date the customer answered"]
+      "uiTargets": [
+        "Record outcome for revision N",
+        "Accepted",
+        "Rejected",
+        "Date the customer answered"
+      ]
     },
     {
       "id": "evidence-and-comment",

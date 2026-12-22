@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/terms",
     "sidebarPath": "Settings → Company → Saved terms",
-    "permissions": [
-      "settings.finance.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.finance.write", "admin.settings.write"],
     "prerequisites": [
       "Your roles include the finance settings write permission or the Founder settings write permission.",
       "You opened Settings → Company → Saved terms."
@@ -42,30 +35,19 @@
       "id": "open-saved-terms",
       "title": "Open Saved terms and choose a term kind tab",
       "summary": "Go to Settings → Company → Saved terms. Pick the tab for the kind of wording you want to manage, such as scope or payment terms.",
-      "uiTargets": [
-        "Settings → Company → Saved terms",
-        "Add term set"
-      ]
+      "uiTargets": ["Settings → Company → Saved terms", "Add term set"]
     },
     {
       "id": "add-or-edit-term-set",
       "title": "Click Add term set or the edit pencil",
       "summary": "Click Add term set to create a new set, or click the pencil named Edit {name} on an existing row. The dialog is titled Add term set or Edit term set.",
-      "uiTargets": [
-        "Add term set",
-        "Edit {name}"
-      ]
+      "uiTargets": ["Add term set", "Edit {name}"]
     },
     {
       "id": "save-term-set",
       "title": "Enter Name and Text, then save",
       "summary": "Fill in the set Name and its rich-text Text, then click Add term set or Save changes. The row appears in the list with a preview.",
-      "uiTargets": [
-        "Name",
-        "Text",
-        "Add term set",
-        "Save changes"
-      ],
+      "uiTargets": ["Name", "Text", "Add term set", "Save changes"],
       "callout": {
         "tone": "info",
         "title": "Default choice",

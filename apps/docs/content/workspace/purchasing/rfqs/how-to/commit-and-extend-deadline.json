@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/rfqs/[id]",
     "sidebarPath": "Purchasing → RFQs → header actions",
-    "permissions": [
-      "procurement.sourcing"
-    ],
+    "permissions": ["procurement.sourcing"],
     "prerequisites": [
       "You hold procurement.sourcing.",
       "To commit: the RFQ is Recommended with a chosen quotation and the purchase request is Sourcing.",
@@ -40,28 +35,19 @@
       "id": "submit-commitment",
       "title": "Click Submit for commitment approval and confirm",
       "summary": "Click Submit for commitment approval. The dialog \"Submit for commitment approval?\" explains \"The Accountant, then Finance, then Management or the Founder when the amount is high decide it.\" Click Submit.",
-      "uiTargets": [
-        "Submit for commitment approval",
-        "Submit"
-      ]
+      "uiTargets": ["Submit for commitment approval", "Submit"]
     },
     {
       "id": "watch-commitment-approval",
       "title": "Watch the Commitment approval panel",
       "summary": "Approvers act in Work → Inbox; the Commitment approval panel shows the timeline. If returned, the RFQ reopens to sourcing; if the deadline has passed a warning \"The commitment was returned and the deadline has passed\" offers Extend deadline. Toast on submit: \"Submitted for commitment approval. The purchase request now waits on the approvers.\"",
-      "uiTargets": [
-        "Commitment approval",
-        "Extend deadline"
-      ]
+      "uiTargets": ["Commitment approval", "Extend deadline"]
     },
     {
       "id": "extend-deadline",
       "title": "Or extend the quotation deadline",
       "summary": "On an Open RFQ click Extend deadline. In the \"Extend the quotation deadline?\" dialog set New quotation deadline (Kathmandu time, later than now and the current deadline) and click Extend deadline. Toast: \"Deadline extended to {time}. Invited vendors can send quotations until then.\"",
-      "uiTargets": [
-        "Extend deadline",
-        "New quotation deadline"
-      ]
+      "uiTargets": ["Extend deadline", "New quotation deadline"]
     }
   ],
   "outcome": {

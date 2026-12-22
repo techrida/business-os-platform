@@ -6,10 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "lastVerified": "2026-12-21",
     "order": 80,
     "status": "draft",
@@ -17,10 +14,7 @@
     "shortTitle": "Adjust leave balance",
     "estimatedMinutes": 2,
     "appRoute": "/leave/admin/[employeeId]",
-    "permissions": [
-      "leave.read",
-      "leave.balance.adjust"
-    ],
+    "permissions": ["leave.read", "leave.balance.adjust"],
     "prerequisites": [
       "Your account holds leave.balance.adjust and leave.read at all scope.",
       "The leave year is open, with at least one active leave type and one leave year.",
@@ -43,59 +37,37 @@
       "id": "open-adjust-dialog",
       "title": "Click Adjust balance",
       "summary": "On /leave/admin click Adjust balance in the header for any employee, or on /leave/admin/[employeeId] click Adjust balance with the employee fixed.",
-      "uiTargets": [
-        "Adjust balance"
-      ]
+      "uiTargets": ["Adjust balance"]
     },
     {
       "id": "choose-employee-type-year",
       "title": "Choose Employee, Leave type, and Leave year",
       "summary": "Pick the Employee unless it is fixed and shown as \"Employee: {name}\". Choose an active Leave type and the Leave year.",
-      "uiTargets": [
-        "Adjust balance",
-        "Employee",
-        "Leave type",
-        "Leave year"
-      ]
+      "uiTargets": ["Adjust balance", "Employee", "Leave type", "Leave year"]
     },
     {
       "id": "choose-kind",
       "title": "Choose the Kind",
       "summary": "Select Kind: Opening balance, Adjustment, or Compensatory credit.",
-      "uiTargets": [
-        "Kind",
-        "Opening balance",
-        "Adjustment",
-        "Compensatory credit"
-      ]
+      "uiTargets": ["Kind", "Opening balance", "Adjustment", "Compensatory credit"]
     },
     {
       "id": "choose-direction-days",
       "title": "Choose Direction and enter Days",
       "summary": "Choose Add or Remove and enter Days (for example 1.5). Removing passes the days as a negative value.",
-      "uiTargets": [
-        "Direction",
-        "Add",
-        "Remove",
-        "Days"
-      ]
+      "uiTargets": ["Direction", "Add", "Remove", "Days"]
     },
     {
       "id": "set-date-reason",
       "title": "Confirm Date and write Reason",
       "summary": "Pick a Date inside the leave year (defaults to today in Kathmandu time) and write a Reason for the ledger record.",
-      "uiTargets": [
-        "Date",
-        "Reason"
-      ]
+      "uiTargets": ["Date", "Reason"]
     },
     {
       "id": "save-adjustment",
       "title": "Click Save",
       "summary": "Click Save. The dialog closes and the ledger and balances refresh.",
-      "uiTargets": [
-        "Save"
-      ]
+      "uiTargets": ["Save"]
     }
   ],
   "outcome": {

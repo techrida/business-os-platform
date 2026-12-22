@@ -12,10 +12,16 @@
     "appRoute": "/settings/people/expenses",
     "sidebarPath": "Settings → People → Expenses",
     "permissions": ["expense.config.manage"],
-    "prerequisites": [
-      "You are signed in with permission to manage expense configuration."
+    "prerequisites": ["You are signed in with permission to manage expense configuration."],
+    "keywords": [
+      "expense categories",
+      "expense limits",
+      "approval bands",
+      "receipt needed",
+      "per claim",
+      "per diem",
+      "NPR"
     ],
-    "keywords": ["expense categories", "expense limits", "approval bands", "receipt needed", "per claim", "per diem", "NPR"],
     "lastVerified": "2026-12-21",
     "order": 427,
     "status": "published",
@@ -28,16 +34,60 @@
     "connectsTo": "Expense claims, company expense accounts, and Management or Founder approvals."
   },
   "stateFlow": [
-    { "label": "Category active", "tone": "success", "branch": "main", "note": "Employees can pick it when filing a claim." },
-    { "label": "Category retired", "tone": "warning", "branch": "main", "note": "No longer offered on new claims; past claims keep it." },
-    { "label": "Limit saved", "tone": "info", "branch": "main", "note": "Claims over the limit are blocked or sent to Management." },
-    { "label": "Inverted bands", "tone": "error", "branch": "exception", "note": "Founder threshold below Management triggers an inversion warning." }
+    {
+      "label": "Category active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Employees can pick it when filing a claim."
+    },
+    {
+      "label": "Category retired",
+      "tone": "warning",
+      "branch": "main",
+      "note": "No longer offered on new claims; past claims keep it."
+    },
+    {
+      "label": "Limit saved",
+      "tone": "info",
+      "branch": "main",
+      "note": "Claims over the limit are blocked or sent to Management."
+    },
+    {
+      "label": "Inverted bands",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Founder threshold below Management triggers an inversion warning."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to categories, limits, and approval bands." },
-    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Maintains expense setup with expense configuration permission." },
-    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Sets limits and bands with expense configuration permission." },
-    { "role": "all-staff", "view": false, "create": false, "approve": false, "note": "Employees pick from categories when filing claims." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access to categories, limits, and approval bands."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maintains expense setup with expense configuration permission."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Sets limits and bands with expense configuration permission."
+    },
+    {
+      "role": "all-staff",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Employees pick from categories when filing claims."
+    }
   ],
   "keyRules": [
     {

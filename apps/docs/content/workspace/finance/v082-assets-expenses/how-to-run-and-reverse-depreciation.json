@@ -17,7 +17,16 @@
       "To start, submit or reverse a run you hold the live asset depreciate grant.",
       "At least one fiscal period is open (not hard-closed) and active assets need depreciation."
     ],
-    "keywords": ["depreciation run", "fiscal period", "submit", "approval", "reverse", "reason", "NPR", "posted"],
+    "keywords": [
+      "depreciation run",
+      "fiscal period",
+      "submit",
+      "approval",
+      "reverse",
+      "reason",
+      "NPR",
+      "posted"
+    ],
     "lastVerified": "2026-12-22",
     "order": 615,
     "status": "published",
@@ -46,7 +55,13 @@
       "id": "review-the-draft",
       "title": "Review the run details and asset lines",
       "summary": "Run details show Status, Trial run, Total in NPR, asset count and Posted on. The Assets in this run table lists each asset's opening value, depreciation and closing value; click an asset to open it.",
-      "uiTargets": ["Run details", "Assets in this run", "Opening value", "Depreciation", "Closing value"]
+      "uiTargets": [
+        "Run details",
+        "Assets in this run",
+        "Opening value",
+        "Depreciation",
+        "Closing value"
+      ]
     },
     {
       "id": "submit-for-approval",

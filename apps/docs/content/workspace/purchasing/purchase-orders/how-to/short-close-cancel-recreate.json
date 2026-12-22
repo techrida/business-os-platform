@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/procurement/orders/[id]",
     "sidebarPath": "Purchasing → Purchase orders → header actions",
-    "permissions": [
-      "procurement.po.issue"
-    ],
+    "permissions": ["procurement.po.issue"],
     "prerequisites": [
       "You hold procurement.po.issue.",
       "Short-close needs Partly received; Cancel order and Cancel and recreate need Issued with nothing received.",
@@ -41,29 +36,19 @@
       "id": "short-close",
       "title": "Short-close a partly received order",
       "summary": "On Partly received click Short-close. In the \"Short-close {number}\" dialog enter Reason (\"The audit trail keeps this.\") and click Short-close order. Done: \"The purchase order was short-closed. What has not arrived is no longer expected.\"",
-      "uiTargets": [
-        "Short-close",
-        "Reason",
-        "Short-close order"
-      ]
+      "uiTargets": ["Short-close", "Reason", "Short-close order"]
     },
     {
       "id": "cancel-order",
       "title": "Cancel an issued order before anything is received",
       "summary": "On Issued click Cancel order. In \"Cancel {number}\" (\"Cancelling stops the order before anything is received. Discard any draft receipt from its detail page first…\") enter Reason and click Cancel order. Done: \"The purchase order was cancelled.\"",
-      "uiTargets": [
-        "Cancel order",
-        "Reason"
-      ]
+      "uiTargets": ["Cancel order", "Reason"]
     },
     {
       "id": "cancel-and-recreate",
       "title": "Cancel and recreate when a new draft is needed",
       "summary": "Click Cancel and recreate. In \"Cancel and recreate {number}\" (\"This order is cancelled and a new draft with the same lines and prices opens. Change its vendor there, then issue it…\") enter Reason and click Cancel and recreate. You are redirected to the new draft PO.",
-      "uiTargets": [
-        "Cancel and recreate",
-        "Reason"
-      ]
+      "uiTargets": ["Cancel and recreate", "Reason"]
     }
   ],
   "outcome": {

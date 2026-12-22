@@ -17,7 +17,14 @@
       "The recurrence has not been ended.",
       "Your role is granted can.renewRecurrence or can.endRecurrence on the order detail."
     ],
-    "keywords": ["recurring billing", "renew recurrence", "end recurrence", "billing periods", "BS date", "sales order"],
+    "keywords": [
+      "recurring billing",
+      "renew recurrence",
+      "end recurrence",
+      "billing periods",
+      "BS date",
+      "sales order"
+    ],
     "lastVerified": "2026-12-21",
     "order": 17,
     "status": "published",

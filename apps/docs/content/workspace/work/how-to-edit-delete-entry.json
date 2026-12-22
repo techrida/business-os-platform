@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 170,
     "status": "published",
@@ -17,23 +15,12 @@
     "estimatedMinutes": 2,
     "appRoute": "/timesheets",
     "sidebarPath": "Work → Timesheets",
-    "permissions": [
-      "timesheet.read",
-      "timesheet.write"
-    ],
+    "permissions": ["timesheet.read", "timesheet.write"],
     "prerequisites": [
       "Your role grants timesheet.write.",
       "The entry status is Draft or Returned; submitted and approved entries are locked."
     ],
-    "keywords": [
-      "timesheet",
-      "edit entry",
-      "delete entry",
-      "returned",
-      "draft",
-      "locked",
-      "Nepal"
-    ]
+    "keywords": ["timesheet", "edit entry", "delete entry", "returned", "draft", "locked", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -41,54 +28,31 @@
       "id": "find-editable-row",
       "title": "Find a Draft or Returned row in My entries",
       "summary": "Open Work → Timesheets → My time and locate a row with Edit and Delete enabled. For a returned entry, read the approver's reason under the Returned badge.",
-      "uiTargets": [
-        "My time",
-        "My entries",
-        "Edit",
-        "Delete",
-        "Returned"
-      ]
+      "uiTargets": ["My time", "My entries", "Edit", "Delete", "Returned"]
     },
     {
       "id": "click-edit",
       "title": "Click Edit",
       "summary": "Click Edit on the row. The top panel changes to Edit entry and the page scrolls to it.",
-      "uiTargets": [
-        "Edit",
-        "Edit entry"
-      ]
+      "uiTargets": ["Edit", "Edit entry"]
     },
     {
       "id": "change-fields",
       "title": "Change the fields you need",
       "summary": "Project cannot be changed on edit. Update Work item, Date, Unit, Quantity, Billable, or Description as needed.",
-      "uiTargets": [
-        "Work item",
-        "Date",
-        "Unit",
-        "Quantity",
-        "Billable",
-        "Description"
-      ]
+      "uiTargets": ["Work item", "Date", "Unit", "Quantity", "Billable", "Description"]
     },
     {
       "id": "save-or-cancel",
       "title": "Click Save changes or Cancel",
       "summary": "Click Save changes to update the entry, or Cancel to abandon the edit and return the panel to Log time.",
-      "uiTargets": [
-        "Save changes",
-        "Cancel"
-      ]
+      "uiTargets": ["Save changes", "Cancel"]
     },
     {
       "id": "delete-entry",
       "title": "Alternatively delete the entry",
       "summary": "Click Delete on the row, verify the entry line in the \"Delete entry?\" dialog (\"This time entry will be permanently deleted.\"), and click Delete entry. Cancel closes the dialog without deleting.",
-      "uiTargets": [
-        "Delete",
-        "Delete entry?",
-        "Delete entry"
-      ]
+      "uiTargets": ["Delete", "Delete entry?", "Delete entry"]
     }
   ],
   "outcome": {

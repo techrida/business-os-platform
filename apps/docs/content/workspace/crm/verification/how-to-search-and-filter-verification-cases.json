@@ -15,7 +15,14 @@
     "prerequisites": [
       "You can read verification cases; your role decides whether you see customer cases, vendor cases, or both."
     ],
-    "keywords": ["KYB", "verification queue", "search cases", "status filter", "verification", "awaiting review"],
+    "keywords": [
+      "KYB",
+      "verification queue",
+      "search cases",
+      "status filter",
+      "verification",
+      "awaiting review"
+    ],
     "lastVerified": "2026-12-21",
     "order": 75,
     "status": "published",

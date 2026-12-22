@@ -16,7 +16,15 @@
       "Issued invoices with an unpaid or partly paid balance exist.",
       "You hold ar.read (Accountant, Finance, Management; Founder all)."
     ],
-    "keywords": ["receivables aging", "aging report", "days past due", "overdue", "group by", "disputed", "promise to pay"],
+    "keywords": [
+      "receivables aging",
+      "aging report",
+      "days past due",
+      "overdue",
+      "group by",
+      "disputed",
+      "promise to pay"
+    ],
     "lastVerified": "2026-12-21",
     "order": 51,
     "status": "published",
@@ -40,7 +48,15 @@
       "id": "read-bucket-cards",
       "title": "Read the per-currency bucket cards",
       "summary": "The cards show Total open and six age buckets for each currency: Current, 1-15 days, 16-30 days, 31-60 days, 61-90 days and Over 90 days. Older buckets use warning and error tones.",
-      "uiTargets": ["Total open", "Current", "1-15 days", "16-30 days", "31-60 days", "61-90 days", "Over 90 days"],
+      "uiTargets": [
+        "Total open",
+        "Current",
+        "1-15 days",
+        "16-30 days",
+        "31-60 days",
+        "61-90 days",
+        "Over 90 days"
+      ],
       "callout": {
         "tone": "info",
         "title": "Currencies are never added together",

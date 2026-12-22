@@ -12,10 +12,15 @@
     "appRoute": "/settings/inventory/rules",
     "sidebarPath": "Settings → Inventory → Stock rules",
     "permissions": ["admin.settings.write"],
-    "prerequisites": [
-      "You are signed in as a Founder with permission to change company settings."
+    "prerequisites": ["You are signed in as a Founder with permission to change company settings."],
+    "keywords": [
+      "stock adjustments",
+      "management approval",
+      "blind count",
+      "system quantity",
+      "NPR",
+      "inventory"
     ],
-    "keywords": ["stock adjustments", "management approval", "blind count", "system quantity", "NPR", "inventory"],
     "lastVerified": "2026-12-21",
     "order": 443,
     "status": "published",
@@ -33,7 +38,11 @@
       "id": "configure-and-save",
       "title": "Set the threshold, choose blind counts, and save",
       "summary": "In Stock adjustments, enter Management also approves above (NPR), or leave it empty so Management approves every adjustment. In Stock counts, tick Hide the system quantity while counting if counters should not see the expected quantity. Click Save on the action bar.",
-      "uiTargets": ["Management also approves above (NPR)", "Hide the system quantity while counting", "Save"]
+      "uiTargets": [
+        "Management also approves above (NPR)",
+        "Hide the system quantity while counting",
+        "Save"
+      ]
     }
   ],
   "outcome": {

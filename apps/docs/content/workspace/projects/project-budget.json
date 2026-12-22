@@ -7,22 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "finance",
-      "accountant",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "management", "finance", "accountant", "pmo", "operations_head"],
     "estimatedMinutes": 5,
     "appRoute": "/projects/[id]/budget",
     "sidebarPath": "Projects → Project → Budget",
-    "permissions": [
-      "project.budget.read",
-      "project.budget.write",
-      "project.budget.submit"
-    ],
+    "permissions": ["project.budget.read", "project.budget.write", "project.budget.submit"],
     "prerequisites": [
       "Project budget read access is granted (default Founder, Management, Finance, Accountant, PMO, Operations Head).",
       "Write and submit default to Founder, PMO and Operations Head; the project must not be Completed or Cancelled."

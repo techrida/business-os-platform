@@ -17,7 +17,18 @@
       "An active cash flow layout exists under Settings → Report layouts.",
       "Journals have been posted for the period you want to read."
     ],
-    "keywords": ["cash flow", "cash in", "cash out", "operating", "investing", "financing", "period", "comparison", "export CSV", "NPR"],
+    "keywords": [
+      "cash flow",
+      "cash in",
+      "cash out",
+      "operating",
+      "investing",
+      "financing",
+      "period",
+      "comparison",
+      "export CSV",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 184,
     "status": "published",

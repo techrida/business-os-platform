@@ -10,18 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "warehouse",
-      "operations_officer",
-      "procurement",
-      "founder"
-    ],
+    "roles": ["warehouse", "operations_officer", "procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/receipts/[id]",
     "sidebarPath": "Inventory → Receiving → receipt → Reverse / Discard",
-    "permissions": [
-      "procurement.receipt.confirm"
-    ],
+    "permissions": ["procurement.receipt.confirm"],
     "prerequisites": [
       "Same handling rights as confirmation (Warehouse for goods; requester or Warehouse for service).",
       "Discard needs a Draft receipt. Reverse needs a Confirmed receipt that is not itself a reversal and a PO still Issued, Partly received or Fully received."
@@ -42,19 +35,13 @@
       "id": "discard-draft",
       "title": "Discard a draft receipt",
       "summary": "Open the receipt and click Discard draft. The dialog \"Discard {number}\" explains it releases reserved quantities and stays in the audit trail. Click Discard draft. Done: \"The draft receipt was discarded. Its reserved quantities are open again.\"",
-      "uiTargets": [
-        "Discard draft",
-        "Discard {number}"
-      ]
+      "uiTargets": ["Discard draft", "Discard {number}"]
     },
     {
       "id": "reverse-confirmed",
       "title": "Reverse a confirmed receipt with a reason",
       "summary": "On a Confirmed receipt click Reverse receipt. In \"Reverse {number}\" enter the required Reason and click Reverse receipt. Done: \"The receipt was reversed. {number} records the reversal, and the quantities it took are open again.\"",
-      "uiTargets": [
-        "Reverse receipt",
-        "Reason"
-      ],
+      "uiTargets": ["Reverse receipt", "Reason"],
       "callout": {
         "tone": "warning",
         "title": "Reversal is final",

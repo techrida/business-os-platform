@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "estimatedMinutes": 2,
     "appRoute": "/me/reviews",
     "sidebarPath": "Work → My record → Reviews",
-    "permissions": [
-      "performance.read"
-    ],
+    "permissions": ["performance.read"],
     "prerequisites": [
       "You are signed in to Business OS Workspace with a staff account holding performance.read at own scope (default for every staff role).",
       "HR has released your performance review from a review cycle."
@@ -40,25 +36,13 @@
       "id": "open-my-reviews",
       "title": "Click My record in the sidebar, then the Reviews tab",
       "summary": "Under Work → My record open the Reviews tab, or go to /me/reviews. The page title is My record. Only your reviews in status Released, Acknowledged, or Final are shown. If there are none, it says No released reviews yet and A review shows here once HR releases it.",
-      "uiTargets": [
-        "Work → My record",
-        "Reviews",
-        "No released reviews yet"
-      ]
+      "uiTargets": ["Work → My record", "Reviews", "No released reviews yet"]
     },
     {
       "id": "read-the-reviews-table",
       "title": "Read the Employee, Cycle, Manager, Status, and Due columns",
       "summary": "The My released reviews table lists Employee, Cycle, Manager (or a dash when none is assigned), Status (Released, Acknowledged, or Final), Due date, and an Open button.",
-      "uiTargets": [
-        "My released reviews",
-        "Employee",
-        "Cycle",
-        "Manager",
-        "Status",
-        "Due",
-        "Open"
-      ]
+      "uiTargets": ["My released reviews", "Employee", "Cycle", "Manager", "Status", "Due", "Open"]
     },
     {
       "id": "open-a-review",

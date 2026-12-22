@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder"
-    ],
+    "roles": ["accountant", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/bills/[id]",
     "sidebarPath": "Purchasing → Bills → Void bill / Discard draft",
-    "permissions": [
-      "payables.bill.enter"
-    ],
+    "permissions": ["payables.bill.enter"],
     "prerequisites": [
       "You hold payables.bill.enter.",
       "Void: the bill is Approved with no allocated payment and no open payment request and has a posted payable item.",
@@ -41,20 +36,13 @@
       "id": "void-approved-bill",
       "title": "Void an approved bill with a reason",
       "summary": "On an Approved bill click Void bill. The \"Void {bill}\" dialog explains it cancels the bill with a vendor debit note in the payables ledger and cannot be undone. Enter the required Reason and click Void bill. Done: \"The bill was voided. A vendor debit note now cancels it in the payables ledger, and the reason is on the audit trail.\"",
-      "uiTargets": [
-        "Void bill",
-        "Reason",
-        "Void {bill}"
-      ]
+      "uiTargets": ["Void bill", "Reason", "Void {bill}"]
     },
     {
       "id": "discard-draft-bill",
       "title": "Discard a draft bill",
       "summary": "On a Draft bill click Discard draft. In \"Discard {bill}\" (\"Discarding keeps this draft in the audit trail and releases its invoice number for a replacement bill. This cannot be undone.\") click Discard draft. Done: \"The draft bill was discarded. Its invoice number can be used again.\"",
-      "uiTargets": [
-        "Discard draft",
-        "Discard {bill}"
-      ]
+      "uiTargets": ["Discard draft", "Discard {bill}"]
     }
   ],
   "outcome": {

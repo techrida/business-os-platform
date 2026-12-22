@@ -16,7 +16,15 @@
       "The original document is an issued Tax invoice.",
       "Tax codes and line options are loaded, and you hold invoice.credit_note (Finance; Founder all)."
     ],
-    "keywords": ["debit note", "DN", "undercharge", "issued invoice", "additional receivable", "adjustments", "separation of duties"],
+    "keywords": [
+      "debit note",
+      "DN",
+      "undercharge",
+      "issued invoice",
+      "additional receivable",
+      "adjustments",
+      "separation of duties"
+    ],
     "lastVerified": "2026-12-21",
     "order": 29,
     "status": "published",

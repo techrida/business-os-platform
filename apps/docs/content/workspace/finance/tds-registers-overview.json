@@ -7,17 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/tax/tds",
     "sidebarPath": "Finance → Tax → TDS",
-    "permissions": [
-      "tax.register.read"
-    ],
+    "permissions": ["tax.register.read"],
     "prerequisites": [],
     "keywords": [
       "TDS",

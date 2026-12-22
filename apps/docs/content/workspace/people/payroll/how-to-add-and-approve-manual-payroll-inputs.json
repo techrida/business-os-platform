@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "finance"
-    ],
+    "roles": ["founder", "hr", "finance"],
     "estimatedMinutes": 2,
     "appRoute": "/payroll-inputs/manual",
     "sidebarPath": "People → Payroll → Inputs → Manual inputs",
-    "permissions": [
-      "payroll_input.read",
-      "payroll_input.prepare",
-      "payroll_input.manual.approve"
-    ],
+    "permissions": ["payroll_input.read", "payroll_input.prepare", "payroll_input.manual.approve"],
     "prerequisites": [
       "Your account holds payroll_input.read; adding and cancelling need payroll_input.prepare; approving needs payroll_input.manual.approve.",
       "The attendance period is open and has no locked payroll-input register yet."
@@ -46,14 +38,7 @@
       "id": "open-manual-inputs",
       "title": "Open Manual inputs",
       "summary": "From People → Payroll → Inputs click Manual inputs, or open /payroll-inputs/manual directly. The page title is Manual inputs and lists every entry with Employee, Type, Amount (NPR), Reason, Status (Draft, Approved, or Cancelled), and any available actions.",
-      "uiTargets": [
-        "Manual inputs",
-        "Employee",
-        "Type",
-        "Amount (NPR)",
-        "Reason",
-        "Status"
-      ]
+      "uiTargets": ["Manual inputs", "Employee", "Type", "Amount (NPR)", "Reason", "Status"]
     },
     {
       "id": "add-a-manual-input",
@@ -75,22 +60,13 @@
       "id": "approve-with-another-person",
       "title": "Have someone else click Approve on the draft row",
       "summary": "A person with payroll_input.manual.approve sees Approve on a Draft row only when they did not enter it. Click Approve and confirm. The row becomes Approved and the next build or rebuild of that month's payroll-input register includes it as Manual deduction or Manual addition.",
-      "uiTargets": [
-        "Approve",
-        "Approve this manual input?",
-        "Draft",
-        "Approved"
-      ]
+      "uiTargets": ["Approve", "Approve this manual input?", "Draft", "Approved"]
     },
     {
       "id": "cancel-an-input",
       "title": "Click Cancel to withdraw a draft or approved input",
       "summary": "A person with payroll_input.prepare can click Cancel on any row that is not already Cancelled. Confirm Cancel this manual input?. Business OS marks the row Cancelled and clears any approval; it is ignored by future builds. Entries in a period with a locked register cannot be created, approved, or cancelled.",
-      "uiTargets": [
-        "Cancel",
-        "Cancel this manual input?",
-        "Cancelled"
-      ]
+      "uiTargets": ["Cancel", "Cancel this manual input?", "Cancelled"]
     }
   ],
   "outcome": {

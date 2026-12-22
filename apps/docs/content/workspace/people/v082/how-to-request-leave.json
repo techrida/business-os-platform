@@ -7,16 +7,10 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "hr", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/leave/new",
-    "permissions": [
-      "leave.request"
-    ],
+    "permissions": ["leave.request"],
     "prerequisites": [
       "You hold leave.request (own scope for yourself, or scope all to choose another employee).",
       "Your employee record exists, and at least one leave type is Active in Settings → People → Leave types.",
@@ -44,33 +38,19 @@
       "id": "open-request-leave",
       "title": "Open Request leave",
       "summary": "From /leave click Request leave, or open /leave/new directly. Without leave.request the page redirects back to /leave.",
-      "uiTargets": [
-        "Request leave"
-      ]
+      "uiTargets": ["Request leave"]
     },
     {
       "id": "choose-type-dates",
       "title": "Choose the employee, leave type, and dates",
       "summary": "If you hold leave.request at scope all, pick the Employee. Choose an active Leave type, the From date and Part of day (Full day, First half, or Second half), then the To date and Part of last day when the end date is later than the start date.",
-      "uiTargets": [
-        "Employee",
-        "Leave type",
-        "From",
-        "Part of day",
-        "To",
-        "Part of last day"
-      ]
+      "uiTargets": ["Employee", "Leave type", "From", "Part of day", "To", "Part of last day"]
     },
     {
       "id": "check-preview",
       "title": "Check the live day count and blockers",
       "summary": "The preview updates shortly after you change the type or dates. It shows the working-day count, skips for named holidays, the balance after for paid leave, and any blocker: leave type not open, not eligible, half day not allowed, too long, overlap, or not enough balance. A calendar-not-published badge warns when holidays are not confirmed.",
-      "uiTargets": [
-        "working days",
-        "Skips",
-        "Balance after",
-        "calendar not published"
-      ],
+      "uiTargets": ["working days", "Skips", "Balance after", "calendar not published"],
       "callout": {
         "tone": "warning",
         "title": "Fix blockers before submitting",
@@ -81,21 +61,13 @@
       "id": "reason-paper",
       "title": "Add a reason and attach paper when asked",
       "summary": "Write an optional Reason (up to 2,000 characters). When the preview says evidence is required, either attach the Paper file (JPEG, PNG, WebP, PDF) or, if upload is not allowed, show the paper to HR because no file is stored.",
-      "uiTargets": [
-        "Reason",
-        "Evidence",
-        "Paper",
-        "Paper attached"
-      ]
+      "uiTargets": ["Reason", "Evidence", "Paper", "Paper attached"]
     },
     {
       "id": "save-or-submit",
       "title": "Save a draft or submit",
       "summary": "Save draft keeps the request editable and opens its own page at /leave/[id]. Submit saves and sends it; the request moves to Waiting for manager and opens its detail page.",
-      "uiTargets": [
-        "Save draft",
-        "Submit"
-      ]
+      "uiTargets": ["Save draft", "Submit"]
     }
   ],
   "outcome": {

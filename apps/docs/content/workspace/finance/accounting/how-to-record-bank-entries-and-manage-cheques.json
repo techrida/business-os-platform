@@ -16,7 +16,19 @@
       "Active bank or cash accounts exist under Settings → Bank and expense accounts and are linked to ledger accounts.",
       "You are signed in to Workspace with permission to record or confirm bank entries."
     ],
-    "keywords": ["bank entry", "transfer", "bank charge", "interest", "cash deposit", "cash withdrawal", "confirm", "reverse", "cheque", "clear", "bounce"],
+    "keywords": [
+      "bank entry",
+      "transfer",
+      "bank charge",
+      "interest",
+      "cash deposit",
+      "cash withdrawal",
+      "confirm",
+      "reverse",
+      "cheque",
+      "clear",
+      "bounce"
+    ],
     "lastVerified": "2026-12-22",
     "order": 111,
     "status": "published",
@@ -28,13 +40,27 @@
       "id": "open-bank",
       "title": "Open Finance → Bank → Accounts and transactions",
       "summary": "Go to /accounting/bank. The page shows the bank and cash accounts table, Waiting for confirmation and Recent entries. Empty accounts show \"No bank or cash accounts yet\" with a link to settings.",
-      "uiTargets": ["Finance → Bank → Accounts and transactions", "Waiting for confirmation", "Recent entries"]
+      "uiTargets": [
+        "Finance → Bank → Accounts and transactions",
+        "Waiting for confirmation",
+        "Recent entries"
+      ]
     },
     {
       "id": "record-new-entry",
       "title": "Click New bank entry and fill in the movement",
       "summary": "Choose Kind: Transfer, Bank charge, Interest, Cash deposit or Cash withdrawal. Pick From account and To account where shown, enter Amount (for example 25000.00), Currency (NPR by default), Date and optional Reference and Memo.",
-      "uiTargets": ["New bank entry", "Kind", "From account", "To account", "Amount", "Currency", "Date", "Reference", "Memo"],
+      "uiTargets": [
+        "New bank entry",
+        "Kind",
+        "From account",
+        "To account",
+        "Amount",
+        "Currency",
+        "Date",
+        "Reference",
+        "Memo"
+      ],
       "callout": {
         "tone": "info",
         "title": "Foreign currency",
@@ -63,13 +89,30 @@
       "id": "register-cheque",
       "title": "Click Register cheque and save the cheque",
       "summary": "Choose Direction Issued or Received, then enter Cheque number, Cheque date, Amount and Party. Select Register cheque to add it as Open.",
-      "uiTargets": ["Direction", "Issued", "Received", "Cheque number", "Cheque date", "Amount", "Party", "Register cheque"]
+      "uiTargets": [
+        "Direction",
+        "Issued",
+        "Received",
+        "Cheque number",
+        "Cheque date",
+        "Amount",
+        "Party",
+        "Register cheque"
+      ]
     },
     {
       "id": "clear-cancel-or-bounce",
       "title": "Clear, cancel or bounce an open cheque",
       "summary": "Clear asks for Cleared on and uses Mark cleared. Cancel asks for Status Cancelled or Stale plus a required Reason and uses Save. Bounce needs confirm permission, a required Reason, and Mark bounced; a linked payment or receipt is reversed.",
-      "uiTargets": ["Clear", "Mark cleared", "Cancel", "Cancelled", "Stale", "Bounce", "Mark bounced"]
+      "uiTargets": [
+        "Clear",
+        "Mark cleared",
+        "Cancel",
+        "Cancelled",
+        "Stale",
+        "Bounce",
+        "Mark bounced"
+      ]
     }
   ],
   "outcome": {

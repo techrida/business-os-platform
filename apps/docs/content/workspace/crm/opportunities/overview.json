@@ -13,7 +13,16 @@
     "sidebarPath": "CRM → Opportunities",
     "permissions": ["crm.opportunity.read"],
     "prerequisites": [],
-    "keywords": ["opportunity", "deal", "pipeline", "stage", "credit hold", "reopen", "quotation", "won"],
+    "keywords": [
+      "opportunity",
+      "deal",
+      "pipeline",
+      "stage",
+      "credit hold",
+      "reopen",
+      "quotation",
+      "won"
+    ],
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",
@@ -25,22 +34,98 @@
     "connectsTo": "Leads, Customers, Quotations, Sales Orders, Activities, and Invoices."
   },
   "stateFlow": [
-    { "label": "Qualified", "tone": "neutral", "branch": "main", "note": "Converted lead opens here carrying value and requirement." },
-    { "label": "Requirement Received", "tone": "info", "branch": "main", "note": "User moves the deal here from Qualified." },
-    { "label": "Proposal Sent", "tone": "info", "branch": "main", "note": "User moves the deal here after sharing the proposal." },
-    { "label": "Quotation Sent", "tone": "info", "branch": "main", "note": "Set by the system when a quotation is sent to the customer." },
-    { "label": "Negotiation", "tone": "warning", "branch": "main", "note": "User moves here from Quotation Sent to negotiate terms." },
-    { "label": "Won", "tone": "success", "branch": "main", "note": "Set by the system when the customer accepts a quotation; final." },
-    { "label": "On Hold", "tone": "warning", "branch": "exception", "note": "Only from Negotiation with reason and note; Resume returns to held stage." },
-    { "label": "Lost", "tone": "error", "branch": "exception", "note": "Closes the deal and cancels open quotations; managers can reopen to Qualified." }
+    {
+      "label": "Qualified",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Converted lead opens here carrying value and requirement."
+    },
+    {
+      "label": "Requirement Received",
+      "tone": "info",
+      "branch": "main",
+      "note": "User moves the deal here from Qualified."
+    },
+    {
+      "label": "Proposal Sent",
+      "tone": "info",
+      "branch": "main",
+      "note": "User moves the deal here after sharing the proposal."
+    },
+    {
+      "label": "Quotation Sent",
+      "tone": "info",
+      "branch": "main",
+      "note": "Set by the system when a quotation is sent to the customer."
+    },
+    {
+      "label": "Negotiation",
+      "tone": "warning",
+      "branch": "main",
+      "note": "User moves here from Quotation Sent to negotiate terms."
+    },
+    {
+      "label": "Won",
+      "tone": "success",
+      "branch": "main",
+      "note": "Set by the system when the customer accepts a quotation; final."
+    },
+    {
+      "label": "On Hold",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Only from Negotiation with reason and note; Resume returns to held stage."
+    },
+    {
+      "label": "Lost",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Closes the deal and cancels open quotations; managers can reopen to Qualified."
+    }
   ],
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Own-scope deals; advances stages, edits details, and starts quotations." },
-    { "role": "management", "view": true, "create": false, "approve": true, "note": "Reads all deals and can override credit holds." },
-    { "role": "finance", "view": true, "create": false, "approve": true, "note": "Reads all deals, reviews credit position, and can override credit holds." },
-    { "role": "accountant", "view": true, "create": false, "approve": false, "note": "Reads all deals for invoicing and order context." },
-    { "role": "pmo", "view": true, "create": false, "approve": false, "note": "Own-scope read access for delivery context." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access, including reopen, owner changes, and credit overrides." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Own-scope deals; advances stages, edits details, and starts quotations."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads all deals and can override credit holds."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reads all deals, reviews credit position, and can override credit holds."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all deals for invoicing and order context."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Own-scope read access for delivery context."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access, including reopen, owner changes, and credit overrides."
+    }
   ],
   "keyRules": [
     {

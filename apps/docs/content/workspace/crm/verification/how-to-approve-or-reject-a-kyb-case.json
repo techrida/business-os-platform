@@ -17,7 +17,14 @@
       "Approval requires every required document to be present, clean, accepted under document review, and unexpired.",
       "Both approving and rejecting require a reason of up to 2,000 characters."
     ],
-    "keywords": ["KYB", "approve customer", "approve vendor", "reject case", "verification decision", "reason"],
+    "keywords": [
+      "KYB",
+      "approve customer",
+      "approve vendor",
+      "reject case",
+      "verification decision",
+      "reason"
+    ],
     "lastVerified": "2026-12-21",
     "order": 74,
     "status": "published",

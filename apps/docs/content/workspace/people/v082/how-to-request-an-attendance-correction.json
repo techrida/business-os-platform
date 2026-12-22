@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/corrections/new",
     "sidebarPath": "Work → Attendance → Corrections → Request correction",
-    "permissions": [
-      "attendance.correct"
-    ],
+    "permissions": ["attendance.correct"],
     "prerequisites": [
       "You hold attendance.correct (own scope for yourself, or scope all to choose another employee).",
       "Your employee record exists, or you have attendance.correct at scope all to pick an employee.",
@@ -44,49 +38,31 @@
       "id": "open-request-form",
       "title": "Open Request correction",
       "summary": "From Attendance or Corrections, click Request correction. On a day detail page the day and employee are prefilled from that day; otherwise the form defaults to today in Kathmandu time.",
-      "uiTargets": [
-        "Request correction",
-        "Day"
-      ]
+      "uiTargets": ["Request correction", "Day"]
     },
     {
       "id": "choose-employee-day-kind",
       "title": "Choose the employee, day, and kind",
       "summary": "If you hold attendance.correct at scope all, pick an Employee (the picker locks after the first save). Choose the Day (no later than today) and a Kind: Missed punch, Wrong time, Worked remotely, or On duty elsewhere.",
-      "uiTargets": [
-        "Employee",
-        "Day",
-        "Kind"
-      ]
+      "uiTargets": ["Employee", "Day", "Kind"]
     },
     {
       "id": "enter-times-reason",
       "title": "Enter check-in and check-out times and the reason",
       "summary": "Set Check-in time and Check-out time in Kathmandu time. Remote work and on-duty-elsewhere hint that you should give both the start and end time. Write the Reason; it is required.",
-      "uiTargets": [
-        "Check-in time",
-        "Check-out time",
-        "Reason"
-      ]
+      "uiTargets": ["Check-in time", "Check-out time", "Reason"]
     },
     {
       "id": "attach-evidence",
       "title": "Optionally attach evidence",
       "summary": "Under Evidence, choose a file (JPEG, PNG, WebP, or PDF). Picking a file saves the draft first and uploads it; the page reports File attached and the total files attached.",
-      "uiTargets": [
-        "Evidence",
-        "File",
-        "File attached"
-      ]
+      "uiTargets": ["Evidence", "File", "File attached"]
     },
     {
       "id": "save-or-submit",
       "title": "Save a draft or submit for approval",
       "summary": "Save draft keeps the request editable and moves a new request to its own correction page. Submit saves and sends the request; the request then shows Waiting for manager.",
-      "uiTargets": [
-        "Save draft",
-        "Submit"
-      ],
+      "uiTargets": ["Save draft", "Submit"],
       "callout": {
         "tone": "info",
         "title": "Resubmitting a returned request",

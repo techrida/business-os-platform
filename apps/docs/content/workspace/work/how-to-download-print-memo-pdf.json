@@ -6,12 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "founder",
-      "hr"
-    ],
+    "roles": ["all-staff", "management", "founder", "hr"],
     "lastVerified": "2026-12-21",
     "order": 130,
     "status": "published",
@@ -20,21 +15,11 @@
     "estimatedMinutes": 2,
     "appRoute": "/memos/[id]",
     "sidebarPath": "Work → Memos",
-    "permissions": [
-      "memo.read"
-    ],
+    "permissions": ["memo.read"],
     "prerequisites": [
       "You can open the memo with your memo.read scope, or you have a staff session on the memo form."
     ],
-    "keywords": [
-      "memo",
-      "PDF",
-      "download",
-      "print",
-      "letterhead",
-      "A4",
-      "Nepal"
-    ]
+    "keywords": ["memo", "PDF", "download", "print", "letterhead", "A4", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -42,10 +27,7 @@
       "id": "open-memo-paper",
       "title": "Open the memo or memo form",
       "summary": "Open a saved memo at /memos/[id], or the new/edit memo form. Confirm the paper shows the letterhead, title, body, and signers.",
-      "uiTargets": [
-        "Memo",
-        "Live preview"
-      ]
+      "uiTargets": ["Memo", "Live preview"]
     },
     {
       "id": "choose-download-or-print",
@@ -62,9 +44,7 @@
       "id": "read-result",
       "title": "Check the saved PDF or print dialog",
       "summary": "Download saves a PDF named from the memo number and title and shows the toast \"PDF downloaded\". Print opens the browser print dialog showing only the memo paper on A4.",
-      "uiTargets": [
-        "PDF downloaded"
-      ],
+      "uiTargets": ["PDF downloaded"],
       "callout": {
         "tone": "info",
         "title": "Substituted characters",

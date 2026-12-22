@@ -7,21 +7,12 @@
     "type": "how-to",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder",
-      "management"
-    ],
+    "roles": ["finance", "accountant", "founder", "management"],
     "estimatedMinutes": 1,
     "appRoute": "/accounting/accounts",
     "sidebarPath": "Finance → Ledger → Chart of accounts",
-    "permissions": [
-      "gl.account.read"
-    ],
-    "prerequisites": [
-      "Your account holds the live chart of accounts read grant."
-    ],
+    "permissions": ["gl.account.read"],
+    "prerequisites": ["Your account holds the live chart of accounts read grant."],
     "keywords": [
       "export chart",
       "CSV",
@@ -41,17 +32,13 @@
       "id": "open-chart-of-accounts",
       "title": "Open Chart of accounts",
       "summary": "Go to Finance → Ledger → Chart of accounts. Export CSV appears in the page header for users with the chart read grant.",
-      "uiTargets": [
-        "Finance → Ledger → Chart of accounts"
-      ]
+      "uiTargets": ["Finance → Ledger → Chart of accounts"]
     },
     {
       "id": "export-chart-csv",
       "title": "Click Export CSV",
       "summary": "Select Export CSV. Business OS downloads chart-of-accounts.csv with Code, Name, Type, Parent code, Postable, Control, Currency, Status, Example and Balance (NPR) columns.",
-      "uiTargets": [
-        "Export CSV"
-      ]
+      "uiTargets": ["Export CSV"]
     }
   ],
   "outcome": {

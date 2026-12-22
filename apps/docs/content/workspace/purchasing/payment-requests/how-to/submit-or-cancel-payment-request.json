@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "finance",
-      "founder"
-    ],
+    "roles": ["finance", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/payment-requests/[id]",
     "sidebarPath": "Finance → Payments → Payment requests → draft",
-    "permissions": [
-      "payables.payment.request"
-    ],
+    "permissions": ["payables.payment.request"],
     "prerequisites": [
       "You hold payables.payment.request and can manage this draft request.",
       "The paying company bank account is still active."
@@ -40,29 +35,19 @@
       "id": "submit-draft",
       "title": "Submit the draft for approval",
       "summary": "Open the draft request and click Submit for approval. The \"Submit for approval\" dialog warns \"Send this request to its approvers. The requester, bill enterers and bill approvers cannot approve it. Approval does not send money.\" Confirm with Submit for approval. Done: \"The request was sent to the approvals inbox. Approval records the instruction to pay; it does not send money.\"",
-      "uiTargets": [
-        "Submit for approval"
-      ]
+      "uiTargets": ["Submit for approval"]
     },
     {
       "id": "cancel-draft",
       "title": "Or cancel the draft with a reason",
       "summary": "Click Cancel draft. In the \"Cancel draft\" dialog (\"Cancel this draft and keep its reason in the audit trail.\") enter the required Reason and click Cancel draft. Done: \"The draft payment request was cancelled. No money was sent.\"",
-      "uiTargets": [
-        "Cancel draft",
-        "Reason"
-      ]
+      "uiTargets": ["Cancel draft", "Reason"]
     },
     {
       "id": "approver-decides",
       "title": "Approver decides in Work → Inbox",
       "summary": "The approver opens the request from Work → Inbox (/inbox/{approvalRequestId}) and approves, returns or rejects it.",
-      "uiTargets": [
-        "Work → Inbox",
-        "Approve",
-        "Return",
-        "Reject"
-      ]
+      "uiTargets": ["Work → Inbox", "Approve", "Return", "Reject"]
     }
   ],
   "outcome": {

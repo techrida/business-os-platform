@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "pmo"
-    ],
+    "roles": ["founder", "management", "pmo"],
     "estimatedMinutes": 4,
     "appRoute": "/projects",
     "sidebarPath": "Projects → Projects → Create Project",
-    "permissions": [
-      "project.create",
-      "customer.write"
-    ],
+    "permissions": ["project.create", "customer.write"],
     "prerequisites": [
       "You hold project.create and a role of Founder, Management or PMO.",
       "A staff user is ready to act as Project Manager. Quick-add customer also needs customer write access."
@@ -43,19 +36,13 @@
       "id": "open-create-dialog",
       "title": "Click Create Project",
       "summary": "Go to Projects → Projects and click Create Project. The dialog explains \"Create a customer or internal project without an accepted handover.\"",
-      "uiTargets": [
-        "Projects → Projects",
-        "Create Project"
-      ]
+      "uiTargets": ["Projects → Projects", "Create Project"]
     },
     {
       "id": "fill-name-type",
       "title": "Enter Name and choose Type",
       "summary": "Name is required (maximum 200 characters). Type defaults to Service and offers Service, Hardware, Software and Mixed.",
-      "uiTargets": [
-        "Name",
-        "Type"
-      ]
+      "uiTargets": ["Name", "Type"]
     },
     {
       "id": "choose-or-add-customer",
@@ -78,34 +65,25 @@
       "id": "choose-project-manager",
       "title": "Choose the Project Manager",
       "summary": "Pick a staff user in the required Project Manager picker.",
-      "uiTargets": [
-        "Project Manager"
-      ]
+      "uiTargets": ["Project Manager"]
     },
     {
       "id": "optional-sales-order",
       "title": "Optionally link a Sales Order ID",
       "summary": "Enter a Sales Order ID only if a customer is chosen. Without a customer the form asks you to choose the customer for this sales order; an invalid ID also shows a validation message.",
-      "uiTargets": [
-        "Sales Order ID"
-      ]
+      "uiTargets": ["Sales Order ID"]
     },
     {
       "id": "enter-description",
       "title": "Enter the Description",
       "summary": "Description is required (up to 2,000 characters). It becomes the project scope and the audit reason for manual creation.",
-      "uiTargets": [
-        "Description"
-      ]
+      "uiTargets": ["Description"]
     },
     {
       "id": "create-project",
       "title": "Click Create Project",
       "summary": "Confirm with Create Project. The toast says \"Project created\" and the browser opens /projects/{id}. The list shows the new project as Draft with Budget Status Pending.",
-      "uiTargets": [
-        "Create Project",
-        "Cancel"
-      ]
+      "uiTargets": ["Create Project", "Cancel"]
     }
   ],
   "outcome": {

@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "sales"
-    ],
+    "roles": ["founder", "management", "sales"],
     "estimatedMinutes": 4,
     "appRoute": "/settings/documents/templates",
     "sidebarPath": "Settings → Company → Templates",
-    "permissions": [
-      "templates.manage"
-    ],
+    "permissions": ["templates.manage"],
     "prerequisites": [
       "Your roles include managing templates.",
       "You know which document type and wording you need; contract templates also need a contract Type."
@@ -43,20 +37,13 @@
       "id": "open-templates",
       "title": "Open Settings → Company → Templates",
       "summary": "In the Company settings group select Templates. The page lists existing quotation and contract templates with their status and last change.",
-      "uiTargets": [
-        "Settings → Company → Templates",
-        "Templates"
-      ]
+      "uiTargets": ["Settings → Company → Templates", "Templates"]
     },
     {
       "id": "start-new-template",
       "title": "Pick the Quotation or Contract tab and click New template",
       "summary": "Choose the tab for the document type. For a contract, the editor adds a Type field. Click New template to open a draft copied from the default published template (named Copy of …) or built from built-in blocks.",
-      "uiTargets": [
-        "Quotation",
-        "Contract",
-        "New template"
-      ]
+      "uiTargets": ["Quotation", "Contract", "New template"]
     },
     {
       "id": "edit-blocks",
@@ -84,17 +71,13 @@
       "id": "preview-template",
       "title": "Click Preview to check the result",
       "summary": "Open Preview to read the template as it will render, then close the preview and return to editing.",
-      "uiTargets": [
-        "Preview"
-      ]
+      "uiTargets": ["Preview"]
     },
     {
       "id": "save-draft",
       "title": "Click Save draft",
       "summary": "Save the working copy. The page reports \"Draft saved.\" and the Publish button becomes available.",
-      "uiTargets": [
-        "Save draft"
-      ],
+      "uiTargets": ["Save draft"],
       "callout": {
         "tone": "info",
         "title": "Leaving with unsaved edits",
@@ -105,9 +88,7 @@
       "id": "publish-template",
       "title": "Click Publish",
       "summary": "Select Publish and confirm if prompted. The template status changes to Published and success reports \"Template published.\" If Publish is disabled, the reason reads \"Save the draft before publishing.\"",
-      "uiTargets": [
-        "Publish"
-      ]
+      "uiTargets": ["Publish"]
     }
   ],
   "outcome": {

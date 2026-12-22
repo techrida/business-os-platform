@@ -22,11 +22,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/inventory/counts",
     "sidebarPath": "Inventory → Stock tasks → Counts",
-    "permissions": [
-      "inventory.stock.read",
-      "inventory.count.manage",
-      "inventory.count.enter"
-    ],
+    "permissions": ["inventory.stock.read", "inventory.count.manage", "inventory.count.enter"],
     "prerequisites": [
       "At least one active warehouse with storage or quarantine locations holds stock records.",
       "Counters hold inventory.count.enter and a different reviewer holds inventory.count.manage.",

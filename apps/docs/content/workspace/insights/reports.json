@@ -13,7 +13,16 @@
     "sidebarPath": "Insights → Reports",
     "permissions": ["reports.commercial.read", "crm.opportunity.read", "ar.read"],
     "prerequisites": [],
-    "keywords": ["reports", "insights", "pipeline", "quotations", "commercial dashboard", "lost deals", "receivables aging", "dashboard"],
+    "keywords": [
+      "reports",
+      "insights",
+      "pipeline",
+      "quotations",
+      "commercial dashboard",
+      "lost deals",
+      "receivables aging",
+      "dashboard"
+    ],
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",

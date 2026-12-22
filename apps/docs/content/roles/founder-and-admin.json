@@ -13,7 +13,20 @@
     "sidebarPath": "System → Settings",
     "permissions": ["admin.settings.write", "admin.roles.read", "approvals.definitions.read"],
     "prerequisites": [],
-    "keywords": ["founder", "management", "hr", "admin", "quickstart", "settings", "access", "approval workflows", "audit", "users", "departments", "checklist"],
+    "keywords": [
+      "founder",
+      "management",
+      "hr",
+      "admin",
+      "quickstart",
+      "settings",
+      "access",
+      "approval workflows",
+      "audit",
+      "users",
+      "departments",
+      "checklist"
+    ],
     "lastVerified": "2026-12-21",
     "order": 5,
     "status": "published",
@@ -77,14 +90,62 @@
     ]
   },
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission at full scope by default. Only role that changes Access (admin.roles.write) and owns company profile, templates, formats, terms, users, currencies policy, integrations, audit export and alerts." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves above NPR 1,00,000, publishes approval workflow drafts saved by someone else, overrides credit holds, releases delivery holds above the threshold, approves project budgets and contract drafts." },
-    { "role": "hr", "view": true, "create": true, "approve": false, "note": "People configuration (calendar.manage, leave.config.manage, attendance.config.manage), staff self-service and catalogue read. Sensitive employee grants are not defaults." },
-    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Owns exchange rate entry, finance settings, tax codes, numbering, cost rates, receivable holds and reminders; approves finance routes." },
-    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Shares finance settings writes (tax, numbering, terms) and prepares money documents; no Access edit rights." },
-    { "role": "operations_head", "view": true, "create": true, "approve": true, "note": "May manage the holiday calendar and department-level project and approval work." },
-    { "role": "pmo", "view": true, "create": true, "approve": true, "note": "Project manager grants; verification reviewer; no settings administration by default." },
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "CRM and quotation maker; no settings or approval administration." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission at full scope by default. Only role that changes Access (admin.roles.write) and owns company profile, templates, formats, terms, users, currencies policy, integrations, audit export and alerts."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves above NPR 1,00,000, publishes approval workflow drafts saved by someone else, overrides credit holds, releases delivery holds above the threshold, approves project budgets and contract drafts."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "People configuration (calendar.manage, leave.config.manage, attendance.config.manage), staff self-service and catalogue read. Sensitive employee grants are not defaults."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Owns exchange rate entry, finance settings, tax codes, numbering, cost rates, receivable holds and reminders; approves finance routes."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Shares finance settings writes (tax, numbering, terms) and prepares money documents; no Access edit rights."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "May manage the holiday calendar and department-level project and approval work."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Project manager grants; verification reviewer; no settings administration by default."
+    },
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "CRM and quotation maker; no settings or approval administration."
+    }
   ],
   "makerCheckerNote": "The Founder holds every permission, but separation of duties still applies: a Founder who prepared, edited or submitted a document cannot approve it, and timesheet steps require distinct approvers. A sole-eligible Founder exception is possible only in defined cases with a recorded reason. Only a Founder can change access (\"Only a Founder can change access.\"), and approval workflow drafts saved by one person must be published by a different Management member or Founder.",
   "keyRules": [

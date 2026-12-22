@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/procurement/orders/[id]",
     "sidebarPath": "Purchasing → Purchase orders → Amend order",
-    "permissions": [
-      "procurement.po.issue"
-    ],
+    "permissions": ["procurement.po.issue"],
     "prerequisites": [
       "You hold procurement.po.issue.",
       "The PO is Issued, Partly received or Fully received."
@@ -41,10 +36,7 @@
       "id": "open-amend-dialog",
       "title": "Click Amend order",
       "summary": "Click Amend order. The dialog \"Amend {number}\" explains that a raised total or changed payment terms or terms and conditions waits for approval and keeps the current version until then; any other change becomes the next version straight away.",
-      "uiTargets": [
-        "Amend order",
-        "Amend {number}"
-      ]
+      "uiTargets": ["Amend order", "Amend {number}"]
     },
     {
       "id": "change-lines-and-terms",
@@ -67,9 +59,7 @@
       "id": "submit-amendment",
       "title": "Click Submit amendment",
       "summary": "Click Submit amendment. The done message says either \"The changes were applied. Version {n} was issued.\" or \"These changes need approval first. The order is marked amendment pending, and stays as it was, until they are approved or rejected.\"",
-      "uiTargets": [
-        "Submit amendment"
-      ]
+      "uiTargets": ["Submit amendment"]
     }
   ],
   "outcome": {

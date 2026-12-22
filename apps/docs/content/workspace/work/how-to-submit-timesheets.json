@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 180,
     "status": "published",
@@ -17,9 +15,7 @@
     "estimatedMinutes": 2,
     "appRoute": "/timesheets",
     "sidebarPath": "Work → Timesheets",
-    "permissions": [
-      "timesheet.submit"
-    ],
+    "permissions": ["timesheet.submit"],
     "prerequisites": [
       "Your role grants timesheet.submit.",
       "At least one Draft or Returned entry exists and its project is still open for time.",
@@ -42,18 +38,13 @@
       "id": "select-entries",
       "title": "Tick the entries to submit",
       "summary": "In My entries, tick the checkbox on each Draft or Returned row. The action row shows the count as \"N selected\".",
-      "uiTargets": [
-        "My entries",
-        "N selected"
-      ]
+      "uiTargets": ["My entries", "N selected"]
     },
     {
       "id": "submit-for-approval",
       "title": "Click Submit for approval",
       "summary": "Click Submit for approval. The batch is all-or-none: either every selected entry submits or none does.",
-      "uiTargets": [
-        "Submit for approval"
-      ],
+      "uiTargets": ["Submit for approval"],
       "callout": {
         "tone": "warning",
         "title": "No eligible approver blocks the batch",

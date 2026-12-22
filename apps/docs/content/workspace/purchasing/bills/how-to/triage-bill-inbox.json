@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "founder"
-    ],
+    "roles": ["accountant", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/payables/inbox",
     "sidebarPath": "Purchasing → Bills → Bill inbox",
-    "permissions": [
-      "payables.bill.enter"
-    ],
+    "permissions": ["payables.bill.enter"],
     "prerequisites": [
       "You hold payables.bill.enter.",
       "The submission file scan is clean and the vendor, vendor invoice number and invoice date are present.",
@@ -43,32 +38,19 @@
       "id": "check-inbox-row",
       "title": "Open Bill inbox and check the File and Duplicate badges",
       "summary": "Go to Purchasing → Bills → Bill inbox tab. Rows are oldest first. Check the File badge (Checks passed is required) and any Duplicate invoice number badge.",
-      "uiTargets": [
-        "Bill inbox",
-        "File",
-        "Checks passed",
-        "Duplicate invoice number"
-      ]
+      "uiTargets": ["Bill inbox", "File", "Checks passed", "Duplicate invoice number"]
     },
     {
       "id": "create-or-reject",
       "title": "Click Create bill, or reject the submission",
       "summary": "Click Create bill on a ready row. To reject instead, click Reject, fill the required Reason in the \"Reject {invoice}\" dialog and click Reject submission. Done: \"The submission was rejected. The reason is kept with it.\"",
-      "uiTargets": [
-        "Create bill",
-        "Reject",
-        "Reject submission"
-      ]
+      "uiTargets": ["Create bill", "Reject", "Reject submission"]
     },
     {
       "id": "review-submission-facts",
       "title": "Review the From the submission facts",
       "summary": "On New bill check Vendor, Vendor invoice, Invoice date, Amount the vendor claimed, Purchase order and Invoice file, plus any Duplicate invoice number alert.",
-      "uiTargets": [
-        "New bill",
-        "From the submission",
-        "Duplicate invoice number"
-      ]
+      "uiTargets": ["New bill", "From the submission", "Duplicate invoice number"]
     },
     {
       "id": "enter-invoice-lines",
@@ -87,9 +69,7 @@
       "id": "create-bill",
       "title": "Click Create bill",
       "summary": "Click Create bill once it is enabled. Redirect to /payables/bills/{id}?created=1 with the banner \"The bill was created.\" The submission leaves the inbox.",
-      "uiTargets": [
-        "Create bill"
-      ]
+      "uiTargets": ["Create bill"]
     }
   ],
   "outcome": {

@@ -7,19 +7,10 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["management", "hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/leave/requests",
-    "permissions": [
-      "leave.read",
-      "leave.request",
-      "leave.balance.adjust",
-      "leave.sensitive.read"
-    ],
+    "permissions": ["leave.read", "leave.request", "leave.balance.adjust", "leave.sensitive.read"],
     "prerequisites": [
       "You hold leave.read for the request; viewing everyone's list at /leave/requests needs leave.read at scope all.",
       "Deciding cancellation needs leave.balance.adjust; marking paper seen needs leave.sensitive.read at scope all.",
@@ -46,35 +37,19 @@
       "id": "filter-status",
       "title": "Filter requests by status",
       "summary": "Open /leave/requests. Choose a Status from the list (or leave All) and click Show. The status stays in the URL as ?status=.",
-      "uiTargets": [
-        "Work → Leave (direct URL /leave/requests)",
-        "Status",
-        "Show"
-      ]
+      "uiTargets": ["Work → Leave (direct URL /leave/requests)", "Status", "Show"]
     },
     {
       "id": "open-request",
       "title": "Open the request and check the facts",
       "summary": "Click the request number in the table. Read the employee, type, dates with half-day parts, days counted, reason, paper state, and any cancellation reason.",
-      "uiTargets": [
-        "Number",
-        "Employee",
-        "From",
-        "To",
-        "Days",
-        "Paper"
-      ]
+      "uiTargets": ["Number", "Employee", "From", "To", "Days", "Paper"]
     },
     {
       "id": "decide-approval",
       "title": "Approve, return, or reject when it is your turn",
       "summary": "In the Approval panel, click Approve to pass the request to the next step or make it Approved on the final step. Use Return for changes with a required reason so the requester can edit and resubmit, or Reject with a required reason to end it.",
-      "uiTargets": [
-        "Approval",
-        "Approve",
-        "Return for changes",
-        "Reject"
-      ],
+      "uiTargets": ["Approval", "Approve", "Return for changes", "Reject"],
       "callout": {
         "tone": "warning",
         "title": "Paper checks",
@@ -85,21 +60,13 @@
       "id": "handle-cancellation",
       "title": "Cancel early leave or decide a cancellation request",
       "summary": "A requester can cancel a draft, returned, waiting request, or Approved leave that has not started. For Approved leave whose start date is today or earlier, the requester clicks Ask to cancel and gives a reason; the status becomes Cancellation asked. With leave.balance.adjust, click Approve cancellation to cancel it and put the days back in the balance, or Refuse cancellation.",
-      "uiTargets": [
-        "Cancel",
-        "Ask to cancel",
-        "Approve cancellation",
-        "Refuse cancellation"
-      ]
+      "uiTargets": ["Cancel", "Ask to cancel", "Approve cancellation", "Refuse cancellation"]
     },
     {
       "id": "mark-paper-seen",
       "title": "Mark paper as seen when HR has checked it",
       "summary": "With leave.sensitive.read at scope all, a request that needs evidence and is not yet marked shows Paper seen. Click it, confirm the dialog Only after you have seen the paper itself, and click Mark as seen.",
-      "uiTargets": [
-        "Paper seen",
-        "Mark as seen"
-      ]
+      "uiTargets": ["Paper seen", "Mark as seen"]
     }
   ],
   "outcome": {

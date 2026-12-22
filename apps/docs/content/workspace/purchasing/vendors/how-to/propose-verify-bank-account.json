@@ -10,18 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "finance",
-      "founder"
-    ],
+    "roles": ["procurement", "finance", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/vendors/[id]",
     "sidebarPath": "Purchasing → Vendors → Bank accounts",
-    "permissions": [
-      "vendor.bank.propose",
-      "vendor.bank.verify"
-    ],
+    "permissions": ["vendor.bank.propose", "vendor.bank.verify"],
     "prerequisites": [
       "Maker holds vendor.bank.propose (Procurement by default). Verifier holds vendor.bank.verify (Finance by default) and is a different person.",
       "The vendor is not archived. Verifying needs a call-back evidence file ready."
@@ -55,29 +48,19 @@
       "id": "submit-proposal",
       "title": "Maker: click Propose bank account",
       "summary": "Click Propose bank account. Toast: \"The bank account was proposed. A different person must verify it before it can be paid.\" The account shows the badge Awaiting verification and only \"Account ending {last4}\".",
-      "uiTargets": [
-        "Propose bank account",
-        "Awaiting verification"
-      ]
+      "uiTargets": ["Propose bank account", "Awaiting verification"]
     },
     {
       "id": "verify-account-with-evidence",
       "title": "Checker: attach call-back evidence and click Verify account",
       "summary": "A different verifier opens the vendor and uses the Bank accounts to verify panel at the top. Attach Call-back evidence (PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint or CSV up to 25 MB — \"A note or scan of the call to the bank…\") and click Verify account. Toast: \"The bank account is verified and active.\" The badge becomes Verified, in use.",
-      "uiTargets": [
-        "Bank accounts to verify",
-        "Call-back evidence",
-        "Verify account"
-      ]
+      "uiTargets": ["Bank accounts to verify", "Call-back evidence", "Verify account"]
     },
     {
       "id": "reject-account",
       "title": "Checker: reject an account when needed",
       "summary": "Click Reject account, enter the required Reason for rejecting and click Reject account. Toast: \"The bank account was rejected.\"",
-      "uiTargets": [
-        "Reject account",
-        "Reason for rejecting"
-      ]
+      "uiTargets": ["Reject account", "Reason for rejecting"]
     }
   ],
   "outcome": {

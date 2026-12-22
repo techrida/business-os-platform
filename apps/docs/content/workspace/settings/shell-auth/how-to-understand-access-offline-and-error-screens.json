@@ -12,10 +12,16 @@
     "appRoute": "/no-access",
     "sidebarPath": "Sign-in and access pages",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in or trying to sign in to the Business OS Workspace."
+    "prerequisites": ["You are signed in or trying to sign in to the Business OS Workspace."],
+    "keywords": [
+      "no access",
+      "staff only",
+      "settings denied",
+      "auth error",
+      "offline",
+      "session check temporarily unavailable",
+      "Retry"
     ],
-    "keywords": ["no access", "staff only", "settings denied", "auth error", "offline", "session check temporarily unavailable", "Retry"],
     "lastVerified": "2026-12-21",
     "order": 468,
     "status": "published",
@@ -39,7 +45,11 @@
       "id": "settings-denied-screen",
       "title": "On You don't have access to Settings, ask the Founder",
       "summary": "The /settings/denied screen says You don't have access to Settings and asks you to ask the Founder if you need something changed. Click Back to overview to leave the Settings area.",
-      "uiTargets": ["You don't have access to Settings", "Ask the Founder if you need something changed.", "Back to overview"]
+      "uiTargets": [
+        "You don't have access to Settings",
+        "Ask the Founder if you need something changed.",
+        "Back to overview"
+      ]
     },
     {
       "id": "sign-in-error-screen",
@@ -51,7 +61,10 @@
       "id": "offline-screen",
       "title": "On You are offline, wait for the connection",
       "summary": "The /offline page says The connection is lost. This page will try again when it is back. It is served by the service worker without reading the network, and it retries automatically when the connection returns.",
-      "uiTargets": ["You are offline", "The connection is lost. This page will try again when it is back."]
+      "uiTargets": [
+        "You are offline",
+        "The connection is lost. This page will try again when it is back."
+      ]
     },
     {
       "id": "session-unavailable-notice",

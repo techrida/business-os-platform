@@ -7,24 +7,13 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin"
-    ],
+    "roles": ["customer_admin"],
     "estimatedMinutes": 3,
     "appRoute": "/users",
     "sidebarPath": "Users",
     "permissions": [],
-    "prerequisites": [
-      "You are a company portal administrator for your customer account."
-    ],
-    "keywords": [
-      "users",
-      "invite",
-      "customer admin",
-      "customer user",
-      "deactivate",
-      "roles"
-    ],
+    "prerequisites": ["You are a company portal administrator for your customer account."],
+    "keywords": ["users", "invite", "customer admin", "customer user", "deactivate", "roles"],
     "lastVerified": "2026-12-21",
     "order": 100,
     "status": "published",

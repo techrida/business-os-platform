@@ -7,24 +7,13 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 2,
     "appRoute": "/vendor",
     "sidebarPath": "Home",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Vendor Portal with your vendor account."
-    ],
-    "keywords": [
-      "vendor portal",
-      "home",
-      "navigation",
-      "to do",
-      "onboarding",
-      "purchase orders"
-    ],
+    "prerequisites": ["You are signed in to the Vendor Portal with your vendor account."],
+    "keywords": ["vendor portal", "home", "navigation", "to do", "onboarding", "purchase orders"],
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",

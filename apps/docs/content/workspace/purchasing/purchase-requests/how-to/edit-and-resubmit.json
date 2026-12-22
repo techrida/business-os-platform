@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "operations_officer",
-      "procurement",
-      "founder"
-    ],
+    "roles": ["operations_officer", "procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/requests/[id]/edit",
     "sidebarPath": "Purchasing → Purchase requests → Edit request",
-    "permissions": [
-      "procurement.pr.create"
-    ],
+    "permissions": ["procurement.pr.create"],
     "prerequisites": [
       "You hold procurement.pr.create.",
       "The request is in Returned status (or still a Draft before its first submit)."
@@ -40,27 +34,19 @@
       "id": "open-returned-request",
       "title": "Open the returned request and click Edit request",
       "summary": "Open the request; the status note reads \"The approver sent this back. Edit it, then submit it again.\" Click Edit request to open the edit form.",
-      "uiTargets": [
-        "Returned",
-        "Edit request"
-      ]
+      "uiTargets": ["Returned", "Edit request"]
     },
     {
       "id": "save-changes",
       "title": "Change what is needed and click Save changes",
       "summary": "Update fields or line items and click Save changes. Redirect to ?saved=1 with the notice \"Your changes were saved.\"",
-      "uiTargets": [
-        "Save changes"
-      ]
+      "uiTargets": ["Save changes"]
     },
     {
       "id": "resubmit",
       "title": "Click Resubmit and confirm",
       "summary": "Click Resubmit, confirm in the \"Resubmit for approval?\" dialog and click Resubmit. Toast: \"Submitted. The request was sent to the department head for a decision.\"",
-      "uiTargets": [
-        "Resubmit",
-        "Resubmit for approval?"
-      ]
+      "uiTargets": ["Resubmit", "Resubmit for approval?"]
     }
   ],
   "outcome": {

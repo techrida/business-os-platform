@@ -6,13 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "finance",
-      "operations_head",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "finance", "operations_head", "founder"],
     "lastVerified": "2026-12-21",
     "order": 190,
     "status": "published",
@@ -21,10 +15,7 @@
     "estimatedMinutes": 3,
     "appRoute": "/timesheets?tab=approvals",
     "sidebarPath": "Work → Timesheets",
-    "permissions": [
-      "timesheet.read",
-      "approvals.requests.act"
-    ],
+    "permissions": ["timesheet.read", "approvals.requests.act"],
     "prerequisites": [
       "You are an assigned approver on the active timesheet_entry step: line manager, Project Manager, or fallback approver.",
       "You are not the employee or submitter, and you have not already decided the other stage."
@@ -47,29 +38,19 @@
       "id": "open-approvals-tab",
       "title": "Open the Approvals tab",
       "summary": "From Work → Timesheets, click Approvals (or open /timesheets?tab=approvals). Read the Waiting for your decision panel and its pending count.",
-      "uiTargets": [
-        "Work → Timesheets",
-        "Approvals",
-        "Waiting for your decision"
-      ]
+      "uiTargets": ["Work → Timesheets", "Approvals", "Waiting for your decision"]
     },
     {
       "id": "select-requests",
       "title": "Tick one or more requests",
       "summary": "Tick the checkbox on each request you want to decide, or use the header select-all checkbox to select the whole page.",
-      "uiTargets": [
-        "Select all requests"
-      ]
+      "uiTargets": ["Select all requests"]
     },
     {
       "id": "choose-action",
       "title": "Click Approve, Return, or Reject",
       "summary": "Click Approve to decide as-is; there is no comment dialog. Click Return to send entries back for a change, or Reject to end approval.",
-      "uiTargets": [
-        "Approve",
-        "Return",
-        "Reject"
-      ]
+      "uiTargets": ["Approve", "Return", "Reject"]
     },
     {
       "id": "confirm-return-or-reject",
@@ -87,17 +68,13 @@
       "id": "check-outcome-badges",
       "title": "Check each Outcome badge",
       "summary": "Watch the Outcome column for Done, Changed since you opened it, reload, Not permitted, Refused (message), or Not found, and read the summary toast.",
-      "uiTargets": [
-        "Outcome"
-      ]
+      "uiTargets": ["Outcome"]
     },
     {
       "id": "reload-next-batch",
       "title": "Reload for the next batch",
       "summary": "If an info alert says \"Showing the first N requests. Reload after deciding these to see the next requests.\", reload the page after finishing the batch.",
-      "uiTargets": [
-        "Waiting for your decision"
-      ]
+      "uiTargets": ["Waiting for your decision"]
     }
   ],
   "outcome": {

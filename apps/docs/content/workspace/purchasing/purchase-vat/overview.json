@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "finance",
-      "founder"
-    ],
+    "roles": ["accountant", "finance", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/payables/vat-register",
     "sidebarPath": "Finance → Tax → Purchase VAT",
-    "permissions": [
-      "payables.vat_register.read"
-    ],
+    "permissions": ["payables.vat_register.read"],
     "prerequisites": [],
     "keywords": [
       "purchase VAT",

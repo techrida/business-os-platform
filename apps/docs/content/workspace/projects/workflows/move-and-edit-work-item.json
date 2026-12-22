@@ -24,10 +24,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/board",
     "sidebarPath": "Projects → Project → Board",
-    "permissions": [
-      "pm.work_item.write",
-      "pm.work_item.progress"
-    ],
+    "permissions": ["pm.work_item.write", "pm.work_item.progress"],
     "prerequisites": [
       "The work item exists and the project is not Completed or Cancelled.",
       "You hold progress access for items assigned to you, or write access for broader edits."
@@ -54,32 +51,19 @@
       "id": "drag-kanban-card",
       "title": "Drag a card to another column",
       "summary": "On the Kanban layout drag a card between state columns, or use its move-column control. The move saves optimistically and shows the toast \"Work item moved.\"",
-      "uiTargets": [
-        "Kanban",
-        "Move column for {name}",
-        "Work item moved."
-      ]
+      "uiTargets": ["Kanban", "Move column for {name}", "Work item moved."]
     },
     {
       "id": "use-other-layouts",
       "title": "Switch layout to update fields in place",
       "summary": "Use the View dropdown to open List, Calendar, Gantt or Spreadsheet. List and Spreadsheet edit fields in place, Calendar reschedules from start or target date, and Gantt adjusts start and target dates. Successful changes show \"Work item updated.\"",
-      "uiTargets": [
-        "View",
-        "List",
-        "Calendar",
-        "Gantt",
-        "Spreadsheet"
-      ]
+      "uiTargets": ["View", "List", "Calendar", "Gantt", "Spreadsheet"]
     },
     {
       "id": "open-work-item-drawer",
       "title": "Click a card to open the work item drawer",
       "summary": "The drawer header shows the work item key \"{PROJECT_CODE}-{sequenceId}\" and a Close work item button.",
-      "uiTargets": [
-        "Work item key",
-        "Close work item"
-      ]
+      "uiTargets": ["Work item key", "Close work item"]
     },
     {
       "id": "edit-metadata",
@@ -101,10 +85,7 @@
       "id": "resolve-conflict",
       "title": "Handle an edit conflict",
       "summary": "If another user saved first, an alert says \"This work item was updated elsewhere. Review the latest values, or discard your unsaved edits.\" Choose Discard unsaved edits or Keep edits against latest version.",
-      "uiTargets": [
-        "Discard unsaved edits",
-        "Keep edits against latest version"
-      ],
+      "uiTargets": ["Discard unsaved edits", "Keep edits against latest version"],
       "callout": {
         "tone": "info",
         "title": "States are configurable",

@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 160,
     "status": "published",
@@ -17,10 +15,7 @@
     "estimatedMinutes": 3,
     "appRoute": "/timesheets",
     "sidebarPath": "Work → Timesheets",
-    "permissions": [
-      "timesheet.read",
-      "timesheet.write"
-    ],
+    "permissions": ["timesheet.read", "timesheet.write"],
     "prerequisites": [
       "Your role grants timesheet.write and timesheet.read.",
       "You are Project Manager or a team member on a project with status active, on_hold, awaiting_customer, or uat."
@@ -43,48 +38,31 @@
       "id": "open-timesheets",
       "title": "Open Work → Timesheets",
       "summary": "Open /timesheets. The page defaults to the My time tab and reads \"Record time spent on projects and track its approval.\"",
-      "uiTargets": [
-        "Work → Timesheets",
-        "Timesheets",
-        "My time"
-      ]
+      "uiTargets": ["Work → Timesheets", "Timesheets", "My time"]
     },
     {
       "id": "choose-project",
       "title": "Choose the Project",
       "summary": "In the Log time panel, open Project and type to search (placeholder \"Search projects\"). The list includes only open projects where you are Project Manager or a team member.",
-      "uiTargets": [
-        "Log time",
-        "Project"
-      ]
+      "uiTargets": ["Log time", "Project"]
     },
     {
       "id": "choose-work-item",
       "title": "Optionally pick a Work item",
       "summary": "Pick a Work item (placeholder \"None\"). The list stays disabled until you choose a project and shows \"No work items on this project\" when the project has none.",
-      "uiTargets": [
-        "Work item"
-      ]
+      "uiTargets": ["Work item"]
     },
     {
       "id": "set-date",
       "title": "Keep or change the Date",
       "summary": "Date defaults to today in Kathmandu time (UTC+05:45). Keep it or pick the day you worked, using Bikram Sambat (BS: Nepali calendar) where your workspace shows BS dates.",
-      "uiTargets": [
-        "Date"
-      ]
+      "uiTargets": ["Date"]
     },
     {
       "id": "choose-unit-quantity",
       "title": "Choose Unit and enter Quantity",
       "summary": "Pick Unit: Hours, Half day, or Full day. For Hours, enter Quantity (for example 2.5, up to 24). Check the live hint \"= 2.50 h (a full day is 8.00 h)\", which uses your workday hours setting.",
-      "uiTargets": [
-        "Unit",
-        "Hours",
-        "Half day",
-        "Full day",
-        "Quantity"
-      ],
+      "uiTargets": ["Unit", "Hours", "Half day", "Full day", "Quantity"],
       "callout": {
         "tone": "info",
         "title": "Half and full days convert for you",
@@ -95,25 +73,19 @@
       "id": "mark-billable",
       "title": "Confirm Billable",
       "summary": "Leave Billable ticked if the work is billable; untick it for internal or non-billable work.",
-      "uiTargets": [
-        "Billable"
-      ]
+      "uiTargets": ["Billable"]
     },
     {
       "id": "write-description",
       "title": "Describe the work completed",
       "summary": "Enter Description (required, up to 2,000 characters, placeholder \"Describe the work completed\").",
-      "uiTargets": [
-        "Description"
-      ]
+      "uiTargets": ["Description"]
     },
     {
       "id": "save-draft",
       "title": "Click Save draft",
       "summary": "Click Save draft. The new entry appears in My entries with status Draft and the form resets.",
-      "uiTargets": [
-        "Save draft"
-      ]
+      "uiTargets": ["Save draft"]
     }
   ],
   "outcome": {

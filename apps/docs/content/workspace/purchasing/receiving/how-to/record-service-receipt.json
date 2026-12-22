@@ -10,19 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "operations_officer",
-      "warehouse",
-      "procurement",
-      "founder"
-    ],
+    "roles": ["operations_officer", "warehouse", "procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/receipts/new?po=",
     "sidebarPath": "Inventory → Receiving → Your purchase orders",
-    "permissions": [
-      "procurement.pr.create",
-      "procurement.receipt.confirm"
-    ],
+    "permissions": ["procurement.pr.create", "procurement.receipt.confirm"],
     "prerequisites": [
       "You raised the purchase request or hold Warehouse access; the API decides.",
       "The PO is Issued or Partly received with service lines that still have room."
@@ -66,10 +58,7 @@
       "id": "save-and-confirm",
       "title": "Save the draft and confirm it",
       "summary": "Click Save draft receipt, then on the receipt page click Confirm receipt and confirm as in the goods receipt flow.",
-      "uiTargets": [
-        "Save draft receipt",
-        "Confirm receipt"
-      ]
+      "uiTargets": ["Save draft receipt", "Confirm receipt"]
     }
   ],
   "outcome": {

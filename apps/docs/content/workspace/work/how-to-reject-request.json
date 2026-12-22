@@ -6,12 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "finance",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "finance", "founder"],
     "lastVerified": "2026-12-21",
     "order": 80,
     "status": "published",
@@ -20,21 +15,12 @@
     "estimatedMinutes": 2,
     "appRoute": "/inbox/[id]",
     "sidebarPath": "Work → Inbox",
-    "permissions": [
-      "approvals.requests.act"
-    ],
+    "permissions": ["approvals.requests.act"],
     "prerequisites": [
       "You are the active-step approver, or you hold approvals.requests.act.",
       "You are sure the request should end rather than go back for changes."
     ],
-    "keywords": [
-      "reject",
-      "inbox",
-      "approval",
-      "reason",
-      "audit trail",
-      "Nepal"
-    ]
+    "keywords": ["reject", "inbox", "approval", "reason", "audit trail", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -42,36 +28,25 @@
       "id": "review-decision",
       "title": "Open the request and review details",
       "summary": "Read the Submitted details snapshot and the Approval route so you are sure which document and step you are deciding.",
-      "uiTargets": [
-        "Submitted details",
-        "Your decision"
-      ]
+      "uiTargets": ["Submitted details", "Your decision"]
     },
     {
       "id": "click-reject",
       "title": "Click Reject",
       "summary": "In the Your decision panel, click Reject.",
-      "uiTargets": [
-        "Your decision",
-        "Reject"
-      ]
+      "uiTargets": ["Your decision", "Reject"]
     },
     {
       "id": "write-rejection-reason",
       "title": "Write the reason for rejection",
       "summary": "In the Reject request dialog, read the alert \"Rejection ends this approval. The reason is recorded in the audit trail.\" and fill Reason for rejection (required, placeholder \"Explain why you are rejecting the request\").",
-      "uiTargets": [
-        "Reject request",
-        "Reason for rejection"
-      ]
+      "uiTargets": ["Reject request", "Reason for rejection"]
     },
     {
       "id": "confirm-reject",
       "title": "Confirm Reject",
       "summary": "Click Reject in the dialog footer. The decision is final for this approval request.",
-      "uiTargets": [
-        "Reject"
-      ],
+      "uiTargets": ["Reject"],
       "callout": {
         "tone": "warning",
         "title": "Rejection is final",

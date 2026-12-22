@@ -17,7 +17,19 @@
       "A fiscal year exists with a month that has ended and is not hard closed.",
       "Exchange rates exist for every foreign currency with open balances."
     ],
-    "keywords": ["FX revaluation", "month end", "exchange rate", "USD", "INR", "gain", "loss", "submit", "approval", "reverse", "NPR"],
+    "keywords": [
+      "FX revaluation",
+      "month end",
+      "exchange rate",
+      "USD",
+      "INR",
+      "gain",
+      "loss",
+      "submit",
+      "approval",
+      "reverse",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 171,
     "status": "published",
@@ -46,7 +58,15 @@
       "id": "review-run",
       "title": "Review Status, As of, Rates, Gains, Losses and lines",
       "summary": "The revaluation detail page opens in Draft. Check As of, the Rates used (for example USD 134.50), Gains and Losses, and each line's Item, Side, Currency, Open amount, Carrying NPR, At period-end rate and Difference. If nothing is open, the panel says \"No foreign-currency balance in this period.\"",
-      "uiTargets": ["Revaluation", "Status", "As of", "Rates", "Gains", "Losses", "Revaluation lines"]
+      "uiTargets": [
+        "Revaluation",
+        "Status",
+        "As of",
+        "Rates",
+        "Gains",
+        "Losses",
+        "Revaluation lines"
+      ]
     },
     {
       "id": "submit-run",

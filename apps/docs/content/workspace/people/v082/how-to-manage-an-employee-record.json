@@ -7,12 +7,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder",
-      "management",
-      "all-staff"
-    ],
+    "roles": ["hr", "founder", "management", "all-staff"],
     "estimatedMinutes": 4,
     "appRoute": "/people/[id]",
     "sidebarPath": "People → Employees → [employee]",
@@ -56,34 +51,19 @@
       "id": "open-record",
       "title": "Open the employee record",
       "summary": "Click a name in the directory or structure tree to open /people/[id]. Use the tabs to switch between Overview, Employment, Personal, Bank and IDs, and the optional Documents, Leave, Attendance, and Performance tabs.",
-      "uiTargets": [
-        "Overview",
-        "Employment",
-        "Personal",
-        "Bank and IDs"
-      ]
+      "uiTargets": ["Overview", "Employment", "Personal", "Bank and IDs"]
     },
     {
       "id": "edit-employment",
       "title": "Edit employment details",
       "summary": "With employee.write, click Edit on the header. The Employment tab becomes an edit form for Employee number, Legal name, Preferred name, Work email, Work phone, Employment type, Join date, and Probation ends. Click Save; the record redirects to Employment with an Employee saved notice.",
-      "uiTargets": [
-        "Edit",
-        "Save",
-        "Employee saved."
-      ]
+      "uiTargets": ["Edit", "Save", "Employee saved."]
     },
     {
       "id": "change-status",
       "title": "Activate, suspend, resume, record exit, or rehire",
       "summary": "With employee.write, use the status buttons: Activate on Onboarding; Suspend on Active (give a Reason and confirm); Resume on Suspended; Record exit on Active or Suspended (Exit date and optional Reason); Rehire on Exited (Employee number, Join date, Employment type, and Keep the same login). The status changes or a new rehired record opens with an Employee added notice.",
-      "uiTargets": [
-        "Activate",
-        "Suspend",
-        "Resume",
-        "Record exit",
-        "Rehire"
-      ],
+      "uiTargets": ["Activate", "Suspend", "Resume", "Record exit", "Rehire"],
       "callout": {
         "tone": "warning",
         "title": "Removing login access",
@@ -94,32 +74,19 @@
       "id": "assign-structure",
       "title": "Assign a manager or position",
       "summary": "With people.structure.manage on a non-exited employee, click Assign manager (choose Manager and From) or Assign position (choose Position, From, and Primary position). To end a current assignment, open the Employment tab and click End in the Positions or Managers table.",
-      "uiTargets": [
-        "Assign manager",
-        "Assign position",
-        "Positions",
-        "Managers",
-        "End"
-      ]
+      "uiTargets": ["Assign manager", "Assign position", "Positions", "Managers", "End"]
     },
     {
       "id": "manage-login",
       "title": "Link or unlink the staff login",
       "summary": "With employee.write, Link login opens a member picker for active staff; Unlink login asks for confirmation and says the employee record will no longer be linked to this login.",
-      "uiTargets": [
-        "Link login",
-        "Unlink login"
-      ]
+      "uiTargets": ["Link login", "Unlink login"]
     },
     {
       "id": "edit-personal",
       "title": "Edit personal details and emergency contact",
       "summary": "On the Personal tab with employee.personal.write at scope all, click Edit personal details. Change Gender, Date of birth, Personal email, Personal phone, current and permanent addresses, and Emergency contact name, relationship, and phone, then Save.",
-      "uiTargets": [
-        "Personal",
-        "Edit personal details",
-        "Save"
-      ]
+      "uiTargets": ["Personal", "Edit personal details", "Save"]
     },
     {
       "id": "manage-ids-bank",

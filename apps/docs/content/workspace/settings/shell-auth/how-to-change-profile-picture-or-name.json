@@ -16,7 +16,14 @@
       "You are signed in to the Workspace.",
       "Your administrator allows self-service name or picture changes if you need them."
     ],
-    "keywords": ["profile picture", "edit name", "first name", "last name", "your profile", "sidebar account card"],
+    "keywords": [
+      "profile picture",
+      "edit name",
+      "first name",
+      "last name",
+      "your profile",
+      "sidebar account card"
+    ],
     "lastVerified": "2026-12-21",
     "order": 464,
     "status": "published",

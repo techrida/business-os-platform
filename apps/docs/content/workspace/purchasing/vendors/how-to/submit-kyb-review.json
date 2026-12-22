@@ -10,15 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 3,
     "appRoute": "/vendors/[id]",
     "sidebarPath": "Purchasing → Vendors → KYB review",
-    "permissions": [
-      "vendor.write"
-    ],
+    "permissions": ["vendor.write"],
     "prerequisites": [
       "You hold vendor.write.",
       "The vendor is in Draft to start KYB, or in KYC pending to send it for review."
@@ -40,46 +36,31 @@
       "id": "start-kyb-review",
       "title": "Click Start KYB review and confirm",
       "summary": "On the vendor page click Start KYB review. In the \"Start KYB review?\" dialog (\"Opens the KYB case, where the vendor documents are collected.\") click Start KYB review again. Toast: \"KYB review started.\" The vendor becomes KYC pending.",
-      "uiTargets": [
-        "Start KYB review",
-        "Start KYB review?"
-      ]
+      "uiTargets": ["Start KYB review", "Start KYB review?"]
     },
     {
       "id": "open-kyb-case",
       "title": "Open the KYB case from the KYB review panel",
       "summary": "In the KYB review panel click Open the KYB case to open /verification/[id] with the Documents checklist.",
-      "uiTargets": [
-        "KYB review",
-        "Open the KYB case"
-      ]
+      "uiTargets": ["KYB review", "Open the KYB case"]
     },
     {
       "id": "attach-documents",
       "title": "Attach the required documents",
       "summary": "On the Documents checklist attach every required document. Required items must be present and previously rejected items must be replaced before submitting.",
-      "uiTargets": [
-        "Documents",
-        "Upload"
-      ]
+      "uiTargets": ["Documents", "Upload"]
     },
     {
       "id": "submit-case-for-review",
       "title": "Click Submit for review and confirm",
       "summary": "Click Submit for review. The dialog \"Submit for review?\" warns \"The documents will be locked while the case is under review. You can edit them again if the case is rejected.\" Confirm to get the toast \"Submitted for review\".",
-      "uiTargets": [
-        "Submit for review",
-        "Submit for review?"
-      ]
+      "uiTargets": ["Submit for review", "Submit for review?"]
     },
     {
       "id": "send-vendor-for-review",
       "title": "Return to the vendor and click Send for review",
       "summary": "Back on the vendor page click Send for review and confirm \"Send for review?\". Toast: \"The vendor was sent for review.\" The vendor status becomes Under review.",
-      "uiTargets": [
-        "Send for review",
-        "Send for review?"
-      ]
+      "uiTargets": ["Send for review", "Send for review?"]
     }
   ],
   "outcome": {

@@ -17,7 +17,14 @@
       "You hold Finance, Management or Founder access with sales_order.delivery_release, and the money rule allows your role at this order's amount.",
       "You did not create the order, unless you are the only eligible releaser who must give a reason."
     ],
-    "keywords": ["delivery hold", "release delivery", "advance invoice", "credit limit", "audited reason", "sales order"],
+    "keywords": [
+      "delivery hold",
+      "release delivery",
+      "advance invoice",
+      "credit limit",
+      "audited reason",
+      "sales order"
+    ],
     "lastVerified": "2026-12-21",
     "order": 16,
     "status": "published",

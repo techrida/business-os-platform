@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/departments",
     "sidebarPath": "Settings → Organisation → Departments",
-    "permissions": [
-      "admin.users.read",
-      "admin.roles.read",
-      "admin.roles.write"
-    ],
+    "permissions": ["admin.users.read", "admin.roles.read", "admin.roles.write"],
     "prerequisites": [],
     "keywords": [
       "departments",

@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/people/new",
     "sidebarPath": "People → Employees → Add employee",
-    "permissions": [
-      "employee.write"
-    ],
+    "permissions": ["employee.write"],
     "prerequisites": [
       "You hold employee.write; otherwise /people/new returns not found.",
       "The staff login exists already if you want to link one while creating the record."
@@ -42,10 +37,7 @@
       "id": "open-add-employee",
       "title": "Open Add employee",
       "summary": "From People → Employees click Add employee, which opens /people/new. The breadcrumb reads Employees > Add employee.",
-      "uiTargets": [
-        "People → Employees",
-        "Add employee"
-      ]
+      "uiTargets": ["People → Employees", "Add employee"]
     },
     {
       "id": "fill-employment",
@@ -66,9 +58,7 @@
       "id": "link-login-optional",
       "title": "Optionally link a login",
       "summary": "Use the Login picker to choose an active staff member if this employee should sign in immediately. Leave it empty to link a login later from the record.",
-      "uiTargets": [
-        "Login"
-      ],
+      "uiTargets": ["Login"],
       "callout": {
         "tone": "info",
         "title": "Prefilled login",
@@ -79,10 +69,7 @@
       "id": "save-employee",
       "title": "Save the employee",
       "summary": "Click Save in the header. While saving the button reads Saving. Missing required fields show beside their fields; an API refusal shows at the top of the form.",
-      "uiTargets": [
-        "Save",
-        "Cancel"
-      ]
+      "uiTargets": ["Save", "Cancel"]
     }
   ],
   "outcome": {

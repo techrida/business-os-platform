@@ -16,7 +16,15 @@
       "You have quotation.submit and can edit the version (quotation.draft or canEdit).",
       "The version is Draft or Returned, has at least one line, a valid payment schedule, a fresh FX (foreign exchange) rate for non-NPR currency, and an eligible approval route."
     ],
-    "keywords": ["quotation", "submit", "approval", "Inbox", "Approver for step", "maker-checker", "separation of duties"],
+    "keywords": [
+      "quotation",
+      "submit",
+      "approval",
+      "Inbox",
+      "Approver for step",
+      "maker-checker",
+      "separation of duties"
+    ],
     "lastVerified": "2026-12-21",
     "order": 36,
     "status": "published",
@@ -40,7 +48,12 @@
       "id": "submit",
       "title": "Click Submit for approval and confirm",
       "summary": "Click Submit for approval, review the steps in the Submit this quotation for approval? dialog (Editing is locked while approval is pending. If the approver returns it, you can change it and submit again.), then click Submit quotation. Choose Keep editing to cancel.",
-      "uiTargets": ["Submit for approval", "Submit this quotation for approval?", "Submit quotation", "Keep editing"]
+      "uiTargets": [
+        "Submit for approval",
+        "Submit this quotation for approval?",
+        "Submit quotation",
+        "Keep editing"
+      ]
     }
   ],
   "outcome": {

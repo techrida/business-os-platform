@@ -24,11 +24,7 @@
     "estimatedMinutes": 5,
     "appRoute": "/projects/[id]/milestones",
     "sidebarPath": "Projects → Project → Milestones",
-    "permissions": [
-      "project.read",
-      "project.milestone.write",
-      "documents.upload"
-    ],
+    "permissions": ["project.read", "project.milestone.write", "documents.upload"],
     "prerequisites": [
       "You can reach the project.",
       "Editing needs milestone write access; publishing portal documents also needs document upload access."

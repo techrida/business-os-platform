@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/rfqs/[id]",
     "sidebarPath": "Purchasing → RFQs → Vendor submissions",
-    "permissions": [
-      "procurement.sourcing"
-    ],
+    "permissions": ["procurement.sourcing"],
     "prerequisites": [
       "You hold procurement.sourcing.",
       "The RFQ is Open, the vendor uploaded through the Vendor Portal, the file scan is clean and it arrived by the deadline."
@@ -40,39 +35,25 @@
       "id": "check-submission-badge",
       "title": "Find a submission with the Checks passed badge",
       "summary": "On the RFQ open Vendor submissions. Checks passed means convertible; any other badge shows why — Scanning, Waiting for upload, Virus found, File rejected, No file yet, Scan failed or Arrived late.",
-      "uiTargets": [
-        "Vendor submissions",
-        "Checks passed"
-      ]
+      "uiTargets": ["Vendor submissions", "Checks passed"]
     },
     {
       "id": "click-convert",
       "title": "Click Convert on that row",
       "summary": "Click Convert. The page Convert a vendor submission shows the From facts (Vendor, Sent) and the vendor's file.",
-      "uiTargets": [
-        "Convert",
-        "Convert a vendor submission"
-      ]
+      "uiTargets": ["Convert", "Convert a vendor submission"]
     },
     {
       "id": "enter-lines",
       "title": "Enter the quoted lines",
       "summary": "Type the lines exactly as when entering a quotation: tick quoted lines, set Quantity, Unit price, Tax code and Description. Vendor and file come from the submission.",
-      "uiTargets": [
-        "From",
-        "Line items",
-        "Quantity",
-        "Unit price",
-        "Tax code"
-      ]
+      "uiTargets": ["From", "Line items", "Quantity", "Unit price", "Tax code"]
     },
     {
       "id": "convert-to-quotation",
       "title": "Click Convert to quotation",
       "summary": "Click Convert to quotation. Redirect to ?quoted=1 with \"The quotation was recorded.\" The submission leaves the waiting list.",
-      "uiTargets": [
-        "Convert to quotation"
-      ]
+      "uiTargets": ["Convert to quotation"]
     }
   ],
   "outcome": {

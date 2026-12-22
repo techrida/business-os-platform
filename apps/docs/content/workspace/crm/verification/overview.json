@@ -13,7 +13,15 @@
     "sidebarPath": "CRM → Customers → Verification",
     "permissions": ["verification.read"],
     "prerequisites": [],
-    "keywords": ["KYB", "verification", "documents", "customer verification", "vendor verification", "checklist", "review"],
+    "keywords": [
+      "KYB",
+      "verification",
+      "documents",
+      "customer verification",
+      "vendor verification",
+      "checklist",
+      "review"
+    ],
     "lastVerified": "2026-12-21",
     "order": 70,
     "status": "published",
@@ -25,25 +33,117 @@
     "connectsTo": "Customers, Vendors, Customer Portal invites, and directly the KYB checklist on each customer or vendor record."
   },
   "stateFlow": [
-    { "label": "Draft", "tone": "neutral", "branch": "main", "note": "Case opened; upload and replace checklist documents." },
-    { "label": "Awaiting review", "tone": "info", "branch": "main", "note": "Submitted; documents lock and appear in the default queue." },
-    { "label": "Verified", "tone": "success", "branch": "main", "note": "Approved; customer portal invites unlock and identity fields lock." },
-    { "label": "Rejected", "tone": "error", "branch": "exception", "note": "Returned for changes; attaching or replacing a file reopens it as Draft." },
-    { "label": "Expired", "tone": "warning", "branch": "exception", "note": "Approval no longer current; reopen from the customer Verification card." },
-    { "label": "Withdrawn", "tone": "neutral", "branch": "exception", "note": "Terminal; party was discarded before KYB finished, files stay on record." },
-    { "label": "Checklist item: Missing", "tone": "neutral", "branch": "main", "note": "No clean file attached yet." },
-    { "label": "Checklist item: Pending", "tone": "info", "branch": "main", "note": "File attached and awaiting document review." },
-    { "label": "Checklist item: Accepted", "tone": "success", "branch": "main", "note": "Reviewer approved the individual document." },
-    { "label": "Checklist item: Rejected", "tone": "error", "branch": "exception", "note": "Reviewer refused the file with a reason; replace to continue." }
+    {
+      "label": "Draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Case opened; upload and replace checklist documents."
+    },
+    {
+      "label": "Awaiting review",
+      "tone": "info",
+      "branch": "main",
+      "note": "Submitted; documents lock and appear in the default queue."
+    },
+    {
+      "label": "Verified",
+      "tone": "success",
+      "branch": "main",
+      "note": "Approved; customer portal invites unlock and identity fields lock."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Returned for changes; attaching or replacing a file reopens it as Draft."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Approval no longer current; reopen from the customer Verification card."
+    },
+    {
+      "label": "Withdrawn",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Terminal; party was discarded before KYB finished, files stay on record."
+    },
+    {
+      "label": "Checklist item: Missing",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "No clean file attached yet."
+    },
+    {
+      "label": "Checklist item: Pending",
+      "tone": "info",
+      "branch": "main",
+      "note": "File attached and awaiting document review."
+    },
+    {
+      "label": "Checklist item: Accepted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Reviewer approved the individual document."
+    },
+    {
+      "label": "Checklist item: Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Reviewer refused the file with a reason; replace to continue."
+    }
   ],
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Opens cases, uploads and replaces documents, and submits for review on own-scope customers." },
-    { "role": "pmo", "view": true, "create": false, "approve": true, "note": "Reviews documents and decides customer verification cases." },
-    { "role": "finance", "view": true, "create": false, "approve": false, "note": "Reads all cases for credit and trading context." },
-    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads all cases." },
-    { "role": "accountant", "view": true, "create": false, "approve": false, "note": "Reads all cases." },
-    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Prepares and reads vendor cases; does not decide them." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to customer and vendor cases, including review decisions." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Opens cases, uploads and replaces documents, and submits for review on own-scope customers."
+    },
+    {
+      "role": "pmo",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Reviews documents and decides customer verification cases."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all cases for credit and trading context."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all cases."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads all cases."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Prepares and reads vendor cases; does not decide them."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access to customer and vendor cases, including review decisions."
+    }
   ],
   "makerCheckerNote": "Preparing a case (customer write or vendor write) and deciding it (verification.review, held by PMO and Founder by default) are separate grants. Procurement can read and prepare vendor cases but cannot approve or reject them.",
   "keyRules": [

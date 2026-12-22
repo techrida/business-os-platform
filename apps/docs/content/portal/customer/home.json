@@ -7,17 +7,12 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/",
     "sidebarPath": "Home",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Customer Portal with your company account."
-    ],
+    "prerequisites": ["You are signed in to the Customer Portal with your company account."],
     "keywords": [
       "customer portal",
       "home",

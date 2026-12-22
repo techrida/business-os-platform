@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/attendance/imports",
     "sidebarPath": "Work → Attendance → All → Imports",
-    "permissions": [
-      "attendance.raw.read",
-      "attendance.import"
-    ],
+    "permissions": ["attendance.raw.read", "attendance.import"],
     "prerequisites": [
       "You hold attendance.raw.read and attendance.import.",
       "An active device and its device-user mappings are set up in Settings → People → Attendance.",
@@ -46,45 +40,25 @@
       "id": "choose-device-format",
       "title": "Open Imports and choose the device and file format",
       "summary": "Go to Work → Attendance → All → Imports. In the Upload file panel pick the Device and the File format: ZKTeco attendance log (.dat) or CSV (device_user_id, punched_at).",
-      "uiTargets": [
-        "Work → Attendance",
-        "All",
-        "Imports",
-        "Device",
-        "File format"
-      ]
+      "uiTargets": ["Work → Attendance", "All", "Imports", "Device", "File format"]
     },
     {
       "id": "upload-file",
       "title": "Choose or drop the file",
       "summary": "Pick the device export file or drop it onto the File area. The upload starts automatically once device, format, and file are present. Files over 2 MB are refused with a split-and-upload message.",
-      "uiTargets": [
-        "File",
-        "or drop the file here",
-        "Uploading…"
-      ]
+      "uiTargets": ["File", "or drop the file here", "Uploading…"]
     },
     {
       "id": "review-preview",
       "title": "Review the preview counts and lines",
       "summary": "The import page opens at /attendance/imports/[id]. Check New, Duplicate, and Invalid counts, then scan the Preview table (first 200 punches) and the Invalid lines table for bad timestamp, future time, unknown device, or bad format problems.",
-      "uiTargets": [
-        "New",
-        "Duplicate",
-        "Invalid",
-        "Preview",
-        "Invalid lines"
-      ]
+      "uiTargets": ["New", "Duplicate", "Invalid", "Preview", "Invalid lines"]
     },
     {
       "id": "commit-or-discard",
       "title": "Commit the new punches or discard the preview",
       "summary": "Click Commit to add the new punches; duplicates are skipped and invalid lines go to the error queue. Click Discard instead to clear the preview without adding anything. After commit the page shows Committed on and the rows Digest, or says no new punches were added.",
-      "uiTargets": [
-        "Commit",
-        "Discard",
-        "Digest"
-      ],
+      "uiTargets": ["Commit", "Discard", "Digest"],
       "callout": {
         "tone": "info",
         "title": "Only new rows are added",
@@ -95,13 +69,7 @@
       "id": "handle-error-lines",
       "title": "Resolve or ignore unreadable lines",
       "summary": "After commit, the Error queue lists each open line with its problem. Click Resolve (a corrected file will carry the punch) or Ignore, write a note up to 1,000 characters, and click Save. The handled line becomes final and shows the note.",
-      "uiTargets": [
-        "Error queue",
-        "Resolve",
-        "Ignore",
-        "Note",
-        "Save"
-      ]
+      "uiTargets": ["Error queue", "Resolve", "Ignore", "Note", "Save"]
     }
   ],
   "outcome": {

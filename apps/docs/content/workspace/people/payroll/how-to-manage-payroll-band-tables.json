@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 3,
     "appRoute": "/payroll/tables",
     "sidebarPath": "People → Payroll → Salary setup → Tables",
-    "permissions": [
-      "payroll.config.write",
-      "payroll.run.read"
-    ],
+    "permissions": ["payroll.config.write", "payroll.run.read"],
     "prerequisites": [
       "Your account holds payroll.config.write to save tables; payroll.run.read can view them.",
       "You know the effective date and slabs signed off by the company's accountant."
@@ -58,27 +51,13 @@
       "id": "create-a-band-table",
       "title": "Click New band table and enter the key and start date",
       "summary": "Click New band table. Enter Key (lowercase letters, digits, and underscore, for example income_tax), Starts on (defaults to today in Kathmandu), and optional Applies to lines written as name = value. Leave Applies to empty for everyone, or narrow it with a dimension such as province = Bagmati.",
-      "uiTargets": [
-        "New band table",
-        "Key",
-        "Starts on",
-        "Applies to",
-        "Save table"
-      ]
+      "uiTargets": ["New band table", "Key", "Starts on", "Applies to", "Save table"]
     },
     {
       "id": "fill-the-bands",
       "title": "Fill the band rows and click Save table",
       "summary": "For each slab enter From, To (leave blank on the last band for No limit), Rate %, and Fixed. Use Add band to add rows and Remove to drop extra ones. Bands must start at 0 or more, each To must be above From, Rate % must be at most 100, Fixed must be 0 or more, only the last band may have no upper limit, and each band must start where the previous band ends.",
-      "uiTargets": [
-        "From",
-        "To",
-        "Rate %",
-        "Fixed",
-        "Add band",
-        "Remove",
-        "Save table"
-      ],
+      "uiTargets": ["From", "To", "Rate %", "Fixed", "Add band", "Remove", "Save table"],
       "callout": {
         "tone": "info",
         "title": "How band() calculates",
@@ -89,13 +68,7 @@
       "id": "save-a-new-version",
       "title": "Click New version on an open table to change slabs from a later date",
       "summary": "On a row whose To is Open, click New version. Key stays fixed; choose a later Starts on and edit the bands. Saving ends the previous version for the same key and Applies to on the new start date. A new table cannot start on or before the latest version of the same key and dimension, and cannot take effect on a date covered by a locked payroll run.",
-      "uiTargets": [
-        "New version",
-        "Key",
-        "Starts on",
-        "Bands",
-        "Save table"
-      ]
+      "uiTargets": ["New version", "Key", "Starts on", "Bands", "Save table"]
     }
   ],
   "outcome": {

@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]/uat",
     "sidebarPath": "Projects → Project → UAT",
-    "permissions": [
-      "uat.write"
-    ],
+    "permissions": ["uat.write"],
     "prerequisites": [
       "The package has observations recorded by the customer sign-off (accept with observations or reject).",
       "You hold UAT write access on an open project."
@@ -42,28 +36,19 @@
       "id": "find-open-observation",
       "title": "Find an open observation in the Observations table",
       "summary": "On the package panel review the Observations table. Rows show Severity, Description, Status with an Open or blocking badge, Attachments and an Actions column for users with UAT write access.",
-      "uiTargets": [
-        "Observations",
-        "Open",
-        "Blocks closure and UAT billing"
-      ]
+      "uiTargets": ["Observations", "Open", "Blocks closure and UAT billing"]
     },
     {
       "id": "mark-fixed",
       "title": "Click Mark fixed on an open observation",
       "summary": "After fixing the issue click Mark fixed. The toast says \"Observation marked fixed.\" and the status moves from Open to Fixed. The action is available only on open rows.",
-      "uiTargets": [
-        "Mark fixed"
-      ]
+      "uiTargets": ["Mark fixed"]
     },
     {
       "id": "close-observation",
       "title": "Click Close observation and confirm",
       "summary": "On an open or fixed row click Close observation. Confirm the Close observation? dialog (\"This observation will be marked closed.\") with Close observation. The toast says \"Observation closed.\" and the status becomes Closed.",
-      "uiTargets": [
-        "Close observation",
-        "Close observation?"
-      ],
+      "uiTargets": ["Close observation", "Close observation?"],
       "callout": {
         "tone": "warning",
         "title": "Critical open findings block",
@@ -74,10 +59,7 @@
       "id": "review-waived-status",
       "title": "Review waived observations and the approval timeline",
       "summary": "A waived observation shows the Waiver badge and approval timeline in the Status column. Once no observation blocks, the blocking badge disappears from the row and package.",
-      "uiTargets": [
-        "Waiver",
-        "Status"
-      ]
+      "uiTargets": ["Waiver", "Status"]
     }
   ],
   "outcome": {

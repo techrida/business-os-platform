@@ -15,7 +15,15 @@
     "prerequisites": [
       "You are signed in with permission to manage performance settings (Founder or HR)."
     ],
-    "keywords": ["performance review", "review template", "rating scale", "goals", "review questions", "version", "published"],
+    "keywords": [
+      "performance review",
+      "review template",
+      "rating scale",
+      "goals",
+      "review questions",
+      "version",
+      "published"
+    ],
     "lastVerified": "2026-12-21",
     "order": 429,
     "status": "published",
@@ -28,15 +36,53 @@
     "connectsTo": "Performance review cycles, employee reviews, and people records."
   },
   "stateFlow": [
-    { "label": "Draft version", "tone": "info", "branch": "main", "note": "Editable; can be saved until ready." },
-    { "label": "Published version", "tone": "success", "branch": "main", "note": "Read-only; used by review cycles." },
-    { "label": "New version draft", "tone": "neutral", "branch": "main", "note": "Created from a published version; does not change the live one." },
-    { "label": "Earlier versions", "tone": "neutral", "branch": "main", "note": "Listed with status and published date." }
+    {
+      "label": "Draft version",
+      "tone": "info",
+      "branch": "main",
+      "note": "Editable; can be saved until ready."
+    },
+    {
+      "label": "Published version",
+      "tone": "success",
+      "branch": "main",
+      "note": "Read-only; used by review cycles."
+    },
+    {
+      "label": "New version draft",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Created from a published version; does not change the live one."
+    },
+    {
+      "label": "Earlier versions",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Listed with status and published date."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can create templates, edit drafts, and publish versions." },
-    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Maintains templates with performance management permission." },
-    { "role": "management", "view": true, "create": false, "approve": false, "note": "Managers answer sections in reviews built from these templates." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can create templates, edit drafts, and publish versions."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maintains templates with performance management permission."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Managers answer sections in reviews built from these templates."
+    }
   ],
   "keyRules": [
     {

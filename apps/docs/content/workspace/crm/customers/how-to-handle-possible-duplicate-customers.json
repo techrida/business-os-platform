@@ -26,13 +26,21 @@
       "id": "check-duplicate-badges",
       "title": "Look for Possible duplicate badges on the Customers list",
       "summary": "Open **CRM → Customers**. A row marked **Possible duplicate** shares a PAN (Permanent Account Number) or VAT (Value Added Tax) number, or a name, with another customer in the list. When any row is flagged, the page shows the alert **Some organizations may be the same company**.",
-      "uiTargets": ["CRM → Customers", "Possible duplicate", "Some organizations may be the same company"]
+      "uiTargets": [
+        "CRM → Customers",
+        "Possible duplicate",
+        "Some organizations may be the same company"
+      ]
     },
     {
       "id": "open-merged-record-if-needed",
       "title": "Follow a merged record to the surviving customer",
       "summary": "Rows merged away show a neutral **Merged** badge. Opening one shows the banner **This record was merged into another customer.** Click **Open the customer it was merged into** to work on the surviving record.",
-      "uiTargets": ["Merged", "This record was merged into another customer.", "Open the customer it was merged into"]
+      "uiTargets": [
+        "Merged",
+        "This record was merged into another customer.",
+        "Open the customer it was merged into"
+      ]
     },
     {
       "id": "create-anyway-with-reason",

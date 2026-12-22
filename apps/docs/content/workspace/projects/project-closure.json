@@ -7,17 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/closure",
     "sidebarPath": "Projects → Project → Closure",
-    "permissions": [
-      "project.close"
-    ],
+    "permissions": ["project.close"],
     "prerequisites": [
       "The project is in UAT status.",
       "You are the assigned Project Manager and hold project.close access to verify items and complete the project."

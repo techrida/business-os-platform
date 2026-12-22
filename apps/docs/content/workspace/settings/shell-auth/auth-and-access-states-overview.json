@@ -12,10 +12,18 @@
     "appRoute": "/auth/login",
     "sidebarPath": "Sign-in and access pages",
     "permissions": [],
-    "prerequisites": [
-      "You are using the Business OS Workspace address in a browser."
+    "prerequisites": ["You are using the Business OS Workspace address in a browser."],
+    "keywords": [
+      "sign in",
+      "sign out",
+      "identity provider",
+      "ZITADEL",
+      "no access",
+      "staff only",
+      "offline",
+      "session unavailable",
+      "error code"
     ],
-    "keywords": ["sign in", "sign out", "identity provider", "ZITADEL", "no access", "staff only", "offline", "session unavailable", "error code"],
     "lastVerified": "2026-12-21",
     "order": 466,
     "status": "published",
@@ -28,17 +36,65 @@
     "connectsTo": "The identity provider, Staff Workspace roles and permissions, and the offline page served by the service worker."
   },
   "stateFlow": [
-    { "label": "No session", "tone": "neutral", "branch": "main", "note": "Redirected to /auth/login with the requested path preserved." },
-    { "label": "Signing in", "tone": "info", "branch": "main", "note": "Sent to the identity provider and returned to the requested page." },
-    { "label": "Signed in", "tone": "success", "branch": "main", "note": "Staff account with roles enters the Workspace." },
-    { "label": "No roles", "tone": "warning", "branch": "exception", "note": "/no-access explains an administrator must grant a role." },
-    { "label": "Non-staff account", "tone": "warning", "branch": "exception", "note": "/staff-only explains the staff Workspace is for the team." },
-    { "label": "Offline or unavailable", "tone": "error", "branch": "exception", "note": "/offline retries on reconnect; Session check temporarily unavailable offers Retry." }
+    {
+      "label": "No session",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "Redirected to /auth/login with the requested path preserved."
+    },
+    {
+      "label": "Signing in",
+      "tone": "info",
+      "branch": "main",
+      "note": "Sent to the identity provider and returned to the requested page."
+    },
+    {
+      "label": "Signed in",
+      "tone": "success",
+      "branch": "main",
+      "note": "Staff account with roles enters the Workspace."
+    },
+    {
+      "label": "No roles",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "/no-access explains an administrator must grant a role."
+    },
+    {
+      "label": "Non-staff account",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "/staff-only explains the staff Workspace is for the team."
+    },
+    {
+      "label": "Offline or unavailable",
+      "tone": "error",
+      "branch": "exception",
+      "note": "/offline retries on reconnect; Session check temporarily unavailable offers Retry."
+    }
   ],
   "roleMatrix": [
-    { "role": "all-staff", "view": true, "create": false, "approve": false, "note": "Signed-in staff with at least one role enter the Workspace." },
-    { "role": "customer_admin", "view": false, "create": false, "approve": false, "note": "Customer accounts are routed to /staff-only if they open the staff Workspace." },
-    { "role": "vendor_user", "view": false, "create": false, "approve": false, "note": "Vendor accounts are routed to /staff-only if they open the staff Workspace." }
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Signed-in staff with at least one role enter the Workspace."
+    },
+    {
+      "role": "customer_admin",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Customer accounts are routed to /staff-only if they open the staff Workspace."
+    },
+    {
+      "role": "vendor_user",
+      "view": false,
+      "create": false,
+      "approve": false,
+      "note": "Vendor accounts are routed to /staff-only if they open the staff Workspace."
+    }
   ],
   "keyRules": [
     {

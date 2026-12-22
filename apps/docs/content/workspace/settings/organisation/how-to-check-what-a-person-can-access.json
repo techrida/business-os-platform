@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/access/check",
     "sidebarPath": "Settings → Organisation → Access",
-    "permissions": [
-      "admin.roles.read"
-    ],
+    "permissions": ["admin.roles.read"],
     "prerequisites": [
       "Your roles include access read permission.",
       "You opened Settings → Organisation → Access and switched to the Check a person tab."
@@ -41,30 +35,19 @@
       "id": "open-check-person",
       "title": "Open Access and switch to Check a person",
       "summary": "On Settings → Organisation → Access click the Check a person tab. You can also open /settings/access/check directly.",
-      "uiTargets": [
-        "Check a person"
-      ]
+      "uiTargets": ["Check a person"]
     },
     {
       "id": "pick-person",
       "title": "Pick the person by name or email",
       "summary": "Search for the colleague by name or email and select them. The report is read-only and writes nothing.",
-      "uiTargets": [
-        "Check a person"
-      ]
+      "uiTargets": ["Check a person"]
     },
     {
       "id": "read-report",
       "title": "Read the report and follow Change this if needed",
       "summary": "Review the table (or mobile cards) with columns Area, Can see, Can also, Can assign to and Why. The Why column explains which role or department rule grants the access. Click Change this for {area} to jump to the editor if you hold write access.",
-      "uiTargets": [
-        "Area",
-        "Can see",
-        "Can also",
-        "Can assign to",
-        "Why",
-        "Change this for {area}"
-      ]
+      "uiTargets": ["Area", "Can see", "Can also", "Can assign to", "Why", "Change this for {area}"]
     }
   ],
   "outcome": {

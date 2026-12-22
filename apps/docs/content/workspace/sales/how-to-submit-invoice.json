@@ -16,7 +16,14 @@
       "The invoice is a tax invoice, credit note or debit note in Draft or Returned status.",
       "You hold invoice.submit (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["submit invoice", "approval", "Inbox", "awaiting approval", "resubmit", "returned invoice"],
+    "keywords": [
+      "submit invoice",
+      "approval",
+      "Inbox",
+      "awaiting approval",
+      "resubmit",
+      "returned invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 22,
     "status": "published",

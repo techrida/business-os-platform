@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/departments",
     "sidebarPath": "Settings → Organisation → Departments",
-    "permissions": [
-      "admin.roles.write"
-    ],
+    "permissions": ["admin.roles.write"],
     "prerequisites": [
       "Your roles include the live access write permission; otherwise the page is read-only.",
       "You know the department name and who should lead or join it."
@@ -42,42 +36,25 @@
       "id": "open-departments",
       "title": "Open Departments and click + New department",
       "summary": "Go to Settings → Organisation → Departments and select + New department in the header.",
-      "uiTargets": [
-        "Settings → Organisation → Departments",
-        "+ New department"
-      ]
+      "uiTargets": ["Settings → Organisation → Departments", "+ New department"]
     },
     {
       "id": "create-department",
       "title": "Enter Name and optionally pick a Head",
       "summary": "In the New department dialog enter the Name and optionally choose a Head (placeholder No head; hint \"The head sees all of this department's work.\"). Submit to create it; the toast reports \"{name} created.\".",
-      "uiTargets": [
-        "Name",
-        "Head",
-        "No head"
-      ]
+      "uiTargets": ["Name", "Head", "No head"]
     },
     {
       "id": "manage-people",
       "title": "Open the department and manage its people",
       "summary": "Click the department name to open its detail page. In the People panel use Add people to move someone in, set the Department head, set each member's Level or job title, or remove a person.",
-      "uiTargets": [
-        "People",
-        "Add people",
-        "Department head",
-        "Level",
-        "Search members"
-      ]
+      "uiTargets": ["People", "Add people", "Department head", "Level", "Search members"]
     },
     {
       "id": "rename-retire-restore",
       "title": "Rename, Retire or Restore from the department header",
       "summary": "Use Rename (dialog Rename {name}) to change the name, Retire to close the department and choose where members go (an active department or no department), or Restore to bring a retired department back.",
-      "uiTargets": [
-        "Rename",
-        "Retire",
-        "Restore"
-      ],
+      "uiTargets": ["Rename", "Retire", "Restore"],
       "callout": {
         "tone": "warning",
         "title": "Retiring asks about members",

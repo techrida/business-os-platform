@@ -16,7 +16,14 @@
       "You have verification review access and the customer case is Awaiting review with no review block.",
       "The checklist item is Pending, the policy uses document review, and the file passed its scan and is unexpired."
     ],
-    "keywords": ["KYB", "review document", "approve document", "reject document", "checklist", "rejection reason"],
+    "keywords": [
+      "KYB",
+      "review document",
+      "approve document",
+      "reject document",
+      "checklist",
+      "rejection reason"
+    ],
     "lastVerified": "2026-12-21",
     "order": 73,
     "status": "published",

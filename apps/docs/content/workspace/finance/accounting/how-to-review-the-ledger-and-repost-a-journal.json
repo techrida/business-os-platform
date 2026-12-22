@@ -16,7 +16,16 @@
       "Your roles include journal read access; reposting also needs books management permission.",
       "A fiscal year with periods exists and journals have been posted."
     ],
-    "keywords": ["account ledger", "general ledger", "drill down", "journal detail", "repost", "revision", "export CSV", "NPR"],
+    "keywords": [
+      "account ledger",
+      "general ledger",
+      "drill down",
+      "journal detail",
+      "repost",
+      "revision",
+      "export CSV",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 131,
     "status": "published",
@@ -28,13 +37,29 @@
       "id": "open-journals",
       "title": "Open Finance → Ledger → Journals and filter",
       "summary": "Go to /accounting/journals. Set optional From and To dates and Number starts with, then click Filter. The table shows Date, Journal, Type, Source, Memo and NPR; a superseded journal is marked \"· superseded\". Click Export CSV to download the filtered range.",
-      "uiTargets": ["Finance → Ledger → Journals", "From", "To", "Number starts with", "Filter", "Export CSV"]
+      "uiTargets": [
+        "Finance → Ledger → Journals",
+        "From",
+        "To",
+        "Number starts with",
+        "Filter",
+        "Export CSV"
+      ]
     },
     {
       "id": "open-journal-detail",
       "title": "Click a journal number to open its detail",
       "summary": "The Journal page shows Date, Period, Type, Source, Memo and Total NPR, plus Open source when a source document exists. The lines table shows Account, Memo, Debit NPR, Credit NPR, Party, Project and Cost centre. Employee details are hidden when a line carries an employee id.",
-      "uiTargets": ["Journal", "Open source", "Account", "Debit NPR", "Credit NPR", "Party", "Project", "Cost centre"]
+      "uiTargets": [
+        "Journal",
+        "Open source",
+        "Account",
+        "Debit NPR",
+        "Credit NPR",
+        "Party",
+        "Project",
+        "Cost centre"
+      ]
     },
     {
       "id": "open-account-ledger",

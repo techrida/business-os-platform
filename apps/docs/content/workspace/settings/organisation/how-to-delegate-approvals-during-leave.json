@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/workflows",
     "sidebarPath": "Settings → Organisation → Approval workflows",
-    "permissions": [
-      "approvals.delegations.write"
-    ],
+    "permissions": ["approvals.delegations.write"],
     "prerequisites": [
       "You hold the approval delegations write permission.",
       "You know who is handing over, who is taking over, and the start and end times (Nepal time)."
@@ -40,18 +35,13 @@
       "id": "open-delegations",
       "title": "Jump to Delegations",
       "summary": "On Approval workflows use the On this page jump navigation to Delegations. The section explains that a delegation lets one person act for another for a period, such as during leave, and revoking keeps the record in the audit trail.",
-      "uiTargets": [
-        "Delegations"
-      ]
+      "uiTargets": ["Delegations"]
     },
     {
       "id": "choose-people",
       "title": "Choose Handing over (from) and Taking over (to)",
       "summary": "In the New delegation panel pick the person handing over and the person taking over. They must be two different people.",
-      "uiTargets": [
-        "Handing over (from)",
-        "Taking over (to)"
-      ],
+      "uiTargets": ["Handing over (from)", "Taking over (to)"],
       "callout": {
         "tone": "info",
         "title": "Nepal time",
@@ -75,9 +65,7 @@
       "id": "revoke-delegation",
       "title": "Revoke a delegation early when needed",
       "summary": "In the active delegations table find the row and click Revoke, then confirm. The record stays in the audit trail; it just stops counting. Success reports \"Delegation revoked.\".",
-      "uiTargets": [
-        "Revoke"
-      ],
+      "uiTargets": ["Revoke"],
       "callout": {
         "tone": "warning",
         "title": "Revoking stops cover immediately",

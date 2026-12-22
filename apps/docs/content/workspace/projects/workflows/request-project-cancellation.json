@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects → Project → Overview",
-    "permissions": [
-      "project.hold"
-    ],
+    "permissions": ["project.hold"],
     "prerequisites": [
       "The project is in Draft, Planned, Active, On Hold or Awaiting Customer status.",
       "You hold project.hold access and know the cancellation reason."
@@ -41,25 +35,19 @@
       "id": "click-request-cancellation",
       "title": "Click Request Cancellation",
       "summary": "On the project Overview action bar click Request Cancellation. The button appears only in statuses that allow a cancellation request and for users with hold access.",
-      "uiTargets": [
-        "Request Cancellation"
-      ]
+      "uiTargets": ["Request Cancellation"]
     },
     {
       "id": "enter-reason",
       "title": "Enter the cancellation reason",
       "summary": "The dialog is titled Request Cancellation and explains \"The project will be cancelled only after approval.\" Enter a required Reason of up to 2,000 characters.",
-      "uiTargets": [
-        "Reason"
-      ]
+      "uiTargets": ["Reason"]
     },
     {
       "id": "submit-request",
       "title": "Click Request Cancellation to submit",
       "summary": "Confirm the dialog. The toast says \"Cancellation requested for approval\" and an approval request of type project_cancellation is raised.",
-      "uiTargets": [
-        "Request Cancellation"
-      ],
+      "uiTargets": ["Request Cancellation"],
       "callout": {
         "tone": "warning",
         "title": "Status stays unchanged",

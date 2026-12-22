@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/procurement/rfqs/[id]/quotations/new",
     "sidebarPath": "Purchasing → RFQs → Enter a quotation",
-    "permissions": [
-      "procurement.sourcing"
-    ],
+    "permissions": ["procurement.sourcing"],
     "prerequisites": [
       "You hold procurement.sourcing.",
       "The RFQ is Open and its deadline has not passed.",
@@ -43,10 +38,7 @@
       "id": "click-enter-quotation",
       "title": "Click Enter a quotation",
       "summary": "On the open RFQ click Enter a quotation in the header (or Record a revision on a non-recommended quotation row).",
-      "uiTargets": [
-        "Enter a quotation",
-        "Record a revision"
-      ]
+      "uiTargets": ["Enter a quotation", "Record a revision"]
     },
     {
       "id": "fill-quotation-details",
@@ -66,13 +58,7 @@
       "id": "fill-line-items",
       "title": "Tick quoted lines and set quantity, unit price, tax code and description",
       "summary": "In Line items tick each purchase request line the vendor quoted, adjust Quantity, Unit price, Tax code and Description (prefilled from the request), and untick lines not quoted.",
-      "uiTargets": [
-        "Line items",
-        "Quantity",
-        "Unit price",
-        "Tax code",
-        "Description"
-      ],
+      "uiTargets": ["Line items", "Quantity", "Unit price", "Tax code", "Description"],
       "callout": {
         "tone": "info",
         "title": "VAT and NPR conversion",
@@ -83,10 +69,7 @@
       "id": "record-quotation",
       "title": "Click Record quotation",
       "summary": "Click Record quotation (or Convert to quotation in convert mode). Redirect to /procurement/rfqs/{id}?quoted=1 with \"The quotation was recorded.\" For a revision the notice is \"The revised quotation was recorded. The earlier one is kept, read-only.\"",
-      "uiTargets": [
-        "Record quotation",
-        "Convert to quotation"
-      ]
+      "uiTargets": ["Record quotation", "Convert to quotation"]
     }
   ],
   "outcome": {

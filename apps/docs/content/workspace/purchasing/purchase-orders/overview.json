@@ -10,13 +10,7 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder",
-      "accountant",
-      "finance",
-      "warehouse"
-    ],
+    "roles": ["procurement", "founder", "accountant", "finance", "warehouse"],
     "estimatedMinutes": 5,
     "appRoute": "/procurement/orders",
     "sidebarPath": "Purchasing → Purchase orders",

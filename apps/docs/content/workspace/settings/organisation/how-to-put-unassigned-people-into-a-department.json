@@ -7,28 +7,16 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/departments/unassigned",
     "sidebarPath": "Settings → Organisation → Departments",
-    "permissions": [
-      "admin.roles.write"
-    ],
+    "permissions": ["admin.roles.write"],
     "prerequisites": [
       "Your roles include the live access write permission.",
       "At least one active person has no department."
     ],
-    "keywords": [
-      "unassigned",
-      "no department",
-      "add to department",
-      "people",
-      "department"
-    ],
+    "keywords": ["unassigned", "no department", "add to department", "people", "department"],
     "lastVerified": "2026-12-21",
     "order": 22,
     "status": "published",
@@ -40,27 +28,19 @@
       "id": "open-unassigned",
       "title": "Open the No department page",
       "summary": "On Departments click the No department row, shown when unassigned people exist (or open /settings/departments/unassigned directly). The page lists active people who are not in any department yet.",
-      "uiTargets": [
-        "No department"
-      ]
+      "uiTargets": ["No department"]
     },
     {
       "id": "find-person",
       "title": "Find the person with Search people",
       "summary": "Use Search people (placeholder Search name or email) to locate the colleague's card, then click Add to department.",
-      "uiTargets": [
-        "Search people",
-        "Add to department"
-      ]
+      "uiTargets": ["Search people", "Add to department"]
     },
     {
       "id": "choose-department",
       "title": "Pick a Department and confirm the review",
       "summary": "In the Department select choose a department from the prompt Choose a department, review the access changes dialog, and save. If access changed meanwhile, reload using the stale notice.",
-      "uiTargets": [
-        "Department",
-        "Choose a department"
-      ],
+      "uiTargets": ["Department", "Choose a department"],
       "callout": {
         "tone": "warning",
         "title": "Review before saving",

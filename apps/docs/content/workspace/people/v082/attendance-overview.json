@@ -7,12 +7,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/attendance",
     "sidebarPath": "Work → Attendance",

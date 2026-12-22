@@ -70,15 +70,7 @@
       "id": "map-device-users",
       "title": "Map device users to employees",
       "summary": "In Device users click Map user, or Map on an unmapped row. Choose Device (All devices or one active device), enter Device user id, choose Employee, From, and optional To, then click Save. Use Edit on a mapping to change Employee, From or To.",
-      "uiTargets": [
-        "Map user",
-        "Device",
-        "Device user id",
-        "Employee",
-        "From",
-        "To",
-        "Save"
-      ],
+      "uiTargets": ["Map user", "Device", "Device user id", "Employee", "From", "To", "Save"],
       "callout": {
         "tone": "warning",
         "title": "Overlapping dates",
@@ -89,22 +81,13 @@
       "id": "set-consent-text",
       "title": "Set the web check-in consent text",
       "summary": "In Consent text enter the text shown before a person's first web check-in and click Save. Leave it empty to keep web check-in off; the panel then shows Web check-in is off. Changing the text asks everyone to agree again.",
-      "uiTargets": [
-        "Consent text",
-        "Save",
-        "Web check-in is off"
-      ]
+      "uiTargets": ["Consent text", "Save", "Web check-in is off"]
     },
     {
       "id": "save-check-in-rules",
       "title": "Choose photo and location rules",
       "summary": "In Check-in rules tick Ask for a photo and/or Ask for the location, then click Save. Until you save, the panel shows Default, please confirm. Photos and locations are only collected once retention is set for them under Settings → People → Retention.",
-      "uiTargets": [
-        "Ask for a photo",
-        "Ask for the location",
-        "Save",
-        "Default, please confirm"
-      ]
+      "uiTargets": ["Ask for a photo", "Ask for the location", "Save", "Default, please confirm"]
     }
   ],
   "outcome": {

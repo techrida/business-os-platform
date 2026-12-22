@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/days/[employeeId]/[date]",
     "sidebarPath": "Work → Attendance → Mine / Team / All",
-    "permissions": [
-      "attendance.read",
-      "attendance.correct"
-    ],
+    "permissions": ["attendance.read", "attendance.correct"],
     "prerequisites": [
       "You hold attendance.read for your own day, a direct report's day, or all employees.",
       "An attendance day exists for that employee and date."
@@ -46,11 +38,7 @@
       "id": "open-day",
       "title": "Open a day from any attendance view",
       "summary": "Click a date in your month grid, a name in the team table, or a cell in the company register. The day page opens at /attendance/days/[employeeId]/[date] and keeps the tab you came from.",
-      "uiTargets": [
-        "Month grid day",
-        "Team employee name",
-        "Register cell"
-      ]
+      "uiTargets": ["Month grid day", "Team employee name", "Register cell"]
     },
     {
       "id": "read-facts",
@@ -73,20 +61,13 @@
       "id": "read-timeline-punches",
       "title": "Review the punches timeline and source tables",
       "summary": "Punches lists each source newest first, including device punches, web check-ins, leave, and corrections. Check-ins adds time, direction, work mode, location, photo status, and note when web check-ins exist. Device punches lists the raw punch time, device, and punch type. Corrections links any correction requests for the day.",
-      "uiTargets": [
-        "Punches",
-        "Check-ins",
-        "Device punches",
-        "Corrections"
-      ]
+      "uiTargets": ["Punches", "Check-ins", "Device punches", "Corrections"]
     },
     {
       "id": "request-correction-from-day",
       "title": "Start a correction from a wrong day",
       "summary": "When you hold attendance.correct, click Request correction in the header. The form opens with the day and employee already filled in.",
-      "uiTargets": [
-        "Request correction"
-      ]
+      "uiTargets": ["Request correction"]
     }
   ],
   "outcome": {

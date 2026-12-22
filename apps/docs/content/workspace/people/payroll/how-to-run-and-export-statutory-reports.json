@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant",
-      "hr"
-    ],
+    "roles": ["founder", "finance", "accountant", "hr"],
     "estimatedMinutes": 3,
     "appRoute": "/payroll/reports",
     "sidebarPath": "People → Payroll → Statutory reports",
-    "permissions": [
-      "payroll.report.read",
-      "payroll.run.read"
-    ],
+    "permissions": ["payroll.report.read", "payroll.run.read"],
     "prerequisites": [
       "Your account holds payroll.report.read; otherwise the reports page returns 404.",
       "At least one locked payroll run exists. payroll.run.read is needed to list locked runs in the picker."
@@ -48,12 +40,7 @@
       "id": "open-statutory-reports",
       "title": "Open People → Payroll → Statutory reports",
       "summary": "Go to /payroll/reports. Without payroll.report.read the page returns 404. The page title is Statutory reports. The Report picker shows Report (six choices) and Run (locked runs up to 100, labelled Period (Regular or Off-cycle, version N); only listed if you also hold payroll.run.read).",
-      "uiTargets": [
-        "Statutory reports",
-        "Report",
-        "Run",
-        "Show"
-      ]
+      "uiTargets": ["Statutory reports", "Report", "Run", "Show"]
     },
     {
       "id": "choose-report-and-run",
@@ -88,9 +75,7 @@
       "id": "export-csv",
       "title": "Click Export CSV to download the report",
       "summary": "Click Export CSV in the report panel header. The file downloads as {key}-{runId}.csv, for example tds_on_salary-{runId}.csv, with UTF-8 CSV headers and the same columns and totals. Export needs payroll.report.read and records a payroll.report.exported audit event for the run with the report key and row count.",
-      "uiTargets": [
-        "Export CSV"
-      ]
+      "uiTargets": ["Export CSV"]
     }
   ],
   "outcome": {

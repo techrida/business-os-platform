@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/accounting/accounts",
     "sidebarPath": "Finance → Ledger → Chart of accounts",
-    "permissions": [
-      "gl.account.write"
-    ],
+    "permissions": ["gl.account.write"],
     "prerequisites": [
       "You are signed in to Workspace and your roles include changing the chart of accounts.",
       "You opened Finance → Ledger → Chart of accounts with the Accounts view selected."
@@ -43,18 +37,13 @@
       "id": "open-chart-of-accounts",
       "title": "Open Chart of accounts in the Accounts view",
       "summary": "Go to Finance → Ledger → Chart of accounts. Confirm the Accounts view toggle is selected; Add account is offered only in the tree view.",
-      "uiTargets": [
-        "Finance → Ledger → Chart of accounts",
-        "Accounts"
-      ]
+      "uiTargets": ["Finance → Ledger → Chart of accounts", "Accounts"]
     },
     {
       "id": "start-add-account",
       "title": "Click Add account",
       "summary": "Select Add account in the page header to open the account dialog. Its note explains that a change applies at once while the books are in setup, and later waits for another Finance person to approve it.",
-      "uiTargets": [
-        "Add account"
-      ],
+      "uiTargets": ["Add account"],
       "callout": {
         "tone": "info",
         "title": "Setup vs live books",
@@ -86,9 +75,7 @@
       "id": "save-account",
       "title": "Click Save",
       "summary": "Select Save in the dialog footer. A saved row appears in the tree, or under Waiting for approval when another Finance person must approve it first.",
-      "uiTargets": [
-        "Save"
-      ]
+      "uiTargets": ["Save"]
     }
   ],
   "outcome": {

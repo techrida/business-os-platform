@@ -7,20 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff",
-      "management",
-      "hr",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "hr", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/performance/reviews/[id]",
     "sidebarPath": "People → Performance → My reviews / Team / Cycles",
-    "permissions": [
-      "performance.read",
-      "performance.respond",
-      "performance.manage"
-    ],
+    "permissions": ["performance.read", "performance.respond", "performance.manage"],
     "prerequisites": [
       "You hold performance.read and are the employee, assigned manager, invited project feedback author, or HR with performance.manage.",
       "The review cycle is in a phase that allows your part (self-review, manager review, or moderation)."
@@ -48,31 +39,19 @@
       "id": "open-review",
       "title": "Open a review from My reviews, Team, or Cycles",
       "summary": "Open /performance and click Open on a review (Your turn marks the ones waiting on you), or open it from Team, a cycle's Reviews table, or the employee Performance tab.",
-      "uiTargets": [
-        "Open",
-        "Your turn"
-      ]
+      "uiTargets": ["Open", "Your turn"]
     },
     {
       "id": "write-self-review",
       "title": "Write and submit the self-review (employee)",
       "summary": "While the cycle is in Self-review and the review is Not started, the employee fills the Self-review form: choose a rating or write text for each question, then click Save for a draft or Submit to send it. The status becomes Self-review submitted.",
-      "uiTargets": [
-        "Self-review",
-        "Save",
-        "Submit"
-      ]
+      "uiTargets": ["Self-review", "Save", "Submit"]
     },
     {
       "id": "write-manager-evaluation",
       "title": "Write the manager evaluation and manager rating",
       "summary": "The assigned manager (or HR with performance.manage when the review has no manager) fills the Manager evaluation once the review is Not started or Self-review submitted and the cycle is writing. Answer each question, enter Manager rating, then Save or Submit. The status becomes Manager evaluation submitted.",
-      "uiTargets": [
-        "Manager evaluation",
-        "Manager rating",
-        "Save",
-        "Submit"
-      ],
+      "uiTargets": ["Manager evaluation", "Manager rating", "Save", "Submit"],
       "callout": {
         "tone": "info",
         "title": "Invite project feedback",
@@ -83,57 +62,31 @@
       "id": "pm-feedback",
       "title": "Give invited project manager feedback",
       "summary": "An invited project manager sees a Project manager feedback panel for their project and fills its draft form, then Save or Submit. Project managers can also add feedback up to the moderation phase.",
-      "uiTargets": [
-        "Project manager feedback",
-        "Save",
-        "Submit"
-      ]
+      "uiTargets": ["Project manager feedback", "Save", "Submit"]
     },
     {
       "id": "set-goals",
       "title": "Set and score goals when the template has goals",
       "summary": "When goals are enabled, the Goals panel shows goal rows with Goal, Measure, Target, Weight (%), status, and scores. The employee proposes goals and adds a Self score while Not started; the manager edits status (Proposed, Agreed, Dropped) and adds a Manager score while Not started or Self-review submitted. Click Add goal (up to 30) and Save goals.",
-      "uiTargets": [
-        "Goals",
-        "Add goal",
-        "Save goals",
-        "Self score",
-        "Manager score"
-      ]
+      "uiTargets": ["Goals", "Add goal", "Save goals", "Self score", "Manager score"]
     },
     {
       "id": "moderate",
       "title": "Moderate the final rating (HR)",
       "summary": "With performance.manage during Moderation or Released, the Moderation panel appears once the manager rating exists. Enter Final rating (leave it as it is to keep the manager's rating) and an optional Moderation note, then click Moderate. The status becomes Moderated.",
-      "uiTargets": [
-        "Moderation",
-        "Final rating",
-        "Moderation note",
-        "Moderate"
-      ]
+      "uiTargets": ["Moderation", "Final rating", "Moderation note", "Moderate"]
     },
     {
       "id": "release-acknowledge",
       "title": "Release the review and let the employee acknowledge",
       "summary": "With performance.manage, click Release on a Moderated review to make it visible to the employee. The employee then opens the released review, writes an optional Comment, ticks I disagree with this review when they disagree, and clicks Acknowledge.",
-      "uiTargets": [
-        "Release",
-        "Comment",
-        "I disagree with this review",
-        "Acknowledge"
-      ]
+      "uiTargets": ["Release", "Comment", "I disagree with this review", "Acknowledge"]
     },
     {
       "id": "finalise-addendum",
       "title": "Finalise or add an addendum (HR)",
       "summary": "With performance.manage, click Finalise on a Released or Acknowledged review; give a Reason when the review is not yet acknowledged. The status becomes Final and the content fingerprint (SHA-256) is shown. Add addendum opens a note dialog on Released, Acknowledged, or Final reviews and keeps the note beside the review.",
-      "uiTargets": [
-        "Finalise",
-        "Reason",
-        "Add addendum",
-        "Note",
-        "Content fingerprint (SHA-256)"
-      ]
+      "uiTargets": ["Finalise", "Reason", "Add addendum", "Note", "Content fingerprint (SHA-256)"]
     }
   ],
   "outcome": {

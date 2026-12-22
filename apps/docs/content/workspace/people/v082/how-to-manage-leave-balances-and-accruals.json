@@ -7,17 +7,10 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/leave/admin",
-    "permissions": [
-      "leave.read",
-      "leave.balance.adjust",
-      "leave.config.manage"
-    ],
+    "permissions": ["leave.read", "leave.balance.adjust", "leave.config.manage"],
     "prerequisites": [
       "You hold leave.read at scope all, or /leave/admin returns not found.",
       "At least one active leave type and a leave year exist in Settings → People → Leave types.",
@@ -45,23 +38,13 @@
       "id": "open-balances",
       "title": "Open Balances and choose the leave year",
       "summary": "Open /leave/admin (Balances tab). Select a Leave year and click Show. With no active leave type the page shows No active leave types and links to Settings → People → Leave types.",
-      "uiTargets": [
-        "Leave year",
-        "Show",
-        "Open leave types"
-      ]
+      "uiTargets": ["Leave year", "Show", "Open leave types"]
     },
     {
       "id": "open-employee-ledger",
       "title": "Open an employee's balance ledger",
       "summary": "Click an employee name in the matrix to open /leave/admin/[employeeId]. Check the balance cards and every ledger row with its signed days, running balance, and source.",
-      "uiTargets": [
-        "Employee",
-        "Balance ledger",
-        "Days",
-        "Balance",
-        "Source"
-      ]
+      "uiTargets": ["Employee", "Balance ledger", "Days", "Balance", "Source"]
     },
     {
       "id": "adjust-balance",
@@ -88,11 +71,7 @@
       "id": "run-accrual",
       "title": "Run accrual for a BS month or whole leave year",
       "summary": "With leave.config.manage, click Run accrual on /leave/admin or open /leave/admin/accrual-runs. In the dialog choose a Period: one of the last 12 whole BS months or a Whole leave year open for accrual. Click Run. The toast reports how many people were credited, and the new run appears in the runs table.",
-      "uiTargets": [
-        "Run accrual",
-        "Period",
-        "Run"
-      ]
+      "uiTargets": ["Run accrual", "Period", "Run"]
     }
   ],
   "outcome": {

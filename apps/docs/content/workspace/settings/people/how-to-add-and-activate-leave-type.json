@@ -16,7 +16,15 @@
       "You are signed in with permission to manage leave configuration.",
       "The leave year is open or ready to open so balances have a year to belong to."
     ],
-    "keywords": ["leave type", "accrual rule", "confirm rule", "activate leave", "paid leave", "BS month", "carry forward"],
+    "keywords": [
+      "leave type",
+      "accrual rule",
+      "confirm rule",
+      "activate leave",
+      "paid leave",
+      "BS month",
+      "carry forward"
+    ],
     "lastVerified": "2026-12-21",
     "order": 423,
     "status": "published",
@@ -34,7 +42,14 @@
       "id": "create-leave-type",
       "title": "Add the leave type",
       "summary": "Click Add leave type. Enter a unique Key and a Name, tick Paid leave if the type is paid, and tick Private: hide the type from colleagues if colleagues should not see it. Click Save.",
-      "uiTargets": ["Add leave type", "Key", "Name", "Paid leave", "Private: hide the type from colleagues", "Save"]
+      "uiTargets": [
+        "Add leave type",
+        "Key",
+        "Name",
+        "Paid leave",
+        "Private: hide the type from colleagues",
+        "Save"
+      ]
     },
     {
       "id": "open-leave-type-detail",
@@ -46,7 +61,18 @@
       "id": "add-leave-rule",
       "title": "Add the accrual rule",
       "summary": "In the Rules panel click Add rule. Fill From and optional To, choose How days are earned (No accrual, All at the start of the year, or Each BS month), and enter the days and caps. Set Only for and employment types if needed, tick the relevant flags, then click Save.",
-      "uiTargets": ["Rules", "Add rule", "From", "To", "How days are earned", "Half days allowed", "Allow a negative balance", "Count weekends and holidays", "Unpaid: deduct from pay", "Save"],
+      "uiTargets": [
+        "Rules",
+        "Add rule",
+        "From",
+        "To",
+        "How days are earned",
+        "Half days allowed",
+        "Allow a negative balance",
+        "Count weekends and holidays",
+        "Unpaid: deduct from pay",
+        "Save"
+      ],
       "callout": {
         "tone": "info",
         "title": "Open-ended rules",

@@ -16,7 +16,13 @@
       "You can edit the customer and read verification records, and the customer is not merged.",
       "No live verification case already exists for the customer."
     ],
-    "keywords": ["KYB", "start verification", "verification case", "customer verification", "draft"],
+    "keywords": [
+      "KYB",
+      "start verification",
+      "verification case",
+      "customer verification",
+      "draft"
+    ],
     "lastVerified": "2026-12-21",
     "order": 71,
     "status": "published",
@@ -27,7 +33,12 @@
       "id": "open-customer-verification",
       "title": "Open the customer's Verification card or banner",
       "summary": "Go to CRM → Customers, open the customer, and use the warning banner **This customer isn't verified yet** or the **Verification** card on the page. The card sits first on the customer page when the customer is not yet verified.",
-      "uiTargets": ["CRM → Customers", "This customer isn't verified yet", "Verification", "Start verification"]
+      "uiTargets": [
+        "CRM → Customers",
+        "This customer isn't verified yet",
+        "Verification",
+        "Start verification"
+      ]
     },
     {
       "id": "start-verification",

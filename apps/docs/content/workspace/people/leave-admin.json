@@ -6,10 +6,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "lastVerified": "2026-12-21",
     "order": 60,
     "status": "draft",
@@ -17,11 +14,7 @@
     "shortTitle": "Leave admin",
     "estimatedMinutes": 4,
     "appRoute": "/leave/admin",
-    "permissions": [
-      "leave.read",
-      "leave.balance.adjust",
-      "leave.config.manage"
-    ],
+    "permissions": ["leave.read", "leave.balance.adjust", "leave.config.manage"],
     "prerequisites": [
       "Your account holds leave.read at all scope; otherwise /leave/admin returns 404.",
       "At least one active leave type and leave year are configured."

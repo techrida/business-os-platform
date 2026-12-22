@@ -17,7 +17,19 @@
       "You have an employee record in the acting entity.",
       "Finance has set the advance settlement period and at least one active cost centre exists."
     ],
-    "keywords": ["request advance", "travel advance", "trip", "destination", "purpose", "cost centre", "project", "settlement", "NPR", "INR", "USD"],
+    "keywords": [
+      "request advance",
+      "travel advance",
+      "trip",
+      "destination",
+      "purpose",
+      "cost centre",
+      "project",
+      "settlement",
+      "NPR",
+      "INR",
+      "USD"
+    ],
     "lastVerified": "2026-12-22",
     "order": 621,
     "status": "published",
@@ -35,7 +47,16 @@
       "id": "fill-in-trip-and-amount",
       "title": "Describe the trip and the amount needed",
       "summary": "Enter a Purpose (up to 500 characters) and Destination (up to 200), pick Trip starts and Trip ends, choose the Currency (NPR, INR or USD), enter the Amount, choose a required Cost centre and optionally a Project.",
-      "uiTargets": ["Purpose", "Destination", "Trip starts", "Trip ends", "Currency", "Amount", "Cost centre", "Project"]
+      "uiTargets": [
+        "Purpose",
+        "Destination",
+        "Trip starts",
+        "Trip ends",
+        "Currency",
+        "Amount",
+        "Cost centre",
+        "Project"
+      ]
     },
     {
       "id": "choose-save-or-submit",

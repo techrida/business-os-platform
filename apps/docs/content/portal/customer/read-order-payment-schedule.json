@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/milestones/[id]",
     "sidebarPath": "Projects -> Milestones -> Order",
@@ -37,52 +34,31 @@
       "id": "open-milestones",
       "title": "Open the Milestones tab",
       "summary": "Select Projects and choose the Milestones tab, or open the Milestones tab from the Milestones page.",
-      "uiTargets": [
-        "Projects",
-        "Milestones"
-      ]
+      "uiTargets": ["Projects", "Milestones"]
     },
     {
       "id": "find-order",
       "title": "Find your order under Payment schedule milestones",
       "summary": "Scroll to Payment schedule milestones and find the order row with columns Order, Confirmed, Total, and Milestones, for example 2 of 3 invoiced.",
-      "uiTargets": [
-        "Payment schedule milestones",
-        "Order",
-        "Confirmed",
-        "Total",
-        "Milestones"
-      ]
+      "uiTargets": ["Payment schedule milestones", "Order", "Confirmed", "Total", "Milestones"]
     },
     {
       "id": "open-order",
       "title": "Select the order number",
       "summary": "Select the order number to open the order page titled Order {number}.",
-      "uiTargets": [
-        "Order {number}"
-      ]
+      "uiTargets": ["Order {number}"]
     },
     {
       "id": "read-schedule",
       "title": "Read the milestone table",
       "summary": "Review columns Milestone, Share, Amount, Planned, Status, and Invoice. Status is Upcoming, Reached, or Invoiced. An invoiced row links to the invoice and shows its due date.",
-      "uiTargets": [
-        "Milestone",
-        "Share",
-        "Amount",
-        "Planned",
-        "Status",
-        "Invoice"
-      ]
+      "uiTargets": ["Milestone", "Share", "Amount", "Planned", "Status", "Invoice"]
     },
     {
       "id": "open-invoice",
       "title": "Open a linked invoice",
       "summary": "Select the invoice number in an Invoiced row to open that invoice and check its payment status and PDF.",
-      "uiTargets": [
-        "Invoiced",
-        "Invoice number"
-      ]
+      "uiTargets": ["Invoiced", "Invoice number"]
     }
   ],
   "outcome": {

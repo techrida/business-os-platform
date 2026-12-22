@@ -7,24 +7,13 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/projects",
     "sidebarPath": "Projects",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Customer Portal."
-    ],
-    "keywords": [
-      "projects",
-      "customer portal",
-      "milestones",
-      "status filter",
-      "progress"
-    ],
+    "prerequisites": ["You are signed in to the Customer Portal."],
+    "keywords": ["projects", "customer portal", "milestones", "status filter", "progress"],
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",

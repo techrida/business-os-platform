@@ -15,7 +15,15 @@
     "prerequisites": [
       "You can edit this opportunity and it is at a stage with an available manual move."
     ],
-    "keywords": ["opportunity", "stage", "pipeline", "requirement received", "proposal sent", "negotiation", "board"],
+    "keywords": [
+      "opportunity",
+      "stage",
+      "pipeline",
+      "requirement received",
+      "proposal sent",
+      "negotiation",
+      "board"
+    ],
     "lastVerified": "2026-12-21",
     "order": 51,
     "status": "published",
@@ -26,7 +34,12 @@
       "id": "move-to-requirement-received",
       "title": "From Qualified, click Requirement received",
       "summary": "Open the deal from CRM → Opportunities. On a Qualified deal click **Requirement received**, confirm **Mark requirement received?**, and click **Move to Requirement Received**.",
-      "uiTargets": ["CRM → Opportunities", "Requirement received", "Mark requirement received?", "Move to Requirement Received"]
+      "uiTargets": [
+        "CRM → Opportunities",
+        "Requirement received",
+        "Mark requirement received?",
+        "Move to Requirement Received"
+      ]
     },
     {
       "id": "move-to-proposal-sent",
@@ -38,7 +51,11 @@
       "id": "move-to-negotiation",
       "title": "From Quotation Sent, click Move to negotiation",
       "summary": "After a quotation is sent, the deal moves to Quotation Sent automatically. Click **Move to negotiation**, confirm **Move this opportunity to negotiation?**, and click **Move to Negotiation**.",
-      "uiTargets": ["Move to negotiation", "Move this opportunity to negotiation?", "Move to Negotiation"],
+      "uiTargets": [
+        "Move to negotiation",
+        "Move this opportunity to negotiation?",
+        "Move to Negotiation"
+      ],
       "callout": {
         "tone": "info",
         "title": "Automatic stages",

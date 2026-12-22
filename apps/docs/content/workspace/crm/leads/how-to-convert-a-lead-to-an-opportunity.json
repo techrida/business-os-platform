@@ -16,7 +16,15 @@
       "You can edit the lead and it is at the Qualified stage.",
       "You can create or link the customer and contact; the chosen contact must have an email address."
     ],
-    "keywords": ["convert lead", "opportunity", "customer", "contact", "wizard", "duplicate", "qualified"],
+    "keywords": [
+      "convert lead",
+      "opportunity",
+      "customer",
+      "contact",
+      "wizard",
+      "duplicate",
+      "qualified"
+    ],
     "lastVerified": "2026-12-21",
     "order": 37,
     "status": "published",
@@ -27,13 +35,25 @@
       "id": "start-conversion",
       "title": "Open a qualified lead and click Convert to opportunity",
       "summary": "Go to CRM → Leads, open the Qualified lead, and click **Convert to opportunity** in the header. The dialog **Convert lead to opportunity** starts at **Step 1 of 3: Organisation** and shows what is carried over from the lead.",
-      "uiTargets": ["CRM → Leads", "Convert to opportunity", "Step 1 of 3: Organisation", "Carried over from the lead"]
+      "uiTargets": [
+        "CRM → Leads",
+        "Convert to opportunity",
+        "Step 1 of 3: Organisation",
+        "Carried over from the lead"
+      ]
     },
     {
       "id": "choose-or-create-organisation",
       "title": "Create a new organization or link an existing customer",
       "summary": "Choose **Create a new organisation** or **Link to an existing organisation**. A lead already linked to a customer starts on that customer; use **Unlink customer** to change it. For a new one, fill **Legal name**, optional **PAN (Permanent Account Number) or VAT (Value Added Tax) number**, and required **Address**. Matches appear so you can pick **Use this customer** or keep the typed name as new.",
-      "uiTargets": ["Create a new organisation", "Link to an existing organisation", "Legal name", "PAN or VAT number", "Address", "Use this customer"],
+      "uiTargets": [
+        "Create a new organisation",
+        "Link to an existing organisation",
+        "Legal name",
+        "PAN or VAT number",
+        "Address",
+        "Use this customer"
+      ],
       "callout": {
         "tone": "info",
         "title": "Linked leads keep their customer",
@@ -44,7 +64,14 @@
       "id": "choose-or-create-contact",
       "title": "Create a contact from the lead or link existing",
       "summary": "Click **Next** to **Step 2 of 3: Contact**. When linking an existing customer, choose **Create a contact from the lead** or **Link to an existing contact**. Fill **Contact name** and **Email** (required because quotations are sent there), plus country and phone; contacts without email cannot be chosen.",
-      "uiTargets": ["Step 2 of 3: Contact", "Contact name", "Email", "Contact country", "Phone", "Next"]
+      "uiTargets": [
+        "Step 2 of 3: Contact",
+        "Contact name",
+        "Email",
+        "Contact country",
+        "Phone",
+        "Next"
+      ]
     },
     {
       "id": "review-deal-details",
@@ -56,7 +83,13 @@
       "id": "resolve-duplicates-and-convert",
       "title": "Resolve duplicate warnings and click Convert",
       "summary": "If the server reports a matching record, pick **Use existing** or tick **Create new records even though a match exists** and give a **Reason** of up to 500 characters. Click **Convert** and wait for Converting; **Back** returns to the previous step.",
-      "uiTargets": ["A matching record already exists", "Use existing", "Reason", "Convert", "Converting"]
+      "uiTargets": [
+        "A matching record already exists",
+        "Use existing",
+        "Reason",
+        "Convert",
+        "Converting"
+      ]
     }
   ],
   "outcome": {

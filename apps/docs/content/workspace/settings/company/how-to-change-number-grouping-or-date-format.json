@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/formats",
     "sidebarPath": "Settings → Company → Number and date format",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [
       "You are signed in as Founder or another holder of the settings write permission.",
       "You opened Settings → Company → Number and date format."
@@ -41,30 +37,19 @@
       "id": "open-formats",
       "title": "Open Settings → Company → Number and date format",
       "summary": "In the Company settings group choose Number and date format. Two cards appear: Number grouping and Date format, followed by the Always the same facts panel.",
-      "uiTargets": [
-        "Settings → Company → Number and date format",
-        "Number grouping",
-        "Date format"
-      ]
+      "uiTargets": ["Settings → Company → Number and date format", "Number grouping", "Date format"]
     },
     {
       "id": "set-number-grouping",
       "title": "Choose number grouping per currency and save",
       "summary": "Under Number grouping pick the grouping for each currency row and check the In words preview so the grouping reads correctly. Click Save.",
-      "uiTargets": [
-        "Number grouping",
-        "In words",
-        "Save"
-      ]
+      "uiTargets": ["Number grouping", "In words", "Save"]
     },
     {
       "id": "set-date-format",
       "title": "Choose a Date format and save",
       "summary": "Under Date format select a format from the Date format dropdown. The examples show today's date. Click Save on the card.",
-      "uiTargets": [
-        "Date format",
-        "Save"
-      ]
+      "uiTargets": ["Date format", "Save"]
     }
   ],
   "outcome": {

@@ -7,25 +7,13 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/quotes",
     "sidebarPath": "Quotes",
     "permissions": [],
-    "prerequisites": [
-      "You have received an invitation or email link to the Customer Portal."
-    ],
-    "keywords": [
-      "customer portal",
-      "quote",
-      "approve quotation",
-      "request changes",
-      "PDF",
-      "VAT"
-    ],
+    "prerequisites": ["You have received an invitation or email link to the Customer Portal."],
+    "keywords": ["customer portal", "quote", "approve quotation", "request changes", "PDF", "VAT"],
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",
@@ -47,10 +35,7 @@
       "id": "open-quote",
       "title": "Check the line items, PAN, and 13% VAT total",
       "summary": "Open your quote from the Quotes tab. Confirm the quantities, delivery terms, BS valid-until date (for example, 2083-09-20), and your organization's 9-digit PAN.",
-      "uiTargets": [
-        "Quotes",
-        "Download PDF"
-      ],
+      "uiTargets": ["Quotes", "Download PDF"],
       "shot": {
         "id": "open-quote",
         "src": "/api/docs-media/portal/customer/quotes-and-approvals/open-quote.webp",
@@ -89,11 +74,7 @@
       "id": "approve-or-request",
       "title": "Download PDF, Request Changes, or Approve Quotation",
       "summary": "Use Download PDF if your office needs a printed copy, Request Changes to ask for adjusted quantities or pricing, or click Approve Quotation to confirm the order.",
-      "uiTargets": [
-        "Download PDF",
-        "Request Changes",
-        "Approve Quotation"
-      ],
+      "uiTargets": ["Download PDF", "Request Changes", "Approve Quotation"],
       "shot": {
         "id": "approve-or-request",
         "src": "/api/docs-media/portal/customer/quotes-and-approvals/approve-or-request.webp",

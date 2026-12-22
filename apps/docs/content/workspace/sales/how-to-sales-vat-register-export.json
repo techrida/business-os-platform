@@ -16,7 +16,16 @@
       "You hold vat.sales.read (Accountant, Finance; Founder all).",
       "At least one issued tax invoice or note exists in the period for meaningful rows."
     ],
-    "keywords": ["VAT", "sales VAT register", "export CSV", "filing", "BS date", "PAN", "NPR equivalent", "tax period"],
+    "keywords": [
+      "VAT",
+      "sales VAT register",
+      "export CSV",
+      "filing",
+      "BS date",
+      "PAN",
+      "NPR equivalent",
+      "tax period"
+    ],
     "lastVerified": "2026-12-21",
     "order": 33,
     "status": "published",

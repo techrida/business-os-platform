@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/orders/[id]",
     "sidebarPath": "Purchasing → Purchase orders → Issue purchase order",
-    "permissions": [
-      "procurement.po.issue"
-    ],
+    "permissions": ["procurement.po.issue"],
     "prerequisites": [
       "You hold procurement.po.issue.",
       "A Draft PO exists from an approved commitment; the vendor is approved with an active account in your legal entity and the order has lines."
@@ -40,30 +35,19 @@
       "id": "review-draft",
       "title": "Open the draft and review its details",
       "summary": "Open the draft from Drafts to issue or the Purchase orders list. Check Lines (proposed lines from the approved quotation), Order details and Terms and conditions (\"These are the default terms. You can change them when you issue the order.\").",
-      "uiTargets": [
-        "Drafts to issue",
-        "Lines",
-        "Order details",
-        "Terms and conditions"
-      ]
+      "uiTargets": ["Drafts to issue", "Lines", "Order details", "Terms and conditions"]
     },
     {
       "id": "open-issue-dialog",
       "title": "Click Issue purchase order and review the dialog",
       "summary": "Click Issue purchase order. The dialog \"Issue {number}\" opens; optionally edit Terms and conditions (\"Printed on the purchase order PDF.\").",
-      "uiTargets": [
-        "Issue purchase order",
-        "Terms and conditions"
-      ]
+      "uiTargets": ["Issue purchase order", "Terms and conditions"]
     },
     {
       "id": "confirm-issue",
       "title": "Confirm Issue purchase order and click Done",
       "summary": "Click Issue purchase order in the dialog. It shows \"The purchase order was issued. Version 1 is final and its PDF can be downloaded.\" Click Done.",
-      "uiTargets": [
-        "Issue purchase order",
-        "Done"
-      ]
+      "uiTargets": ["Issue purchase order", "Done"]
     }
   ],
   "outcome": {

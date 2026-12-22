@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "pmo"
-    ],
+    "roles": ["founder", "management", "pmo"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects → Project → Overview → Reassign PM",
-    "permissions": [
-      "project.reassign_pm"
-    ],
+    "permissions": ["project.reassign_pm"],
     "prerequisites": [
       "The project is not Completed or Cancelled.",
       "You have a Founder, Management or PMO role and project.reassign_pm access.",
@@ -41,34 +35,25 @@
       "id": "click-reassign-pm",
       "title": "Click Reassign PM",
       "summary": "On the project Overview action bar click Reassign PM.",
-      "uiTargets": [
-        "Reassign PM"
-      ]
+      "uiTargets": ["Reassign PM"]
     },
     {
       "id": "pick-new-manager",
       "title": "Pick the new Project Manager",
       "summary": "Choose the replacement in the Project Manager picker. The current manager is excluded from the list.",
-      "uiTargets": [
-        "Project Manager"
-      ]
+      "uiTargets": ["Project Manager"]
     },
     {
       "id": "enter-reason",
       "title": "Enter the reason",
       "summary": "A Reason is required so the reassignment is recorded.",
-      "uiTargets": [
-        "Reason"
-      ]
+      "uiTargets": ["Reason"]
     },
     {
       "id": "confirm-reassign",
       "title": "Click Reassign PM to confirm",
       "summary": "Confirm the dialog. The toast says \"Project updated\" and the project manager is replaced immediately.",
-      "uiTargets": [
-        "Reassign PM",
-        "Cancel"
-      ],
+      "uiTargets": ["Reassign PM", "Cancel"],
       "callout": {
         "tone": "info",
         "title": "Lifecycle controls recalculate",

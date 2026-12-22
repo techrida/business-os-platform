@@ -16,7 +16,14 @@
       "The invoice is a manual tax invoice (no sales order, not a credit or debit note) in Draft or Returned status.",
       "The invoice allows due-date editing for your role (can.editDueDate.allowed is true)."
     ],
-    "keywords": ["due date", "invoice due date", "edit due date", "draft invoice", "returned invoice", "manual invoice"],
+    "keywords": [
+      "due date",
+      "invoice due date",
+      "edit due date",
+      "draft invoice",
+      "returned invoice",
+      "manual invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 25,
     "status": "published",

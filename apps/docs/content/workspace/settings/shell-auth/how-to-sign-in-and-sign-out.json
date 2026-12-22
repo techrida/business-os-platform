@@ -15,7 +15,15 @@
     "prerequisites": [
       "You have a staff account and know the address of your Business OS Workspace."
     ],
-    "keywords": ["sign in", "sign out", "identity provider", "ZITADEL", "return to page", "logout", "rate limit"],
+    "keywords": [
+      "sign in",
+      "sign out",
+      "identity provider",
+      "ZITADEL",
+      "return to page",
+      "logout",
+      "rate limit"
+    ],
     "lastVerified": "2026-12-21",
     "order": 467,
     "status": "published",

@@ -7,15 +7,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "finance",
-      "accountant",
-      "sales",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "management", "finance", "accountant", "sales", "pmo", "operations_head"],
     "estimatedMinutes": 5,
     "appRoute": "/handovers",
     "sidebarPath": "Projects → Handovers",
@@ -27,9 +19,7 @@
       "project.reassign_pm",
       "sales_order.mark_billable"
     ],
-    "prerequisites": [
-      "The sales order is confirmed before a handover draft can be created."
-    ],
+    "prerequisites": ["The sales order is confirmed before a handover draft can be created."],
     "keywords": [
       "handover",
       "sales to delivery",

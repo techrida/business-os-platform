@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 20,
     "status": "published",
@@ -17,22 +15,9 @@
     "estimatedMinutes": 1,
     "appRoute": "/me",
     "sidebarPath": "Work → My record",
-    "permissions": [
-      "employee.directory.read",
-      "employee.read"
-    ],
-    "prerequisites": [
-      "You are signed in to Business OS Workspace with a staff account."
-    ],
-    "keywords": [
-      "my record",
-      "my work",
-      "details",
-      "my team",
-      "employee record",
-      "tiles",
-      "Nepal"
-    ]
+    "permissions": ["employee.directory.read", "employee.read"],
+    "prerequisites": ["You are signed in to Business OS Workspace with a staff account."],
+    "keywords": ["my record", "my work", "details", "my team", "employee record", "tiles", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -40,22 +25,13 @@
       "id": "open-my-record",
       "title": "Click My record in the sidebar",
       "summary": "Under Work, click My record. The page title is My work with tabs My work and Details.",
-      "uiTargets": [
-        "Work → My record",
-        "My work",
-        "Details"
-      ]
+      "uiTargets": ["Work → My record", "My work", "Details"]
     },
     {
       "id": "read-my-team",
       "title": "Read the My team panel (managers)",
       "summary": "If you manage people, My team lists who is away today and how many decisions wait for you, with an Open inbox button when the count is above zero.",
-      "uiTargets": [
-        "My team",
-        "Away today",
-        "Waiting for your decision",
-        "Open inbox"
-      ]
+      "uiTargets": ["My team", "Away today", "Waiting for your decision", "Open inbox"]
     },
     {
       "id": "review-tiles",

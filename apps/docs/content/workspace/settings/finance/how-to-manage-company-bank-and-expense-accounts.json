@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/company-accounts",
     "sidebarPath": "Settings → Finance → Bank and expense accounts",
-    "permissions": [
-      "settings.finance.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.finance.write", "admin.settings.write"],
     "prerequisites": [
       "Your roles include finance settings write or the Founder settings write permission.",
       "You know each bank account's name, bank, last four characters and enabled currency, and each expense account's code and name."
@@ -70,11 +63,7 @@
       "id": "add-expense-account",
       "title": "Add an expense account",
       "summary": "Under Expense accounts enter Code (placeholder 5100; fixed once added) and Name (placeholder Office supplies) and click Add expense account. A code already in use returns \"That code is already used\".",
-      "uiTargets": [
-        "Code",
-        "Name",
-        "Add expense account"
-      ]
+      "uiTargets": ["Code", "Name", "Add expense account"]
     },
     {
       "id": "rename-retire-reactivate",

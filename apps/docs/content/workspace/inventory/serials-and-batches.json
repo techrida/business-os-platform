@@ -22,11 +22,7 @@
     "estimatedMinutes": 5,
     "appRoute": "/inventory/serials",
     "sidebarPath": "Inventory → Stock → Serials and batches",
-    "permissions": [
-      "inventory.stock.read",
-      "inventory.cost.read",
-      "catalogue.read"
-    ],
+    "permissions": ["inventory.stock.read", "inventory.cost.read", "catalogue.read"],
     "prerequisites": [
       "Serial-tracked or batch-tracked stock has been received.",
       "The item's Tracking field is set to Serial numbers or Batches."

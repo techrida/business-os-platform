@@ -36,22 +36,13 @@
       "id": "open-statement",
       "title": "Open Billing → Statement",
       "summary": "In the top bar select Billing, then select Statement in the Billing tab bar. The page shows From and To date fields and Download statement.",
-      "uiTargets": [
-        "Billing",
-        "Statement",
-        "From",
-        "To",
-        "Download statement"
-      ]
+      "uiTargets": ["Billing", "Statement", "From", "To", "Download statement"]
     },
     {
       "id": "choose-period",
       "title": "Choose the From and To dates",
       "summary": "Pick a From date and a To date. From must be on or before To, the period can be at most one year, and To cannot be later than today. If not, a message asks you to correct the period and the download button stays disabled.",
-      "uiTargets": [
-        "From",
-        "To"
-      ],
+      "uiTargets": ["From", "To"],
       "callout": {
         "tone": "info",
         "title": "Period rules",
@@ -62,17 +53,13 @@
       "id": "download",
       "title": "Select Download statement",
       "summary": "Select Download statement. The button is busy while the PDF is made and your browser saves statement-{from}-{to}.pdf.",
-      "uiTargets": [
-        "Download statement"
-      ]
+      "uiTargets": ["Download statement"]
     },
     {
       "id": "check-file",
       "title": "Open the downloaded PDF",
       "summary": "The saved file is named with its From and To dates. If the download could not be made, a message explains it and you can try again or choose a shorter period.",
-      "uiTargets": [
-        "statement-{from}-{to}.pdf"
-      ]
+      "uiTargets": ["statement-{from}-{to}.pdf"]
     }
   ],
   "outcome": {

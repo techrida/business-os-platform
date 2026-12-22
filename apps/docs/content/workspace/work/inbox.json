@@ -6,12 +6,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "finance",
-      "founder"
-    ],
+    "roles": ["all-staff", "management", "finance", "founder"],
     "lastVerified": "2026-12-21",
     "order": 40,
     "status": "published",
@@ -20,10 +15,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/inbox",
     "sidebarPath": "Work → Inbox",
-    "permissions": [
-      "approvals.requests.read",
-      "approvals.requests.act"
-    ],
+    "permissions": ["approvals.requests.read", "approvals.requests.act"],
     "prerequisites": [
       "You have at least one approval assignment, or an approver grant that lets you act on requests."
     ],

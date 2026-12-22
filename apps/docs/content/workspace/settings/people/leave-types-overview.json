@@ -15,7 +15,16 @@
     "prerequisites": [
       "You are signed in with permission to manage leave configuration (Founder or HR)."
     ],
-    "keywords": ["leave types", "leave rules", "accrual", "leave year", "BS year", "carry forward", "paid leave", "private leave"],
+    "keywords": [
+      "leave types",
+      "leave rules",
+      "accrual",
+      "leave year",
+      "BS year",
+      "carry forward",
+      "paid leave",
+      "private leave"
+    ],
     "lastVerified": "2026-12-21",
     "order": 422,
     "status": "published",
@@ -28,17 +37,65 @@
     "connectsTo": "Leave requests, employee leave balances, calendar and holidays, and expense setup."
   },
   "stateFlow": [
-    { "label": "Draft leave type", "tone": "neutral", "branch": "main", "note": "New leave type before it is activated." },
-    { "label": "Active", "tone": "success", "branch": "main", "note": "People can request the leave type." },
-    { "label": "Retired", "tone": "warning", "branch": "main", "note": "No longer requestable; balances and past leave stay." },
-    { "label": "Rule not confirmed", "tone": "warning", "branch": "exception", "note": "Seeded or changed rules show Not confirmed until someone clicks Confirm." },
-    { "label": "Leave year Open", "tone": "info", "branch": "main", "note": "Balances accrue and leave can be booked in the year." },
-    { "label": "Leave year Closed", "tone": "neutral", "branch": "exception", "note": "Unused days carry forward up to each rule's cap." }
+    {
+      "label": "Draft leave type",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "New leave type before it is activated."
+    },
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "People can request the leave type."
+    },
+    {
+      "label": "Retired",
+      "tone": "warning",
+      "branch": "main",
+      "note": "No longer requestable; balances and past leave stay."
+    },
+    {
+      "label": "Rule not confirmed",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "Seeded or changed rules show Not confirmed until someone clicks Confirm."
+    },
+    {
+      "label": "Leave year Open",
+      "tone": "info",
+      "branch": "main",
+      "note": "Balances accrue and leave can be booked in the year."
+    },
+    {
+      "label": "Leave year Closed",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Unused days carry forward up to each rule's cap."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to leave types, rules, and leave years." },
-    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Maintains leave types and leave years with leave configuration permission." },
-    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads leave rules when reviewing team requests." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access to leave types, rules, and leave years."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Maintains leave types and leave years with leave configuration permission."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads leave rules when reviewing team requests."
+    }
   ],
   "keyRules": [
     {

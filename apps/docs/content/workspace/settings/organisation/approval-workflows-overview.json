@@ -7,11 +7,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "finance"
-    ],
+    "roles": ["founder", "management", "finance"],
     "estimatedMinutes": 5,
     "appRoute": "/settings/workflows",
     "sidebarPath": "Settings → Organisation → Approval workflows",

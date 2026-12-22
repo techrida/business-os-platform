@@ -16,7 +16,13 @@
       "You are signed in with permission to manage API clients (Founder).",
       "The client you want to stop shows status Active."
     ],
-    "keywords": ["revoke API client", "disable integration", "token refused", "API client status", "revoked"],
+    "keywords": [
+      "revoke API client",
+      "disable integration",
+      "token refused",
+      "API client status",
+      "revoked"
+    ],
     "lastVerified": "2026-12-21",
     "order": 452,
     "status": "published",

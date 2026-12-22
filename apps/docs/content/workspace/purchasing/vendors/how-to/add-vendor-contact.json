@@ -10,18 +10,12 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/vendors/[id]",
     "sidebarPath": "Purchasing → Vendors → Contacts",
-    "permissions": [
-      "vendor.write"
-    ],
-    "prerequisites": [
-      "You hold vendor.write and the vendor is editable."
-    ],
+    "permissions": ["vendor.write"],
+    "prerequisites": ["You hold vendor.write and the vendor is editable."],
     "keywords": [
       "vendor contact",
       "primary contact",
@@ -37,31 +31,19 @@
       "id": "fill-contact",
       "title": "Fill Add a contact in the Contacts panel",
       "summary": "Enter Name, optional Role (placeholder \"Accounts\"), optional Email (\"Needed if this person will get portal access.\"), Country (defaults to the vendor country) and optional Phone numbers (one row per number). Tick \"Marks this person as the vendor's portal administrator\" if applicable.",
-      "uiTargets": [
-        "Contacts",
-        "Name",
-        "Role",
-        "Email",
-        "Country",
-        "Phone numbers"
-      ]
+      "uiTargets": ["Contacts", "Name", "Role", "Email", "Country", "Phone numbers"]
     },
     {
       "id": "add-contact",
       "title": "Click Add contact",
       "summary": "Click Add contact to save. A toast confirms \"{Name} was added.\" and the contact list refreshes showing \"N on file.\"",
-      "uiTargets": [
-        "Add contact"
-      ]
+      "uiTargets": ["Add contact"]
     },
     {
       "id": "make-primary",
       "title": "Click Make primary to change the main contact",
       "summary": "Under a non-primary contact in the table click Make primary. The badge Primary contact moves to the chosen contact and the toast reads \"The primary contact was changed.\"",
-      "uiTargets": [
-        "Make primary",
-        "Primary contact"
-      ]
+      "uiTargets": ["Make primary", "Primary contact"]
     }
   ],
   "outcome": {

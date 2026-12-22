@@ -37,52 +37,31 @@
       "id": "open-signing-page",
       "title": "Open the contract and select Sign contract",
       "summary": "In Contracts, open the contract marked Waiting for signature and select Sign contract on its detail page. The signing page shows the contract number and title, and the line Signing as {your name}, {your title}, {your company}.",
-      "uiTargets": [
-        "Contracts",
-        "Waiting for signature",
-        "Sign contract",
-        "Signing as"
-      ]
+      "uiTargets": ["Contracts", "Waiting for signature", "Sign contract", "Signing as"]
     },
     {
       "id": "review-contract-pdf",
       "title": "Review the contract PDF",
       "summary": "Select View PDF to preview the contract document. You can also download the PDF from the viewer before signing. The page notes that signed copies are stored with the time and a fingerprint of this file.",
-      "uiTargets": [
-        "View PDF",
-        "Download PDF"
-      ]
+      "uiTargets": ["View PDF", "Download PDF"]
     },
     {
       "id": "choose-signature-method",
       "title": "Choose how to sign",
       "summary": "Under Signature method choose Type your name or Draw your signature. For Type your name, enter your full name (up to 200 characters). For Draw your signature, draw your signature in the Signature pad.",
-      "uiTargets": [
-        "Type your name",
-        "Draw your signature",
-        "Type your name",
-        "Signature"
-      ]
+      "uiTargets": ["Type your name", "Draw your signature", "Type your name", "Signature"]
     },
     {
       "id": "accept-consent",
       "title": "Tick the consent checkbox",
       "summary": "Read the consent text shown beside the checkbox and tick the box to agree to sign electronically.",
-      "uiTargets": [
-        "consent checkbox"
-      ]
+      "uiTargets": ["consent checkbox"]
     },
     {
       "id": "request-code",
       "title": "Select Send code and enter the six-digit code",
       "summary": "Select Send code. The page shows Code sent to {your email}. Enter the six-digit code from the email in the Code field. If no code arrived, wait for the countdown and select Send a new code.",
-      "uiTargets": [
-        "Send code",
-        "Code sent to",
-        "Code",
-        "Send a new code in",
-        "Send a new code"
-      ],
+      "uiTargets": ["Send code", "Code sent to", "Code", "Send a new code in", "Send a new code"],
       "callout": {
         "tone": "info",
         "title": "Resend wait",
@@ -93,20 +72,13 @@
       "id": "submit-signature",
       "title": "Select Sign contract",
       "summary": "When the consent box is ticked, a signature is entered or drawn, and the six-digit code is filled, select Sign contract. The button shows Signing… while the signature is saved.",
-      "uiTargets": [
-        "Sign contract",
-        "Signing…"
-      ]
+      "uiTargets": ["Sign contract", "Signing…"]
     },
     {
       "id": "check-result",
       "title": "Confirm your signature was recorded",
       "summary": "After signing, the page shows You signed this contract. and offers Download PDF. Your row in the Signers list shows Signed with the date.",
-      "uiTargets": [
-        "You signed this contract.",
-        "Download PDF",
-        "Signed"
-      ]
+      "uiTargets": ["You signed this contract.", "Download PDF", "Signed"]
     }
   ],
   "outcome": {

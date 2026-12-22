@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects -> Files and Discussion",
@@ -19,13 +16,7 @@
       "Sharing a file needs an account enabled to upload project documents.",
       "Commenting needs an account enabled to post project comments. The project must not be completed."
     ],
-    "keywords": [
-      "share file",
-      "project file",
-      "comment",
-      "discussion",
-      "customer portal"
-    ],
+    "keywords": ["share file", "project file", "comment", "discussion", "customer portal"],
     "lastVerified": "2026-12-21",
     "order": 280,
     "status": "published",
@@ -37,55 +28,37 @@
       "id": "open-files-tab",
       "title": "Open the project Files tab",
       "summary": "Select Projects in the top bar, open your project, and choose the Files tab.",
-      "uiTargets": [
-        "Projects",
-        "Files"
-      ]
+      "uiTargets": ["Projects", "Files"]
     },
     {
       "id": "choose-category",
       "title": "Select Share file and choose a category",
       "summary": "Select Share file and choose File category: Purchase order, Acceptance, Change request, UAT feedback, Deliverable, or Other.",
-      "uiTargets": [
-        "Share file",
-        "File category"
-      ]
+      "uiTargets": ["Share file", "File category"]
     },
     {
       "id": "upload-file",
       "title": "Upload the file",
       "summary": "Upload one file and wait for the file check to finish before confirming.",
-      "uiTargets": [
-        "File"
-      ]
+      "uiTargets": ["File"]
     },
     {
       "id": "share-file",
       "title": "Confirm Share file",
       "summary": "Select Share file. The button shows Sharing... while the file is sent. A toast says File shared. and the file appears marked Shared by Customer.",
-      "uiTargets": [
-        "Share file",
-        "File shared.",
-        "Shared by Customer"
-      ]
+      "uiTargets": ["Share file", "File shared.", "Shared by Customer"]
     },
     {
       "id": "open-discussion",
       "title": "Open the Discussion tab",
       "summary": "Switch to the Discussion tab to read existing comments and add your own.",
-      "uiTargets": [
-        "Discussion"
-      ]
+      "uiTargets": ["Discussion"]
     },
     {
       "id": "post-comment",
       "title": "Write and post a comment",
       "summary": "Enter your message in Comment (up to 10,000 characters) and select Post comment. The button shows Posting... and a toast says Comment posted.",
-      "uiTargets": [
-        "Comment",
-        "Post comment",
-        "Comment posted."
-      ]
+      "uiTargets": ["Comment", "Post comment", "Comment posted."]
     }
   ],
   "outcome": {

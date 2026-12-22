@@ -10,18 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "founder",
-      "management",
-      "procurement"
-    ],
+    "roles": ["founder", "management", "procurement"],
     "estimatedMinutes": 3,
     "appRoute": "/vendors/[id]",
     "sidebarPath": "Purchasing → Vendors → vendor header",
-    "permissions": [
-      "vendor.activate",
-      "vendor.write"
-    ],
+    "permissions": ["vendor.activate", "vendor.write"],
     "prerequisites": [
       "You hold vendor.activate (Founder by default; check Settings → Access). Procurement can start or send KYB with vendor.write.",
       "To approve or reinstate you are not the creator, the KYB case is approved and KYC documents are unexpired."
@@ -43,37 +36,25 @@
       "id": "approve-vendor",
       "title": "Approve an Under review vendor",
       "summary": "Click Approve vendor, confirm in the \"Approve vendor?\" dialog and click Approve vendor. Toast: \"The vendor is approved.\" The banner blocks with \"Approval requires another approver\", \"KYB review must be approved first\" or \"Tax clearance has expired\" when a condition fails.",
-      "uiTargets": [
-        "Approve vendor",
-        "Approve vendor?"
-      ]
+      "uiTargets": ["Approve vendor", "Approve vendor?"]
     },
     {
       "id": "suspend-or-reinstate",
       "title": "Suspend or reinstate a vendor",
       "summary": "On an Approved vendor click Suspend vendor, fill the required Reason (up to 500 characters: \"Say why, so the audit trail keeps it.\") and click Suspend vendor. On a Suspended vendor click Reinstate vendor and confirm. Toasts: \"The vendor is suspended.\" / \"The vendor is approved.\"",
-      "uiTargets": [
-        "Suspend vendor",
-        "Reason",
-        "Reinstate vendor"
-      ]
+      "uiTargets": ["Suspend vendor", "Reason", "Reinstate vendor"]
     },
     {
       "id": "block-and-archive",
       "title": "Block and then archive a vendor",
       "summary": "On Approved or Suspended click Block vendor, give a reason and confirm (toast \"The vendor is blocked.\"). Blocked vendors can only be archived: click Archive vendor, give a reason and confirm (toast \"The vendor is archived.\").",
-      "uiTargets": [
-        "Block vendor",
-        "Archive vendor"
-      ]
+      "uiTargets": ["Block vendor", "Archive vendor"]
     },
     {
       "id": "discard-draft",
       "title": "Discard a Draft or KYC pending vendor",
       "summary": "On Draft or KYC pending click Discard vendor, give a reason and confirm (toast \"The vendor is discarded.\"). Discard is refused if the vendor already has purchasing or payment records.",
-      "uiTargets": [
-        "Discard vendor"
-      ]
+      "uiTargets": ["Discard vendor"]
     }
   ],
   "outcome": {

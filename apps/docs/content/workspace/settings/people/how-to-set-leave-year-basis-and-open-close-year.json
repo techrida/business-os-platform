@@ -16,7 +16,15 @@
       "You are signed in with permission to manage leave configuration.",
       "You are on the Leave types page."
     ],
-    "keywords": ["leave year", "leave year basis", "fiscal year", "BS calendar year", "carry forward", "close leave year", "open leave year"],
+    "keywords": [
+      "leave year",
+      "leave year basis",
+      "fiscal year",
+      "BS calendar year",
+      "carry forward",
+      "close leave year",
+      "open leave year"
+    ],
     "lastVerified": "2026-12-21",
     "order": 424,
     "status": "published",
@@ -28,7 +36,13 @@
       "id": "choose-leave-year-basis",
       "title": "Choose the leave year basis",
       "summary": "On Leave types, find the Leave year panel. In Leave year basis choose Fiscal year (Shrawan to Asar) or BS calendar year (Baisakh to Chaitra), then click Save. The panel shows a Default, please confirm badge until you save your choice.",
-      "uiTargets": ["Leave year", "Leave year basis", "Fiscal year (Shrawan to Asar)", "BS calendar year (Baisakh to Chaitra)", "Save"],
+      "uiTargets": [
+        "Leave year",
+        "Leave year basis",
+        "Fiscal year (Shrawan to Asar)",
+        "BS calendar year (Baisakh to Chaitra)",
+        "Save"
+      ],
       "callout": {
         "tone": "warning",
         "title": "Choose before the first leave year",

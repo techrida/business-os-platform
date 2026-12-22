@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/change-requests/[crId]",
     "sidebarPath": "Projects → Project → Change Requests → Request detail",
-    "permissions": [
-      "change_request.assess",
-      "project.budget.read",
-      "project.cost.read"
-    ],
+    "permissions": ["change_request.assess", "project.budget.read", "project.cost.read"],
     "prerequisites": [
       "The change request is in Submitted or Assessing status.",
       "You hold change request assess access. Budget and cost fields depend on additional read grants."
@@ -47,29 +39,19 @@
       "id": "open-change-request",
       "title": "Open the change request detail",
       "summary": "On the Change Requests tab click the request number. While the request is Submitted or Assessing and you can assess, the Impact assessment form is in edit mode.",
-      "uiTargets": [
-        "Change Requests tab",
-        "Number link",
-        "Impact assessment"
-      ]
+      "uiTargets": ["Change Requests tab", "Number link", "Impact assessment"]
     },
     {
       "id": "enter-scope-effort-timeline",
       "title": "Fill Scope impact, Effort and Timeline impact",
       "summary": "Scope impact is required (placeholder \"Deliverables affected by the change\"). Effort (hours) takes a decimal and Timeline impact (days) takes a whole number from -3,650 to 3,650, for example -2.",
-      "uiTargets": [
-        "Scope impact",
-        "Effort (hours)",
-        "Timeline impact (days)"
-      ]
+      "uiTargets": ["Scope impact", "Effort (hours)", "Timeline impact (days)"]
     },
     {
       "id": "enter-budget-impact",
       "title": "Enter the Budget impact",
       "summary": "Budget impact is required (placeholder \"How the project budget changes\"). If you cannot read the budget the hint says \"You cannot see the current budget impact; enter it again to save.\"",
-      "uiTargets": [
-        "Budget impact"
-      ],
+      "uiTargets": ["Budget impact"],
       "callout": {
         "tone": "info",
         "title": "Budget visibility",
@@ -80,12 +62,7 @@
       "id": "choose-pricing",
       "title": "Choose Pricing and enter the signed amount",
       "summary": "Select Priced or Not priced. For Priced choose Currency (NPR, INR or USD), enter a signed Amount (\"Positive adds to the order; negative reduces it.\") and check the NPR equivalent (read-only for NPR). Magnitudes above NPR 1,00,000.00 show \"Signed addendum needed: the change is above NPR 1,00,000.00\".",
-      "uiTargets": [
-        "Pricing",
-        "Currency",
-        "Amount",
-        "NPR equivalent"
-      ],
+      "uiTargets": ["Pricing", "Currency", "Amount", "NPR equivalent"],
       "callout": {
         "tone": "warning",
         "title": "Signed addendum threshold",
@@ -96,19 +73,13 @@
       "id": "add-cost-and-quotation",
       "title": "Optionally record cost, margin and revised quotation",
       "summary": "If you hold cost read access, enter Internal cost impact (NPR) and Margin impact (%). If quotations are available, link one in the Revised quotation combobox.",
-      "uiTargets": [
-        "Internal cost impact (NPR)",
-        "Margin impact (%)",
-        "Revised quotation"
-      ]
+      "uiTargets": ["Internal cost impact (NPR)", "Margin impact (%)", "Revised quotation"]
     },
     {
       "id": "save-assessment",
       "title": "Click Save assessment",
       "summary": "Submit with Save assessment (busy label \"Saving…\"). The button stays disabled until valid with \"Complete all required fields to save.\" The toast says \"Impact assessment saved.\" and the request moves from Submitted to Assessing on the first save.",
-      "uiTargets": [
-        "Save assessment"
-      ]
+      "uiTargets": ["Save assessment"]
     }
   ],
   "outcome": {

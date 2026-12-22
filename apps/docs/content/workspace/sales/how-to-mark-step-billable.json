@@ -17,7 +17,14 @@
       "A billing schedule line is in Planned status with a trigger other than advance or time.",
       "An evidence document is already attached to the order or ready to upload."
     ],
-    "keywords": ["billing milestone", "mark billable", "billing schedule", "evidence", "supporting document", "ready to bill"],
+    "keywords": [
+      "billing milestone",
+      "mark billable",
+      "billing schedule",
+      "evidence",
+      "supporting document",
+      "ready to bill"
+    ],
     "lastVerified": "2026-12-21",
     "order": 14,
     "status": "published",

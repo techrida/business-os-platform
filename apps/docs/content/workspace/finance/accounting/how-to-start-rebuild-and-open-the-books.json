@@ -17,7 +17,17 @@
       "Opening balances and open receivables and payables are prepared.",
       "An adviser letter (PDF, PNG or JPEG) is ready for any sign-off you need to record."
     ],
-    "keywords": ["books", "start trial", "rebuild", "open the books", "OPEN THE BOOKS", "sign-off", "tie-out", "rounding tolerance", "NPR"],
+    "keywords": [
+      "books",
+      "start trial",
+      "rebuild",
+      "open the books",
+      "OPEN THE BOOKS",
+      "sign-off",
+      "tie-out",
+      "rounding tolerance",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 161,
     "status": "published",
@@ -47,7 +57,17 @@
       "id": "record-signoff",
       "title": "Record accountant sign-offs",
       "summary": "In the Sign-offs panel click Record sign-off. Choose Area (Chart of accounts or Posting rules), enter Adviser name, optional Firm and Signed on date, attach the Signed letter and optional Note, then click Record. It clears the Example mark on every row of that list still marked Example.",
-      "uiTargets": ["Sign-offs", "Record sign-off", "Area", "Adviser name", "Firm", "Signed on", "Signed letter", "Note", "Record"],
+      "uiTargets": [
+        "Sign-offs",
+        "Record sign-off",
+        "Area",
+        "Adviser name",
+        "Firm",
+        "Signed on",
+        "Signed letter",
+        "Note",
+        "Record"
+      ],
       "callout": {
         "tone": "info",
         "title": "Letter scanning",
@@ -64,7 +84,14 @@
       "id": "rebuild-and-review-tieouts",
       "title": "Rebuild and review the last run tie-outs",
       "summary": "In Trial click Rebuild, confirm Rebuild and wait for it to finish. The Last run panel shows the generation, status (Running, Clean, Not clean or Failed), counts and a tie-out table with Check, Ledger, Records and Difference. Use Download CSV to export the run. Clear any posting exceptions linked from Books.",
-      "uiTargets": ["Rebuild", "Last run", "Clean", "Not clean", "Download CSV", "Posting exceptions"]
+      "uiTargets": [
+        "Rebuild",
+        "Last run",
+        "Clean",
+        "Not clean",
+        "Download CSV",
+        "Posting exceptions"
+      ]
     },
     {
       "id": "open-the-books",

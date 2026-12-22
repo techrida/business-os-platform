@@ -22,10 +22,7 @@
     "estimatedMinutes": 3,
     "appRoute": "/inventory/movements",
     "sidebarPath": "Inventory → Stock → Movements",
-    "permissions": [
-      "inventory.stock.read",
-      "inventory.cost.read"
-    ],
+    "permissions": ["inventory.stock.read", "inventory.cost.read"],
     "prerequisites": [
       "At least one stock movement has been posted.",
       "You hold stock read access."
@@ -51,20 +48,13 @@
       "id": "open-movements",
       "title": "Open Movements, or arrive from an item",
       "summary": "Go to Inventory → Stock → Movements, or arrive from an item detail All movements link or item code link with itemId prefilled. The picker then shows \"Item: {code} {name}\" and Clear item.",
-      "uiTargets": [
-        "Inventory → Stock → Movements",
-        "Item: {code} {name}",
-        "Clear item"
-      ]
+      "uiTargets": ["Inventory → Stock → Movements", "Item: {code} {name}", "Clear item"]
     },
     {
       "id": "choose-item",
       "title": "Choose an item to reveal the Balance column",
       "summary": "Pick a stock item in the Item picker. The Balance column appears immediately; only one item can be selected at a time.",
-      "uiTargets": [
-        "Item",
-        "Balance"
-      ],
+      "uiTargets": ["Item", "Balance"],
       "callout": {
         "tone": "info",
         "title": "Why one item",
@@ -75,40 +65,25 @@
       "id": "apply-filters",
       "title": "Optionally filter warehouse, type or dates",
       "summary": "Use Warehouse, Type (multi-select, for example Receipt, Delivery, Transfer out, Adjustment in) and From or To dates in YYYY-MM-DD format. To cannot be before From.",
-      "uiTargets": [
-        "Warehouse",
-        "Type",
-        "From",
-        "To"
-      ]
+      "uiTargets": ["Warehouse", "Type", "From", "To"]
     },
     {
       "id": "read-table",
       "title": "Read the Stock movements table",
       "summary": "Rows are newest first and show Date, Type, Document, Item, In, Out, Location (with batch note when present), By, optional Value and Balance. Zero-quantity rows leave In and Out blank.",
-      "uiTargets": [
-        "Stock movements",
-        "In",
-        "Out",
-        "Balance"
-      ]
+      "uiTargets": ["Stock movements", "In", "Out", "Balance"]
     },
     {
       "id": "open-document",
       "title": "Click a Document number for its source page",
       "summary": "The document number opens the receipt, delivery order, issue, transfer, return, adjustment or bill behind the row. A fallback label appears when no number is present.",
-      "uiTargets": [
-        "Document"
-      ]
+      "uiTargets": ["Document"]
     },
     {
       "id": "clear-filters",
       "title": "Clear the item or filters when finished",
       "summary": "Click Clear item to return to all items and hide the Balance column. In an empty result, Clear filters resets the active filters.",
-      "uiTargets": [
-        "Clear item",
-        "Clear filters"
-      ]
+      "uiTargets": ["Clear item", "Clear filters"]
     }
   ],
   "outcome": {

@@ -12,10 +12,17 @@
     "appRoute": "/",
     "sidebarPath": "Workspace header and sidebar",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in with a staff account that has at least one role."
+    "prerequisites": ["You are signed in with a staff account that has at least one role."],
+    "keywords": [
+      "workspace shell",
+      "sidebar",
+      "global search",
+      "notifications",
+      "bell",
+      "sign out",
+      "breadcrumbs",
+      "shortcuts"
     ],
-    "keywords": ["workspace shell", "sidebar", "global search", "notifications", "bell", "sign out", "breadcrumbs", "shortcuts"],
     "lastVerified": "2026-12-21",
     "order": 460,
     "status": "published",
@@ -28,15 +35,52 @@
     "connectsTo": "All Workspace modules, settings sections, notifications, profile dialog, and sign-out."
   },
   "stateFlow": [
-    { "label": "Signed in", "tone": "success", "branch": "main", "note": "Permission-filtered sidebar and header render." },
-    { "label": "Live counts", "tone": "info", "branch": "main", "note": "Counts update from the stream with a 90-second fallback poll." },
-    { "label": "Search open", "tone": "info", "branch": "main", "note": "Results appear from two characters after the panel first opens." },
-    { "label": "Notifications unread", "tone": "warning", "branch": "main", "note": "Bell shows an unread dot and count in its label." },
-    { "label": "Session ended", "tone": "error", "branch": "exception", "note": "The shell redirects to sign-in with the return path." }
+    {
+      "label": "Signed in",
+      "tone": "success",
+      "branch": "main",
+      "note": "Permission-filtered sidebar and header render."
+    },
+    {
+      "label": "Live counts",
+      "tone": "info",
+      "branch": "main",
+      "note": "Counts update from the stream with a 90-second fallback poll."
+    },
+    {
+      "label": "Search open",
+      "tone": "info",
+      "branch": "main",
+      "note": "Results appear from two characters after the panel first opens."
+    },
+    {
+      "label": "Notifications unread",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Bell shows an unread dot and count in its label."
+    },
+    {
+      "label": "Session ended",
+      "tone": "error",
+      "branch": "exception",
+      "note": "The shell redirects to sign-in with the return path."
+    }
   ],
   "roleMatrix": [
-    { "role": "all-staff", "view": true, "create": false, "approve": false, "note": "Every signed-in staff member uses the shell; menu items are filtered by permission." },
-    { "role": "founder", "view": true, "create": true, "approve": false, "note": "Sees the Settings item because every settings section opens for a Founder." }
+    {
+      "role": "all-staff",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Every signed-in staff member uses the shell; menu items are filtered by permission."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Sees the Settings item because every settings section opens for a Founder."
+    }
   ],
   "keyRules": [
     {

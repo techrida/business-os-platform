@@ -15,7 +15,17 @@
     "prerequisites": [
       "You can edit the lead or opportunity you are logging against; the form is hidden for read-only viewers."
     ],
-    "keywords": ["activity", "log activity", "call", "meeting", "email", "note", "history", "lead", "opportunity"],
+    "keywords": [
+      "activity",
+      "log activity",
+      "call",
+      "meeting",
+      "email",
+      "note",
+      "history",
+      "lead",
+      "opportunity"
+    ],
     "lastVerified": "2026-12-21",
     "order": 61,
     "status": "published",

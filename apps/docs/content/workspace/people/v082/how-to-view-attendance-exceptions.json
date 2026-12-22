@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder",
-      "management"
-    ],
+    "roles": ["hr", "founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/exceptions",
     "sidebarPath": "Work → Attendance → All → Exceptions",
-    "permissions": [
-      "attendance.raw.read"
-    ],
+    "permissions": ["attendance.raw.read"],
     "prerequisites": [
       "You hold attendance.raw.read at any scope, or the page returns not found.",
       "Attendance days or device punches exist for the chosen month."
@@ -42,33 +36,19 @@
       "id": "open-exceptions",
       "title": "Open Exceptions from the admin tabs",
       "summary": "Under Attendance → All → Exceptions, open /attendance/exceptions. The admin sub-tabs show Register, Exceptions, Imports, and Periods when you hold the matching grants.",
-      "uiTargets": [
-        "Work → Attendance",
-        "All",
-        "Exceptions"
-      ]
+      "uiTargets": ["Work → Attendance", "All", "Exceptions"]
     },
     {
       "id": "filter-month-kind",
       "title": "Choose the month and kind",
       "summary": "Pick a Month (the last 12 Bikram Sambat months) and a Kind, then click Show. Kind choices are All kinds, Missing check-out, Late beyond grace, Absent without leave, Unmapped punches, Punches after lock, and Photo missing.",
-      "uiTargets": [
-        "Month",
-        "Kind",
-        "Show"
-      ]
+      "uiTargets": ["Month", "Kind", "Show"]
     },
     {
       "id": "read-open-exceptions",
       "title": "Read each exception and open its record",
       "summary": "The Exceptions panel counts the rows and lists Kind, Employee (or Not mapped), Day, Detail, and an Open link. Click Open to jump to the linked day, correction, device user, or import record.",
-      "uiTargets": [
-        "Exceptions",
-        "Employee",
-        "Day",
-        "Detail",
-        "Open"
-      ]
+      "uiTargets": ["Exceptions", "Employee", "Day", "Detail", "Open"]
     }
   ],
   "outcome": {

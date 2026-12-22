@@ -15,7 +15,15 @@
     "prerequisites": [
       "You can read at least one report card returned by the hub, for example reports.commercial.read for Pipeline and Quotations, crm.opportunity.read for Lost deals, or ar.read for Receivables aging."
     ],
-    "keywords": ["reports", "report runner", "pipeline", "quotations", "lost deals", "commercial dashboard", "filters"],
+    "keywords": [
+      "reports",
+      "report runner",
+      "pipeline",
+      "quotations",
+      "lost deals",
+      "commercial dashboard",
+      "filters"
+    ],
     "lastVerified": "2026-12-21",
     "order": 11,
     "status": "published",

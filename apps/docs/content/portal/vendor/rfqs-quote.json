@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 4,
     "appRoute": "/vendor/rfqs/[id]/quote",
     "sidebarPath": "RFQs -> Request detail",

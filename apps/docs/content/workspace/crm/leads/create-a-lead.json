@@ -7,31 +7,16 @@
     "type": "how-to",
     "app": "workspace",
     "module": "crm",
-    "roles": [
-      "sales",
-      "marketing",
-      "management"
-    ],
+    "roles": ["sales", "marketing", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/leads/new",
     "sidebarPath": "CRM → Leads",
-    "permissions": [
-      "leads.create"
-    ],
+    "permissions": ["leads.create"],
     "prerequisites": [
       "You are signed in to the Business OS Workspace with Sales, Marketing, or Management access.",
       "Optional: have the organization's 9-digit PAN and a +977 mobile number ready if linking an existing customer."
     ],
-    "keywords": [
-      "lead",
-      "create lead",
-      "new inquiry",
-      "CRM",
-      "NPR",
-      "BS date",
-      "PAN",
-      "+977"
-    ],
+    "keywords": ["lead", "create lead", "new inquiry", "CRM", "NPR", "BS date", "PAN", "+977"],
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",
@@ -66,10 +51,7 @@
       "id": "open-leads",
       "title": "Open Leads and click + Add lead",
       "summary": "From the left sidebar under CRM, select Leads to review incoming inquiries. Use the instant search bar first to avoid duplicates, then click + Add lead in the top-right header.",
-      "uiTargets": [
-        "CRM → Leads",
-        "+ Add lead"
-      ],
+      "uiTargets": ["CRM → Leads", "+ Add lead"],
       "callout": {
         "tone": "info",
         "title": "Tip: check by PAN first",
@@ -123,12 +105,7 @@
       "id": "fill-basics",
       "title": "Fill in Lead basics, NPR estimate, and BS follow-up date",
       "summary": "Enter a clear Lead title, choose how the inquiry arrived (Referral, Website, Trade Show, or Phone), type the pre-VAT estimated value in NPR (for example, 12,50,000), and pick the follow-up date in Bikram Sambat (BS).",
-      "uiTargets": [
-        "Lead title *",
-        "Source",
-        "Estimated value (NPR)",
-        "Follow-up date (BS)"
-      ],
+      "uiTargets": ["Lead title *", "Source", "Estimated value (NPR)", "Follow-up date (BS)"],
       "shot": {
         "id": "fill-basics",
         "src": "/api/docs-media/workspace/crm/leads/create-a-lead/fill-basics.webp",
@@ -187,11 +164,7 @@
       "id": "link-customer-and-save",
       "title": "Link an existing organization (optional) and click Save lead",
       "summary": "Search and attach an existing organization such as Everest Solar Supplies (PAN 601234567) if this is a repeat buyer, confirm the +977 phone number, then click Save lead at the bottom right.",
-      "uiTargets": [
-        "Link existing organization",
-        "Phone (+977)",
-        "Save lead"
-      ],
+      "uiTargets": ["Link existing organization", "Phone (+977)", "Save lead"],
       "callout": {
         "tone": "warning",
         "title": "Required before qualifying",

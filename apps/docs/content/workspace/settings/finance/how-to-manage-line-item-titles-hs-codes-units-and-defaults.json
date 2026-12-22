@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "accountant"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/line-items",
     "sidebarPath": "Settings → Finance → Line items",
-    "permissions": [
-      "settings.finance.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.finance.write", "admin.settings.write"],
     "prerequisites": [
       "Your roles include finance settings write or the Founder settings write permission.",
       "You opened Settings → Finance → Line items."
@@ -44,10 +37,7 @@
       "id": "open-line-items",
       "title": "Open Settings → Finance → Line items",
       "summary": "In the Finance settings group choose Line items. The page lists the HS requirement panel, the curated lists and the Suggestions panel.",
-      "uiTargets": [
-        "Settings → Finance → Line items",
-        "Line items"
-      ]
+      "uiTargets": ["Settings → Finance → Line items", "Line items"]
     },
     {
       "id": "set-hs-requirement",
@@ -62,13 +52,7 @@
       "id": "add-list-entries",
       "title": "Add entries under Titles, HS codes, Units or Line-item defaults",
       "summary": "In the panel you need, fill the entry fields (Title; HS code and Description; Unit; or Title, HS code and Unit) and click Add. Each panel's table lists entries with pinned Actions.",
-      "uiTargets": [
-        "Titles",
-        "HS codes",
-        "Units",
-        "Line-item defaults",
-        "Add"
-      ],
+      "uiTargets": ["Titles", "HS codes", "Units", "Line-item defaults", "Add"],
       "callout": {
         "tone": "info",
         "title": "Duplicates are refused",

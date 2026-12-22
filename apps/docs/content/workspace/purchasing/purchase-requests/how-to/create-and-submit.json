@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "operations_officer",
-      "procurement",
-      "founder"
-    ],
+    "roles": ["operations_officer", "procurement", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/procurement/requests/new",
     "sidebarPath": "Purchasing → Purchase requests → New purchase request",
-    "permissions": [
-      "procurement.pr.create"
-    ],
+    "permissions": ["procurement.pr.create"],
     "prerequisites": [
       "You hold procurement.pr.create.",
       "At least one active cost centre and configured departments exist in Settings."
@@ -57,10 +51,7 @@
       "id": "emergency-flag",
       "title": "Optionally mark it as an emergency purchase",
       "summary": "Tick This is an emergency purchase and fill the required Why is it an emergency?. An emergency request also needs Management approval after the department head.",
-      "uiTargets": [
-        "This is an emergency purchase",
-        "Why is it an emergency?"
-      ]
+      "uiTargets": ["This is an emergency purchase", "Why is it an emergency?"]
     },
     {
       "id": "add-line-items",
@@ -79,30 +70,19 @@
       "id": "save-draft",
       "title": "Click Save draft",
       "summary": "Save draft stores the request and opens /procurement/requests/{id}?created=1 with the notice \"The draft was saved.\"",
-      "uiTargets": [
-        "Save draft"
-      ]
+      "uiTargets": ["Save draft"]
     },
     {
       "id": "submit-for-approval",
       "title": "Click Submit for approval and confirm",
       "summary": "On the request page click Submit for approval, confirm in the \"Submit for approval?\" dialog and click Submit for approval. Toast: \"Submitted. The request was sent to the department head for a decision.\" For an emergency the dialog explains it goes to the department head, then Management.",
-      "uiTargets": [
-        "Submit for approval",
-        "Submit for approval?"
-      ]
+      "uiTargets": ["Submit for approval", "Submit for approval?"]
     },
     {
       "id": "attach-files",
       "title": "Optionally attach supporting files",
       "summary": "Under Files click Attach file. Tick Share with vendors on files vendors should see in RFQs, and Emergency evidence on emergency requests where relevant. Remove deletes a file.",
-      "uiTargets": [
-        "Files",
-        "Attach file",
-        "Share with vendors",
-        "Emergency evidence",
-        "Remove"
-      ]
+      "uiTargets": ["Files", "Attach file", "Share with vendors", "Emergency evidence", "Remove"]
     }
   ],
   "outcome": {

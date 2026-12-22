@@ -16,7 +16,14 @@
       "The sales order is confirmed and has a schedule line in Ready to bill status.",
       "You hold invoice.draft; opening the resulting invoice also needs invoice.read."
     ],
-    "keywords": ["draft invoice", "billing schedule", "ready to bill", "from schedule", "tax invoice", "sales order"],
+    "keywords": [
+      "draft invoice",
+      "billing schedule",
+      "ready to bill",
+      "from schedule",
+      "tax invoice",
+      "sales order"
+    ],
     "lastVerified": "2026-12-21",
     "order": 15,
     "status": "published",

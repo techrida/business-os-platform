@@ -7,15 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "estimatedMinutes": 2,
     "appRoute": "/me/payslips",
     "sidebarPath": "Work → My record → Payslips",
-    "permissions": [
-      "payroll.payslip.read"
-    ],
+    "permissions": ["payroll.payslip.read"],
     "prerequisites": [
       "You are signed in to Business OS Workspace with a staff account holding payroll.payslip.read (every staff role gets own scope by default).",
       "HR has published your payslip on a locked payroll run, and your user account is linked to your employee record."
@@ -43,40 +39,25 @@
       "id": "open-my-payslips",
       "title": "Click My record in the sidebar, then the Payslips tab",
       "summary": "Under Work → My record open the Payslips tab, or go to /me/payslips. Without payroll.payslip.read the page says Your roles do not include payslips. If you have no published payslips yet, it says No payslips yet.",
-      "uiTargets": [
-        "Work → My record",
-        "Payslips",
-        "No payslips yet."
-      ]
+      "uiTargets": ["Work → My record", "Payslips", "No payslips yet."]
     },
     {
       "id": "review-a-payslip-card",
       "title": "Read the period, paid badge, and NPR amounts",
       "summary": "Each payslip is a card headed by the period name (for example Shrawan 2083) with a Paid or Not paid yet badge. It shows Net pay, Gross pay, and Deductions in NPR. Only your own payslips on locked runs with status Published appear, newest period first; Draft, Final, and Unpublished payslips stay hidden.",
-      "uiTargets": [
-        "Paid",
-        "Not paid yet",
-        "Net pay",
-        "Gross pay",
-        "Deductions"
-      ]
+      "uiTargets": ["Paid", "Not paid yet", "Net pay", "Gross pay", "Deductions"]
     },
     {
       "id": "open-the-payslip-pdf",
       "title": "Click Open payslip to view the PDF",
       "summary": "When the card shows Open payslip, click it to open your payslip PDF in the browser tab. The button is a native link to /api/me/payslips/{id}/document and is served inline as payslip.pdf with private, no-store caching.",
-      "uiTargets": [
-        "Open payslip"
-      ]
+      "uiTargets": ["Open payslip"]
     },
     {
       "id": "handle-preparing-pdf-and-step-up",
       "title": "Wait if the PDF is preparing, and sign in again when asked",
       "summary": "If the card shows a disabled Preparing PDF button with Ready in a minute. Reload the page., the PDF is still being rendered; reload shortly. Opening the PDF requires a recent sign-in: if your session is old, Business OS sends you to sign in again and returns you to the payslip link. Access is audited as payroll.payslip.downloaded.",
-      "uiTargets": [
-        "Preparing PDF",
-        "Ready in a minute. Reload the page."
-      ]
+      "uiTargets": ["Preparing PDF", "Ready in a minute. Reload the page."]
     }
   ],
   "outcome": {

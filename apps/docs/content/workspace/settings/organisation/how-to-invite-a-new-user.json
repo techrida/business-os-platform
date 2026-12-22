@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/users/new",
     "sidebarPath": "Settings → Organisation → Users",
-    "permissions": [
-      "admin.users.invite"
-    ],
+    "permissions": ["admin.users.invite"],
     "prerequisites": [
       "Your roles include inviting users.",
       "You know the colleague's full name and work email address, and which roles they should hold."
@@ -43,30 +37,19 @@
       "id": "open-add-user",
       "title": "Open Settings → Organisation → Users and click + Add user",
       "summary": "In the Organisation settings group choose Users, then select + Add user in the header. The Add New User page opens with the breadcrumb Users → Add New User.",
-      "uiTargets": [
-        "Settings → Organisation → Users",
-        "+ Add user"
-      ]
+      "uiTargets": ["Settings → Organisation → Users", "+ Add user"]
     },
     {
       "id": "fill-basics",
       "title": "Fill in First name, Last name and Work email",
       "summary": "Complete the 01 · The basics panel with the colleague's First name, Last name and Work email.",
-      "uiTargets": [
-        "First name",
-        "Last name",
-        "Work email"
-      ]
+      "uiTargets": ["First name", "Last name", "Work email"]
     },
     {
       "id": "choose-role-details",
       "title": "Optionally choose Department and Level, and tick Roles",
       "summary": "In the 02 · Roles panel you may pick a Department (shown only when your roles allow changing access) and a Level of Staff, Manager or Head, then tick the Roles the person should hold.",
-      "uiTargets": [
-        "Department",
-        "Level",
-        "Roles"
-      ],
+      "uiTargets": ["Department", "Level", "Roles"],
       "callout": {
         "tone": "info",
         "title": "Department heads need a department",
@@ -77,9 +60,7 @@
       "id": "send-invitation",
       "title": "Click Send invitation",
       "summary": "Review the 03 · Onboarding note that your colleague receives an email to set up their sign-in, then click Send invitation. After success the button changes to Back to users.",
-      "uiTargets": [
-        "Send invitation"
-      ]
+      "uiTargets": ["Send invitation"]
     }
   ],
   "outcome": {

@@ -16,7 +16,15 @@
       "You are signed in with permission to manage expense configuration.",
       "At least one active company expense account exists in Finance settings."
     ],
-    "keywords": ["expense category", "receipt needed", "expense limit", "per claim", "approval bands", "NPR", "expense account"],
+    "keywords": [
+      "expense category",
+      "receipt needed",
+      "expense limit",
+      "per claim",
+      "approval bands",
+      "NPR",
+      "expense account"
+    ],
     "lastVerified": "2026-12-21",
     "order": 428,
     "status": "published",
@@ -34,13 +42,35 @@
       "id": "add-expense-category",
       "title": "Add an expense category",
       "summary": "In Categories click Add category. In the New category dialog enter Name, choose an Expense account, tick Receipt needed if a receipt is always required, optionally set No receipt needed below (NPR), and tick Retired only when retiring the category. Click Save.",
-      "uiTargets": ["Add category", "New category", "Name", "Expense account", "Receipt needed", "No receipt needed below (NPR)", "Save"]
+      "uiTargets": [
+        "Add category",
+        "New category",
+        "Name",
+        "Expense account",
+        "Receipt needed",
+        "No receipt needed below (NPR)",
+        "Save"
+      ]
     },
     {
       "id": "add-claim-limit",
       "title": "Add a claim limit",
       "summary": "Under Limits click Add limit. In the New limit dialog choose Category (or Any category), Role (or Any role), Department (or Any department), Basis (Per claim, Per day, or Per month), enter Limit (NPR), choose When over (Block the claim or Send to Management), and set From and optional To. Click Save.",
-      "uiTargets": ["Add limit", "New limit", "Category", "Role", "Department", "Basis", "Limit (NPR)", "When over", "Block the claim", "Send to Management", "From", "To", "Save"]
+      "uiTargets": [
+        "Add limit",
+        "New limit",
+        "Category",
+        "Role",
+        "Department",
+        "Basis",
+        "Limit (NPR)",
+        "When over",
+        "Block the claim",
+        "Send to Management",
+        "From",
+        "To",
+        "Save"
+      ]
     },
     {
       "id": "set-approval-bands",

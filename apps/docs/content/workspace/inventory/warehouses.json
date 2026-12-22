@@ -7,16 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "inventory",
-    "roles": [
-      "founder",
-      "operations_head"
-    ],
+    "roles": ["founder", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/inventory/warehouses",
     "sidebarPath": "Inventory → Items → Warehouses",
-    "permissions": [
-      "inventory.warehouse.manage"
-    ],
+    "permissions": ["inventory.warehouse.manage"],
     "prerequisites": [
       "inventory.warehouse.manage is granted. Without it /inventory/warehouses redirects to /inventory/items."
     ],

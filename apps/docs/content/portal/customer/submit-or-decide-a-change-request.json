@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects -> Change requests",
@@ -38,46 +35,31 @@
       "id": "open-change-requests",
       "title": "Open the Change requests tab",
       "summary": "Select Projects in the top bar, open your project, and choose the Change requests tab.",
-      "uiTargets": [
-        "Projects",
-        "Change requests"
-      ]
+      "uiTargets": ["Projects", "Change requests"]
     },
     {
       "id": "start-request",
       "title": "Select Submit change request",
       "summary": "Select Submit change request to open the request form.",
-      "uiTargets": [
-        "Submit change request"
-      ]
+      "uiTargets": ["Submit change request"]
     },
     {
       "id": "describe-request",
       "title": "Fill Title, Description, and Business justification",
       "summary": "Enter a clear Title (up to 200 characters), a detailed Description (up to 20,000 characters), and a Business justification (up to 5,000 characters).",
-      "uiTargets": [
-        "Title",
-        "Description",
-        "Business justification"
-      ]
+      "uiTargets": ["Title", "Description", "Business justification"]
     },
     {
       "id": "add-supporting-files",
       "title": "Add supporting files if needed",
       "summary": "Optionally attach documents such as drawings or specifications. You can add up to 20 files.",
-      "uiTargets": [
-        "Supporting files"
-      ]
+      "uiTargets": ["Supporting files"]
     },
     {
       "id": "submit-request",
       "title": "Select Submit request",
       "summary": "Select Submit request. A toast says Change request submitted. and the card shows Submitted.",
-      "uiTargets": [
-        "Submit request",
-        "Change request submitted.",
-        "Submitted"
-      ],
+      "uiTargets": ["Submit request", "Change request submitted.", "Submitted"],
       "callout": {
         "tone": "info",
         "title": "Deciding a request instead?",
@@ -88,41 +70,25 @@
       "id": "open-decision",
       "title": "Open the request that needs approval",
       "summary": "From the Home to-do list or the Change requests tab, open the request marked Needs approval and select Approve or reject.",
-      "uiTargets": [
-        "Needs approval",
-        "Approve or reject"
-      ]
+      "uiTargets": ["Needs approval", "Approve or reject"]
     },
     {
       "id": "choose-decision",
       "title": "Approve or reject with a reason",
       "summary": "Choose Approve or Reject. Enter an optional Comment when approving, or a required Rejection reason when rejecting (up to 5,000 characters).",
-      "uiTargets": [
-        "Approve",
-        "Reject",
-        "Comment",
-        "Rejection reason"
-      ]
+      "uiTargets": ["Approve", "Reject", "Comment", "Rejection reason"]
     },
     {
       "id": "record-decision",
       "title": "Record the decision",
       "summary": "If the request shows Signed addendum required, upload the Signed PO or addendum, which is required when the price change is above NPR 1,00,000 equivalent. Select Record decision.",
-      "uiTargets": [
-        "Signed addendum required",
-        "Signed PO or addendum",
-        "Record decision"
-      ]
+      "uiTargets": ["Signed addendum required", "Signed PO or addendum", "Record decision"]
     },
     {
       "id": "check-decision",
       "title": "Check the updated badge",
       "summary": "A toast says Change request decision recorded. The card badge becomes Approved or Rejected.",
-      "uiTargets": [
-        "Change request decision recorded.",
-        "Approved",
-        "Rejected"
-      ]
+      "uiTargets": ["Change request decision recorded.", "Approved", "Rejected"]
     }
   ],
   "outcome": {

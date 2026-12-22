@@ -17,7 +17,16 @@
       "The due date is today or later, the exchange rate for a foreign currency is current, and the fiscal year setup covers today.",
       "For a credit or debit note, you are not the note's creator."
     ],
-    "keywords": ["issue invoice", "tax invoice", "credit note", "debit note", "proforma", "INV number", "PI series", "separation of duties"],
+    "keywords": [
+      "issue invoice",
+      "tax invoice",
+      "credit note",
+      "debit note",
+      "proforma",
+      "INV number",
+      "PI series",
+      "separation of duties"
+    ],
     "lastVerified": "2026-12-21",
     "order": 24,
     "status": "published",

@@ -13,7 +13,21 @@
     "sidebarPath": "Purchasing → Purchase requests",
     "permissions": ["procurement.pr.create", "procurement.sourcing", "procurement.receipt.confirm"],
     "prerequisites": [],
-    "keywords": ["procurement", "warehouse", "operations officer", "operations head", "vendor portal", "quickstart", "PR", "RFQ", "PO", "receiving", "GRN", "3-way match", "checklist"],
+    "keywords": [
+      "procurement",
+      "warehouse",
+      "operations officer",
+      "operations head",
+      "vendor portal",
+      "quickstart",
+      "PR",
+      "RFQ",
+      "PO",
+      "receiving",
+      "GRN",
+      "3-way match",
+      "checklist"
+    ],
     "lastVerified": "2026-12-21",
     "order": 3,
     "status": "published",
@@ -78,15 +92,69 @@
     ]
   },
   "roleMatrix": [
-    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Creates and manages PRs, RFQs, comparisons, recommendations and PO issue; proposes vendor bank accounts. No default approval rights." },
-    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Records and confirms Receiving and works Stock, Movements and Serials and batches; no approval rights." },
-    { "role": "operations_officer", "view": true, "create": true, "approve": false, "note": "Raises and reads own purchase requests, prepares deliveries where granted and logs project time; no default approval rights." },
-    { "role": "operations_head", "view": true, "create": true, "approve": true, "note": "Department-head approver for purchase requests; project and timesheet fallback approver; manages warehouses and counts where granted." },
-    { "role": "accountant", "view": true, "create": true, "approve": true, "note": "Approves commitment and bill routes; converts Bill inbox submissions, runs three-way match and enters vendor bills." },
-    { "role": "finance", "view": true, "create": true, "approve": true, "note": "Verifies vendor bank accounts, decides match exceptions, approves payment requests and confirms vendor payouts." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves bands above NPR 1,00,000 and project budgets; confirms emergency PR second step." },
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Holds every permission and the highest band above NPR 10,00,000." },
-    { "role": "vendor_user", "view": true, "create": true, "approve": false, "note": "Vendor Portal only: submits quotes, acknowledges POs, submits bills and proposes bank account details for their own company." }
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Creates and manages PRs, RFQs, comparisons, recommendations and PO issue; proposes vendor bank accounts. No default approval rights."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Records and confirms Receiving and works Stock, Movements and Serials and batches; no approval rights."
+    },
+    {
+      "role": "operations_officer",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Raises and reads own purchase requests, prepares deliveries where granted and logs project time; no default approval rights."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Department-head approver for purchase requests; project and timesheet fallback approver; manages warehouses and counts where granted."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves commitment and bill routes; converts Bill inbox submissions, runs three-way match and enters vendor bills."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Verifies vendor bank accounts, decides match exceptions, approves payment requests and confirms vendor payouts."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves bands above NPR 1,00,000 and project budgets; confirms emergency PR second step."
+    },
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Holds every permission and the highest band above NPR 10,00,000."
+    },
+    {
+      "role": "vendor_user",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Vendor Portal only: submits quotes, acknowledges POs, submits bills and proposes bank account details for their own company."
+    }
   ],
   "makerCheckerNote": "Procurement and Warehouse prepare, but they do not approve. A requester cannot approve their own purchase request; commitments route Accountant → Finance → Management or Founder; bill preparers cannot approve their own bill; Procurement proposes vendor bank details and Finance or the Founder verifies them. Warehouse confirmation of a receipt is a separate maker step from the PO and bill.",
   "keyRules": [

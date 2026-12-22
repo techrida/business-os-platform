@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "inventory",
-    "roles": [
-      "founder",
-      "operations_head"
-    ],
+    "roles": ["founder", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/inventory/warehouses",
     "sidebarPath": "Inventory → Items → Warehouses",
-    "permissions": [
-      "inventory.warehouse.manage"
-    ],
+    "permissions": ["inventory.warehouse.manage"],
     "prerequisites": [
       "You hold inventory warehouse manage access. The first warehouse becomes default automatically; another warehouse must exist before changing the default."
     ],
@@ -39,49 +34,31 @@
       "id": "open-add-warehouse",
       "title": "Open Warehouses and click Add warehouse",
       "summary": "Go to Inventory → Items → Warehouses and click Add warehouse in the header.",
-      "uiTargets": [
-        "Inventory → Items → Warehouses",
-        "Add warehouse"
-      ]
+      "uiTargets": ["Inventory → Items → Warehouses", "Add warehouse"]
     },
     {
       "id": "fill-warehouse",
       "title": "Fill Code, Name, Address, City and Country",
       "summary": "Code is required (maximum 20) and fixed once added. Name is required (maximum 120). Address, City and Country are optional; Country uses the country select. Tick Make this the default warehouse if this should be the default.",
-      "uiTargets": [
-        "Code",
-        "Name",
-        "Address",
-        "City",
-        "Country",
-        "Make this the default warehouse"
-      ]
+      "uiTargets": ["Code", "Name", "Address", "City", "Country", "Make this the default warehouse"]
     },
     {
       "id": "save-warehouse",
       "title": "Click Save warehouse",
       "summary": "The toast confirms \"Added {code} {name}.\" The new row appears in the table; the first warehouse becomes default automatically.",
-      "uiTargets": [
-        "Save warehouse",
-        "Cancel"
-      ]
+      "uiTargets": ["Save warehouse", "Cancel"]
     },
     {
       "id": "open-warehouse-detail",
       "title": "Click a Code to open the warehouse",
       "summary": "Open the detail page to see the address, active location count and the Locations panel.",
-      "uiTargets": [
-        "Warehouse Code"
-      ]
+      "uiTargets": ["Warehouse Code"]
     },
     {
       "id": "edit-warehouse",
       "title": "Click Edit to update details or move the default",
       "summary": "Edit has no Code field. Change Name, Address, City or Country, or tick Make this the default warehouse on a non-default warehouse, then click Save changes. The toast confirms \"Saved {name}.\"",
-      "uiTargets": [
-        "Edit",
-        "Save changes"
-      ],
+      "uiTargets": ["Edit", "Save changes"],
       "callout": {
         "tone": "info",
         "title": "Moving the default",
@@ -92,10 +69,7 @@
       "id": "retire-warehouse",
       "title": "Click Retire and confirm",
       "summary": "The dialog asks \"Retire {code name}?\" with \"It is no longer offered when stock is received or moved. Its history stays.\" Confirm Retire warehouse for the toast \"Retired {code} {name}.\" The default warehouse cannot be retired.",
-      "uiTargets": [
-        "Retire",
-        "Retire warehouse"
-      ]
+      "uiTargets": ["Retire", "Retire warehouse"]
     }
   ],
   "outcome": {

@@ -15,7 +15,16 @@
     "prerequisites": [
       "You are signed in with permission to manage attendance configuration (Founder or HR)."
     ],
-    "keywords": ["shifts", "working hours", "attendance", "grace period", "overtime", "half day", "Kathmandu time", "assignment"],
+    "keywords": [
+      "shifts",
+      "working hours",
+      "attendance",
+      "grace period",
+      "overtime",
+      "half day",
+      "Kathmandu time",
+      "assignment"
+    ],
     "lastVerified": "2026-12-21",
     "order": 425,
     "status": "published",
@@ -28,15 +37,53 @@
     "connectsTo": "Attendance, people records, calendar and holidays, and leave balances."
   },
   "stateFlow": [
-    { "label": "Shift saved", "tone": "success", "branch": "main", "note": "Available for assignments." },
-    { "label": "Shift retired", "tone": "warning", "branch": "exception", "note": "No longer offered for new assignments; attendance keeps past records." },
-    { "label": "Assignment active", "tone": "info", "branch": "main", "note": "Attendance reads the assigned shift on the chosen weekdays." },
-    { "label": "No shift", "tone": "neutral", "branch": "exception", "note": "Attendance shows No shift for days without an assignment." }
+    {
+      "label": "Shift saved",
+      "tone": "success",
+      "branch": "main",
+      "note": "Available for assignments."
+    },
+    {
+      "label": "Shift retired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "No longer offered for new assignments; attendance keeps past records."
+    },
+    {
+      "label": "Assignment active",
+      "tone": "info",
+      "branch": "main",
+      "note": "Attendance reads the assigned shift on the chosen weekdays."
+    },
+    {
+      "label": "No shift",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Attendance shows No shift for days without an assignment."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Full access to shifts and assignments." },
-    { "role": "hr", "view": true, "create": true, "approve": true, "note": "Creates shifts and assigns people with attendance configuration permission." },
-    { "role": "management", "view": true, "create": false, "approve": false, "note": "Reads shift timings when reviewing attendance." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Full access to shifts and assignments."
+    },
+    {
+      "role": "hr",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Creates shifts and assigns people with attendance configuration permission."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads shift timings when reviewing attendance."
+    }
   ],
   "keyRules": [
     {

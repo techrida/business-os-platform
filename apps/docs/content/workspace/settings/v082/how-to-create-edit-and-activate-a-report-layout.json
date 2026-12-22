@@ -47,12 +47,7 @@
       "id": "create-a-layout",
       "title": "Create a new layout from a starting point",
       "summary": "In the report group you need, find the New layout form, enter a Name, and choose Start from: Built-in template or an existing layout. Click New layout. The new draft opens in the editor below the lists.",
-      "uiTargets": [
-        "Name",
-        "Start from",
-        "Built-in template",
-        "New layout"
-      ]
+      "uiTargets": ["Name", "Start from", "Built-in template", "New layout"]
     },
     {
       "id": "edit-layout-lines",
@@ -80,18 +75,13 @@
       "id": "save-the-draft",
       "title": "Click Save",
       "summary": "Click Save. If the layout is invalid the error names the line and the problem; if any account is on no line the error lists the account codes. Fix the lines and save again.",
-      "uiTargets": [
-        "Save"
-      ]
+      "uiTargets": ["Save"]
     },
     {
       "id": "activate-the-layout",
       "title": "Click Activate",
       "summary": "When the draft is complete, click Activate. The layout becomes Active and its editor turns read-only; to change it later, start a new layout from it.",
-      "uiTargets": [
-        "Activate",
-        "Active"
-      ]
+      "uiTargets": ["Activate", "Active"]
     }
   ],
   "outcome": {

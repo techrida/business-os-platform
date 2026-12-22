@@ -17,7 +17,14 @@
       "The customer has a billing contact or portal users, and reminders are switched on unless the API rules allow otherwise.",
       "You hold receivables.reminder.send (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["send reminder", "payment reminder", "manual reminder", "by hand", "on hold", "billing contacts"],
+    "keywords": [
+      "send reminder",
+      "payment reminder",
+      "manual reminder",
+      "by hand",
+      "on hold",
+      "billing contacts"
+    ],
     "lastVerified": "2026-12-21",
     "order": 55,
     "status": "published",

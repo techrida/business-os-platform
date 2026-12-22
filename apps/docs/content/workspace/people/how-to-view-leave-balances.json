@@ -6,10 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "lastVerified": "2026-12-21",
     "order": 70,
     "status": "draft",
@@ -17,22 +14,12 @@
     "shortTitle": "View leave balances",
     "estimatedMinutes": 2,
     "appRoute": "/leave/admin",
-    "permissions": [
-      "leave.read"
-    ],
+    "permissions": ["leave.read"],
     "prerequisites": [
       "Your account holds leave.read at scope all; otherwise /leave/admin returns 404.",
       "Active leave types and leave years are configured."
     ],
-    "keywords": [
-      "leave",
-      "balances",
-      "ledger",
-      "leave year",
-      "HR",
-      "balance ledger",
-      "Nepal"
-    ]
+    "keywords": ["leave", "balances", "ledger", "leave year", "HR", "balance ledger", "Nepal"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -40,35 +27,25 @@
       "id": "open-leave-admin",
       "title": "Navigate to /leave/admin",
       "summary": "Open the direct URL /leave/admin. The header reads Leave. This page is hidden from the sidebar in this build.",
-      "uiTargets": [
-        "Leave"
-      ]
+      "uiTargets": ["Leave"]
     },
     {
       "id": "choose-leave-year",
       "title": "Choose a Leave year and click Show",
       "summary": "In the Leave year form, pick a year and click Show. The URL adds ?year= so the choice survives a reload.",
-      "uiTargets": [
-        "Leave year",
-        "Show"
-      ]
+      "uiTargets": ["Leave year", "Show"]
     },
     {
       "id": "scan-balances-table",
       "title": "Scan the Leave balances table",
       "summary": "Read one row per employee and one column per active leave type, with balances such as \"12.5 days\" or a dash. If no active leave types exist, click Open leave types to configure them.",
-      "uiTargets": [
-        "Leave balances",
-        "Open leave types"
-      ]
+      "uiTargets": ["Leave balances", "Open leave types"]
     },
     {
       "id": "open-employee-ledger",
       "title": "Click an employee name",
       "summary": "Click an employee name to open /leave/admin/[employeeId], headed \"Leave balance: {displayName}\".",
-      "uiTargets": [
-        "Employee"
-      ]
+      "uiTargets": ["Employee"]
     },
     {
       "id": "read-cards-and-ledger",

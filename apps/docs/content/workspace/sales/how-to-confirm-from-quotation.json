@@ -17,7 +17,14 @@
       "The quotation's evidence policy is satisfied, or you have the evidence file ready to upload.",
       "The customer is within their credit limit, or someone with credit override access is available."
     ],
-    "keywords": ["sales order", "confirm", "accepted quotation", "billing schedule", "evidence", "purchase order"],
+    "keywords": [
+      "sales order",
+      "confirm",
+      "accepted quotation",
+      "billing schedule",
+      "evidence",
+      "purchase order"
+    ],
     "lastVerified": "2026-12-21",
     "order": 11,
     "status": "published",

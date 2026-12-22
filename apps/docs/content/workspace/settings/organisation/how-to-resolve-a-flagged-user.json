@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/users/flagged",
     "sidebarPath": "Settings → Organisation → Users",
-    "permissions": [
-      "admin.users.read"
-    ],
+    "permissions": ["admin.users.read"],
     "prerequisites": [
       "You hold a user status grant (canChangeStatus); without it you are redirected to /settings/users.",
       "You can open the identity provider (ZITADEL) to check the person's sign-in account."
@@ -40,29 +35,19 @@
       "id": "open-flagged-users",
       "title": "Open Flagged users from the Users header",
       "summary": "On Settings → Organisation → Users click Flagged users (n) in the header. The page lists people closed in Business OS because a change to their sign-in account may not have finished.",
-      "uiTargets": [
-        "Flagged users (n)"
-      ]
+      "uiTargets": ["Flagged users (n)"]
     },
     {
       "id": "check-identity-account",
       "title": "Check the person's sign-in account in the identity provider",
       "summary": "Open the identity provider (ZITADEL) and inspect the person's account. Fix anything that is wrong there before returning to Business OS.",
-      "uiTargets": [
-        "User",
-        "Why flagged",
-        "Flagged",
-        "Status"
-      ]
+      "uiTargets": ["User", "Why flagged", "Flagged", "Status"]
     },
     {
       "id": "resolve-flag",
       "title": "Click Resolve and confirm",
       "summary": "In the row Actions click Resolve {label}, confirm \"Resolve this flag?\" and click Resolve. The toast reports \"Flag resolved.\" and the person closes out of the list.",
-      "uiTargets": [
-        "Resolve {label}",
-        "Resolve"
-      ],
+      "uiTargets": ["Resolve {label}", "Resolve"],
       "callout": {
         "tone": "warning",
         "title": "If the identity provider is unreachable",

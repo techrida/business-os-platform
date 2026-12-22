@@ -7,9 +7,7 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 4,
     "appRoute": "/vendor/onboarding/upload",
     "sidebarPath": "Account -> Company papers",
@@ -37,73 +35,49 @@
       "id": "check-status",
       "title": "Check your status on Your account",
       "summary": "Sign in. While onboarding is incomplete you land on Your account with a status badge such as Documents needed and the summary Upload the documents below. Orders and bills open once your company is approved.",
-      "uiTargets": [
-        "Your account",
-        "Documents needed"
-      ]
+      "uiTargets": ["Your account", "Documents needed"]
     },
     {
       "id": "find-checklist-row",
       "title": "Find the document to send",
       "summary": "In Onboarding checklist, find the row marked Not uploaded, Rejected, or Expired.",
-      "uiTargets": [
-        "Onboarding checklist",
-        "Not uploaded",
-        "Rejected",
-        "Expired"
-      ]
+      "uiTargets": ["Onboarding checklist", "Not uploaded", "Rejected", "Expired"]
     },
     {
       "id": "open-upload",
       "title": "Select Send a document",
       "summary": "Select Send a document on that row. The upload page opens with the document preselected.",
-      "uiTargets": [
-        "Send a document"
-      ]
+      "uiTargets": ["Send a document"]
     },
     {
       "id": "confirm-document",
       "title": "Confirm the Document",
       "summary": "Check the preselected document in the Document list, for example Tax clearance certificate (rejected).",
-      "uiTargets": [
-        "Document"
-      ]
+      "uiTargets": ["Document"]
     },
     {
       "id": "set-valid-until",
       "title": "Choose Valid until when shown",
       "summary": "For a period-valid document, choose the date the certificate stops being valid. It must be today or later.",
-      "uiTargets": [
-        "Valid until"
-      ]
+      "uiTargets": ["Valid until"]
     },
     {
       "id": "upload-file",
       "title": "Upload the file",
       "summary": "Under File, select Upload or drop the file. Use a PDF or a picture (PNG, JPEG, or WebP), up to 25 MB, and wait for the upload to finish.",
-      "uiTargets": [
-        "File",
-        "Upload"
-      ]
+      "uiTargets": ["File", "Upload"]
     },
     {
       "id": "send-document",
       "title": "Select Send document",
       "summary": "Select Send document. The button shows Sending... while the file is sent. A success alert says We received your document. Our team will check it.",
-      "uiTargets": [
-        "Send document",
-        "We received your document. Our team will check it."
-      ]
+      "uiTargets": ["Send document", "We received your document. Our team will check it."]
     },
     {
       "id": "check-checklist",
       "title": "Check the checklist status",
       "summary": "Return to Your account with Back to your account. The checklist now shows Received for that document, and Accepted once the company accepts it.",
-      "uiTargets": [
-        "Back to your account",
-        "Received",
-        "Accepted"
-      ]
+      "uiTargets": ["Back to your account", "Received", "Accepted"]
     }
   ],
   "outcome": {

@@ -16,7 +16,15 @@
       "You are signed in to Business OS Workspace with the live asset read grant.",
       "You hold the asset write grant to add, edit or retire classes."
     ],
-    "keywords": ["asset class", "straight line", "diminishing balance", "useful life", "residual value", "depreciation", "chart of accounts"],
+    "keywords": [
+      "asset class",
+      "straight line",
+      "diminishing balance",
+      "useful life",
+      "residual value",
+      "depreciation",
+      "chart of accounts"
+    ],
     "lastVerified": "2026-12-22",
     "order": 611,
     "status": "published",
@@ -34,7 +42,15 @@
       "id": "add-an-asset-class",
       "title": "Fill in Add asset class and click Add class",
       "summary": "Enter a Name and choose a Method: Straight line, Diminishing balance or No depreciation. Straight line reads Useful life (months); Diminishing balance reads Yearly rate (%). Residual value (%) defaults to 0.",
-      "uiTargets": ["Add asset class", "Name", "Method", "Useful life (months)", "Yearly rate (%)", "Residual value (%)", "Add class"],
+      "uiTargets": [
+        "Add asset class",
+        "Name",
+        "Method",
+        "Useful life (months)",
+        "Yearly rate (%)",
+        "Residual value (%)",
+        "Add class"
+      ],
       "callout": {
         "tone": "info",
         "title": "Which field counts",

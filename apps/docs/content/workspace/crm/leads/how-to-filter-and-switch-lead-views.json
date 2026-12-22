@@ -12,9 +12,7 @@
     "appRoute": "/leads",
     "sidebarPath": "CRM → Leads",
     "permissions": ["crm.lead.read"],
-    "prerequisites": [
-      "You can read leads in the Workspace."
-    ],
+    "prerequisites": ["You can read leads in the Workspace."],
     "keywords": ["leads", "filter", "board", "table", "view", "search", "status"],
     "lastVerified": "2026-12-21",
     "order": 33,

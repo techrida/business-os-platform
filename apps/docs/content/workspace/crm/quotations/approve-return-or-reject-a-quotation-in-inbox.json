@@ -16,7 +16,16 @@
       "You have approvals.requests.act and are an eligible approver for the current step.",
       "You are not the person who prepared the quotation (separation of duties (SoD: one person prepares, another approves))."
     ],
-    "keywords": ["quotation", "approval", "Inbox", "approve", "return", "reject", "separation of duties", "maker-checker"],
+    "keywords": [
+      "quotation",
+      "approval",
+      "Inbox",
+      "approve",
+      "return",
+      "reject",
+      "separation of duties",
+      "maker-checker"
+    ],
     "lastVerified": "2026-12-21",
     "order": 37,
     "status": "published",

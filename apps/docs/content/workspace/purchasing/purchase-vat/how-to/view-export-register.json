@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "finance",
-      "founder"
-    ],
+    "roles": ["accountant", "finance", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/vat-register",
     "sidebarPath": "Finance → Tax → Purchase VAT",
-    "permissions": [
-      "payables.vat_register.read"
-    ],
+    "permissions": ["payables.vat_register.read"],
     "prerequisites": [
       "You hold payables.vat_register.read (Accountant, Finance or Founder by default)."
     ],
@@ -41,38 +35,25 @@
       "id": "choose-period",
       "title": "Enter From (AD) and To (AD)",
       "summary": "Open Finance → Tax → Purchase VAT. In the filter enter From (AD) and To (AD) dates in the Gregorian calendar (both required, end on or after start).",
-      "uiTargets": [
-        "From (AD)",
-        "To (AD)"
-      ]
+      "uiTargets": ["From (AD)", "To (AD)"]
     },
     {
       "id": "show-register",
       "title": "Click Show register",
       "summary": "Click the Show register submit button to run the register for that period.",
-      "uiTargets": [
-        "Show register"
-      ]
+      "uiTargets": ["Show register"]
     },
     {
       "id": "review-results",
       "title": "Review the totals and table",
       "summary": "Check the stat cards Taxable purchases and Creditable VAT, then the Purchase VAT table with Vendor / PAN (or Foreign vendor), Invoice, BS date, Taxable (NPR), VAT (NPR) and Total. Click an invoice link to open its bill.",
-      "uiTargets": [
-        "Taxable purchases",
-        "Creditable VAT",
-        "Purchase VAT",
-        "BS date",
-        "Total"
-      ]
+      "uiTargets": ["Taxable purchases", "Creditable VAT", "Purchase VAT", "BS date", "Total"]
     },
     {
       "id": "export-csv",
       "title": "Click Export CSV",
       "summary": "Click Export CSV to download purchase-vat-{from}-{to}.csv with the same period and server totals (columns PAN, Vendor, Invoice number, Invoice date (BS), Invoice date (AD), Taxable amount (NPR), VAT (NPR) plus a Total row).",
-      "uiTargets": [
-        "Export CSV"
-      ]
+      "uiTargets": ["Export CSV"]
     }
   ],
   "outcome": {

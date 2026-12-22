@@ -16,7 +16,14 @@
       "You are signed in with permission to change the item catalogue.",
       "You know the category code and name to use."
     ],
-    "keywords": ["item category", "add category", "retire category", "restore category", "parent category", "catalogue"],
+    "keywords": [
+      "item category",
+      "add category",
+      "retire category",
+      "restore category",
+      "parent category",
+      "catalogue"
+    ],
     "lastVerified": "2026-12-21",
     "order": 441,
     "status": "published",

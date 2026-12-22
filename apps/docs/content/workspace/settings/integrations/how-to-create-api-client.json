@@ -16,7 +16,15 @@
       "You are signed in with permission to create API clients (Founder).",
       "You know which external system will use the token and which actions it needs."
     ],
-    "keywords": ["API client", "API token", "client id", "token address", "scope", "expires", "copy token"],
+    "keywords": [
+      "API client",
+      "API token",
+      "client id",
+      "token address",
+      "scope",
+      "expires",
+      "copy token"
+    ],
     "lastVerified": "2026-12-21",
     "order": 451,
     "status": "published",
@@ -40,7 +48,16 @@
       "id": "fill-client-details",
       "title": "Name the client, tick allowed actions, and choose expiry",
       "summary": "Enter a Name (for example, Company website). Under May do, tick only the actions the external system needs. Under Expires choose 30 days, 90 days (default), 1 year, or No expiry. Click Create.",
-      "uiTargets": ["Name", "May do", "Expires", "30 days", "90 days", "1 year", "No expiry", "Create"],
+      "uiTargets": [
+        "Name",
+        "May do",
+        "Expires",
+        "30 days",
+        "90 days",
+        "1 year",
+        "No expiry",
+        "Create"
+      ],
       "callout": {
         "tone": "warning",
         "title": "Grant only what is needed",

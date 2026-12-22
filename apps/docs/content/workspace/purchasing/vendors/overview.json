@@ -10,14 +10,7 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "finance",
-      "accountant",
-      "founder",
-      "management",
-      "pmo"
-    ],
+    "roles": ["procurement", "finance", "accountant", "founder", "management", "pmo"],
     "estimatedMinutes": 4,
     "appRoute": "/vendors",
     "sidebarPath": "Purchasing → Vendors",

@@ -12,9 +12,7 @@
     "appRoute": "/settings/people/go-live",
     "sidebarPath": "Settings → People → Go-live checklist",
     "permissions": ["people.retention.manage"],
-    "prerequisites": [
-      "You are signed in with permission to view the people go-live checklist."
-    ],
+    "prerequisites": ["You are signed in with permission to view the people go-live checklist."],
     "keywords": [
       "go-live checklist",
       "people setup",

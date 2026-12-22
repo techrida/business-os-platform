@@ -12,9 +12,7 @@
     "appRoute": "/settings/people/attendance",
     "sidebarPath": "Settings → People → Attendance",
     "permissions": ["attendance.config.manage"],
-    "prerequisites": [
-      "You are signed in with permission to manage attendance configuration."
-    ],
+    "prerequisites": ["You are signed in with permission to manage attendance configuration."],
     "keywords": [
       "attendance settings",
       "devices",

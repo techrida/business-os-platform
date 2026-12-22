@@ -10,15 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/vendors/[id]",
     "sidebarPath": "Purchasing → Vendors → Portal access",
-    "permissions": [
-      "vendor.write"
-    ],
+    "permissions": ["vendor.write"],
     "prerequisites": [
       "You hold vendor.write.",
       "The vendor status is Approved or KYC pending.",
@@ -39,19 +35,13 @@
       "id": "choose-contact",
       "title": "Choose the contact in the Portal access panel",
       "summary": "Open Portal access and pick a Contact by name or email (\"This person gets an invitation to the vendor portal and becomes its administrator.\"). Contacts without an email are disabled with \"Add an email to this contact to invite them\". If nobody matches, choose Create \"<typed>\" to create the contact inline.",
-      "uiTargets": [
-        "Portal access",
-        "Contact",
-        "Create"
-      ]
+      "uiTargets": ["Portal access", "Contact", "Create"]
     },
     {
       "id": "grant-access",
       "title": "Click Grant portal access",
       "summary": "Click Grant portal access. Toast: \"Portal access granted. An invitation was sent to {email}.\" When mail was not sent it reads \"Portal access granted to {email}. No invitation email was sent.\"",
-      "uiTargets": [
-        "Grant portal access"
-      ]
+      "uiTargets": ["Grant portal access"]
     }
   ],
   "outcome": {

@@ -61,9 +61,27 @@
     ]
   },
   "roleMatrix": [
-    { "role": "sales", "view": true, "create": true, "approve": false, "note": "Owns leads, opportunities, and draft quotations." },
-    { "role": "management", "view": true, "create": true, "approve": true, "note": "Approves high-value quotes and exception discounts." },
-    { "role": "finance", "view": true, "create": false, "approve": true, "note": "Confirms customer PAN, VAT, and payment terms." }
+    {
+      "role": "sales",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Owns leads, opportunities, and draft quotations."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Approves high-value quotes and exception discounts."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": false,
+      "approve": true,
+      "note": "Confirms customer PAN, VAT, and payment terms."
+    }
   ],
   "makerCheckerNote": "Sales users cannot approve their own quotations above the approval threshold. Always assign an authorized checker in Management before promising same-day delivery.",
   "keyRules": [

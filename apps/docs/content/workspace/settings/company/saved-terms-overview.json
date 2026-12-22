@@ -7,19 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "finance",
-      "accountant",
-      "sales"
-    ],
+    "roles": ["founder", "finance", "accountant", "sales"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/terms",
     "sidebarPath": "Settings → Company → Saved terms",
-    "permissions": [
-      "settings.finance.write",
-      "admin.settings.write"
-    ],
+    "permissions": ["settings.finance.write", "admin.settings.write"],
     "prerequisites": [],
     "keywords": [
       "saved terms",

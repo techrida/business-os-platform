@@ -7,23 +7,13 @@
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
-    "roles": [
-      "vendor_user"
-    ],
+    "roles": ["vendor_user"],
     "estimatedMinutes": 2,
     "appRoute": "/vendor/rfqs",
     "sidebarPath": "RFQs",
     "permissions": [],
-    "prerequisites": [
-      "Your vendor account is fully approved."
-    ],
-    "keywords": [
-      "RFQ",
-      "request for quotation",
-      "vendor portal",
-      "deadline",
-      "quotation"
-    ],
+    "prerequisites": ["Your vendor account is fully approved."],
+    "keywords": ["RFQ", "request for quotation", "vendor portal", "deadline", "quotation"],
     "lastVerified": "2026-12-21",
     "order": 40,
     "status": "published",

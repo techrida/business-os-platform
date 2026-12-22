@@ -10,15 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 2,
     "appRoute": "/vendors/[id]/edit",
     "sidebarPath": "Purchasing → Vendors → Edit Details",
-    "permissions": [
-      "vendor.write"
-    ],
+    "permissions": ["vendor.write"],
     "prerequisites": [
       "You hold vendor.write and can edit this vendor record.",
       "The vendor is not Blocked or Archived."
@@ -39,9 +35,7 @@
       "id": "open-edit",
       "title": "Open the vendor and click Edit Details",
       "summary": "From Purchasing → Vendors open the vendor and click Edit Details in the vendor header.",
-      "uiTargets": [
-        "Edit Details"
-      ]
+      "uiTargets": ["Edit Details"]
     },
     {
       "id": "change-allowed-fields",
@@ -66,9 +60,7 @@
       "id": "save-changes",
       "title": "Click Save changes",
       "summary": "Save changes redirects to the vendor profile with a \"Changes saved.\" notice. If nothing changed an info alert says \"Nothing changed\" / \"Nothing changed, so there is nothing to save.\"",
-      "uiTargets": [
-        "Save changes"
-      ]
+      "uiTargets": ["Save changes"]
     }
   ],
   "outcome": {

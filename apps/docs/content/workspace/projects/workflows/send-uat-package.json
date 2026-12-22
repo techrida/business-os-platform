@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]/uat",
     "sidebarPath": "Projects → Project → UAT",
-    "permissions": [
-      "uat.submit"
-    ],
+    "permissions": ["uat.submit"],
     "prerequisites": [
       "The package is in Draft status and the project is open.",
       "You hold UAT submit access."
@@ -40,17 +34,13 @@
       "id": "click-send-to-customer",
       "title": "Click Send to customer on a draft package",
       "summary": "On the UAT tab find the draft package panel and click Send to customer. The button appears only for submit-capable users on draft packages.",
-      "uiTargets": [
-        "Send to customer"
-      ]
+      "uiTargets": ["Send to customer"]
     },
     {
       "id": "confirm-send",
       "title": "Confirm in the Send UAT package to customer? dialog",
       "summary": "The dialog explains \"The package will be sent for customer acceptance and the project moves to UAT.\" Click Send to customer to confirm, or cancel to leave it as a draft.",
-      "uiTargets": [
-        "Send to customer"
-      ],
+      "uiTargets": ["Send to customer"],
       "callout": {
         "tone": "success",
         "title": "Customer sign-off begins",

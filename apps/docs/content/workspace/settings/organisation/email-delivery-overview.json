@@ -7,17 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/email-delivery",
     "sidebarPath": "Settings → Organisation → Email delivery",
-    "permissions": [
-      "email_delivery.read",
-      "email_delivery.resend"
-    ],
+    "permissions": ["email_delivery.read", "email_delivery.resend"],
     "prerequisites": [],
     "keywords": [
       "email delivery",

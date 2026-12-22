@@ -6,12 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff",
-      "management",
-      "founder",
-      "hr"
-    ],
+    "roles": ["all-staff", "management", "founder", "hr"],
     "lastVerified": "2026-12-21",
     "order": 140,
     "status": "published",
@@ -20,20 +15,9 @@
     "estimatedMinutes": 1,
     "appRoute": "/memos",
     "sidebarPath": "Work → Memos",
-    "permissions": [
-      "memo.read"
-    ],
-    "prerequisites": [
-      "Your role grants memo.read."
-    ],
-    "keywords": [
-      "memo",
-      "search",
-      "filter",
-      "status",
-      "KPI",
-      "pagination"
-    ]
+    "permissions": ["memo.read"],
+    "prerequisites": ["Your role grants memo.read."],
+    "keywords": ["memo", "search", "filter", "status", "KPI", "pagination"]
   },
   "bodyMarkdown": "",
   "steps": [
@@ -54,9 +38,7 @@
       "id": "search-memos",
       "title": "Type in Search memos",
       "summary": "Use the search box labelled Search memos (placeholder \"Search number, title or owner\") to narrow the list.",
-      "uiTargets": [
-        "Search memos"
-      ]
+      "uiTargets": ["Search memos"]
     },
     {
       "id": "filter-status",
@@ -76,19 +58,13 @@
       "id": "page-results",
       "title": "Page through results",
       "summary": "Use Older memos and Newest memos at the bottom to move through the cursor pager. Each page holds 20 memos and the count reads \"x of N memos\".",
-      "uiTargets": [
-        "Older memos",
-        "Newest memos"
-      ]
+      "uiTargets": ["Older memos", "Newest memos"]
     },
     {
       "id": "clear-filters",
       "title": "Clear filters if nothing matches",
       "summary": "When the empty state says \"No memos match\", click Clear filters to reset search and status.",
-      "uiTargets": [
-        "No memos match",
-        "Clear filters"
-      ]
+      "uiTargets": ["No memos match", "Clear filters"]
     }
   ],
   "outcome": {

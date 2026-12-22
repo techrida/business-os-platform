@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects → Project → Overview",
-    "permissions": [
-      "project.write",
-      "project.activate"
-    ],
+    "permissions": ["project.write", "project.activate"],
     "prerequisites": [
       "Draft status for Mark as Planned (project.write).",
       "Planned status and the baseline budget approved by Management for Activate Project.",
@@ -43,34 +36,25 @@
       "id": "mark-as-planned",
       "title": "Mark a Draft project as Planned",
       "summary": "On the Overview action bar, click Mark as Planned and confirm the Mark as Planned dialog (\"Update the project status?\"). The toast confirms \"Project updated\".",
-      "uiTargets": [
-        "Mark as Planned"
-      ]
+      "uiTargets": ["Mark as Planned"]
     },
     {
       "id": "confirm-baseline-approved",
       "title": "Confirm the baseline budget is approved",
       "summary": "Open the Budget tab and check the baseline shows Approved; the overview and Projects list show Budget Status Approved. Approval also sets the project baseline approval date needed for activation.",
-      "uiTargets": [
-        "Budget tab",
-        "Budget Status: Approved"
-      ]
+      "uiTargets": ["Budget tab", "Budget Status: Approved"]
     },
     {
       "id": "click-activate-project",
       "title": "Click Activate Project",
       "summary": "Activate Project appears only on a Planned project for the assigned Project Manager holding project.activate. Until the baseline is approved it is disabled with \"Baseline budget must be approved by Management before activating this project.\"",
-      "uiTargets": [
-        "Activate Project"
-      ]
+      "uiTargets": ["Activate Project"]
     },
     {
       "id": "confirm-activate",
       "title": "Confirm Activate Project",
       "summary": "Confirm the dialog titled Activate Project (\"Update the project status?\"). The toast confirms \"Project updated\" and the project badge becomes Active.",
-      "uiTargets": [
-        "Activate Project"
-      ],
+      "uiTargets": ["Activate Project"],
       "callout": {
         "tone": "success",
         "title": "Delivery is now unlocked",

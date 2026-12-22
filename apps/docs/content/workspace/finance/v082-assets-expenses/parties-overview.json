@@ -13,7 +13,17 @@
     "sidebarPath": "CRM → Parties",
     "permissions": ["customer.read", "vendor.read", "partners.read"],
     "prerequisites": [],
-    "keywords": ["parties", "customer", "vendor", "partner", "PAN", "VAT", "legacy code", "directory", "incomplete"],
+    "keywords": [
+      "parties",
+      "customer",
+      "vendor",
+      "partner",
+      "PAN",
+      "VAT",
+      "legacy code",
+      "directory",
+      "incomplete"
+    ],
     "lastVerified": "2026-12-22",
     "order": 640,
     "status": "published",

@@ -7,11 +7,7 @@
     "type": "overview",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "finance"
-    ],
+    "roles": ["founder", "hr", "finance"],
     "estimatedMinutes": 4,
     "appRoute": "/payroll-inputs",
     "sidebarPath": "People → Payroll → Inputs",

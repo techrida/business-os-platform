@@ -7,12 +7,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "hr",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "hr", "accountant"],
     "estimatedMinutes": 4,
     "appRoute": "/payroll/structures",
     "sidebarPath": "People → Payroll → Salary setup → Structures",
@@ -60,26 +55,13 @@
       "id": "create-a-structure",
       "title": "Click New structure, tick components, and set optional default amounts",
       "summary": "Click New structure. Enter a unique Name (up to 120 characters), tick each component the structure includes, and optionally enter a Default amount per component (zero or more; leave blank to have no default). Click Save. Only active components are accepted, and names are unique ignoring case.",
-      "uiTargets": [
-        "New structure",
-        "Name",
-        "Default amount",
-        "Save"
-      ]
+      "uiTargets": ["New structure", "Name", "Default amount", "Save"]
     },
     {
       "id": "edit-or-retire-a-structure",
       "title": "Click Edit to change components, defaults, or status",
       "summary": "Click Edit on a structure to change its Name, ticked components, Default amount values, or Status (Active or Retired). A retired structure stays in history but is no longer offered when changing an employee's salary. If someone saved first, reload the page and try again.",
-      "uiTargets": [
-        "Edit",
-        "Name",
-        "Default amount",
-        "Status",
-        "Active",
-        "Retired",
-        "Save"
-      ]
+      "uiTargets": ["Edit", "Name", "Default amount", "Status", "Active", "Retired", "Save"]
     },
     {
       "id": "browse-employees",
@@ -121,11 +103,7 @@
       "id": "decide-in-inbox",
       "title": "Approve or return the change from Inbox or the employee's Approval panel",
       "summary": "An approver opens the request from Inbox (Salary change) or directly on the employee page's Approval panel and approves or returns it. Approval makes the new salary Active from its From date and sets the previous salary's To date; rejection keeps it in History as Rejected and leaves the current salary unchanged.",
-      "uiTargets": [
-        "Inbox",
-        "Salary change",
-        "Approval"
-      ]
+      "uiTargets": ["Inbox", "Salary change", "Approval"]
     }
   ],
   "outcome": {

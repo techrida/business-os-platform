@@ -10,27 +10,13 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "operations_officer",
-      "procurement",
-      "founder"
-    ],
+    "roles": ["operations_officer", "procurement", "founder"],
     "estimatedMinutes": 1,
     "appRoute": "/procurement/requests/[id]",
     "sidebarPath": "Purchasing → Purchase requests → Cancel request",
-    "permissions": [
-      "procurement.pr.create"
-    ],
-    "prerequisites": [
-      "You hold procurement.pr.create.",
-      "The request is in Draft status."
-    ],
-    "keywords": [
-      "cancel draft",
-      "cancel purchase request",
-      "draft",
-      "cannot be reopened"
-    ],
+    "permissions": ["procurement.pr.create"],
+    "prerequisites": ["You hold procurement.pr.create.", "The request is in Draft status."],
+    "keywords": ["cancel draft", "cancel purchase request", "draft", "cannot be reopened"],
     "order": 34
   },
   "bodyMarkdown": "",
@@ -39,19 +25,13 @@
       "id": "open-cancel-dialog",
       "title": "Open the draft and click Cancel request",
       "summary": "From Purchasing → Purchase requests open the draft and click Cancel request. The dialog \"Cancel this draft?\" warns \"It cannot be reopened afterwards.\"",
-      "uiTargets": [
-        "Cancel request",
-        "Cancel this draft?"
-      ]
+      "uiTargets": ["Cancel request", "Cancel this draft?"]
     },
     {
       "id": "confirm-cancel",
       "title": "Click Yes, cancel this request",
       "summary": "Confirm with Yes, cancel this request (or Keep it to go back). Toast: \"The request was cancelled.\"",
-      "uiTargets": [
-        "Yes, cancel this request",
-        "Keep it"
-      ]
+      "uiTargets": ["Yes, cancel this request", "Keep it"]
     }
   ],
   "outcome": {

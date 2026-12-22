@@ -55,11 +55,7 @@
       "id": "manage-assignees",
       "title": "Add or remove assignees",
       "summary": "In Assignees click Add assignee (Project Manager with assign access) and remove with the × on a chip. Changes save immediately with the toast \"Assignees updated.\"",
-      "uiTargets": [
-        "Assignees",
-        "Add assignee",
-        "Remove {name}"
-      ],
+      "uiTargets": ["Assignees", "Add assignee", "Remove {name}"],
       "callout": {
         "tone": "info",
         "title": "Who can assign",
@@ -70,20 +66,13 @@
       "id": "save-description",
       "title": "Edit and save the Description",
       "summary": "Rich-text Description is editable with progress capability. Click Save description to confirm \"Description saved.\" Without progress access it renders read-only.",
-      "uiTargets": [
-        "Description",
-        "Save description"
-      ]
+      "uiTargets": ["Description", "Save description"]
     },
     {
       "id": "manage-sub-items",
       "title": "Add and open sub-items",
       "summary": "In Sub-items enter a Sub-item title and click Add sub-item. The toast says \"Sub-item created.\" Click a sub-item button \"{key} → {name}\" to open it. Adding needs write access.",
-      "uiTargets": [
-        "Sub-items",
-        "Sub-item title",
-        "Add sub-item"
-      ]
+      "uiTargets": ["Sub-items", "Sub-item title", "Add sub-item"]
     },
     {
       "id": "manage-relations",
@@ -101,27 +90,19 @@
       "id": "upload-attachments",
       "title": "Upload attachments",
       "summary": "In Attachments use the document upload control. It is gated by document upload access plus progress scope for this item and is disabled if you lack permission.",
-      "uiTargets": [
-        "Attachments"
-      ]
+      "uiTargets": ["Attachments"]
     },
     {
       "id": "post-comments",
       "title": "Post or delete internal comments",
       "summary": "Under \"Internal staff comments (not visible to customer).\" write a New comment and post it. You can delete your own comment with confirmation \"Delete comment?\" and retry if loading fails.",
-      "uiTargets": [
-        "Internal staff comments (not visible to customer).",
-        "New comment"
-      ]
+      "uiTargets": ["Internal staff comments (not visible to customer).", "New comment"]
     },
     {
       "id": "archive-work-item",
       "title": "Archive the work item if it is no longer needed",
       "summary": "Click Archive in the drawer header and confirm the destructive dialog \"Archive work item?\" with Archive. The toast says \"Work item archived.\" and the item leaves the board.",
-      "uiTargets": [
-        "Archive",
-        "Archive work item?"
-      ]
+      "uiTargets": ["Archive", "Archive work item?"]
     }
   ],
   "outcome": {

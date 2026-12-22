@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/procurement/rfqs/[id]/compare",
     "sidebarPath": "Purchasing → RFQs → Compare lines",
-    "permissions": [
-      "procurement.sourcing"
-    ],
+    "permissions": ["procurement.sourcing"],
     "prerequisites": [
       "You hold procurement.sourcing.",
       "At least one quotation is recorded on the RFQ."
@@ -41,10 +36,7 @@
       "id": "open-compare-lines",
       "title": "Click Compare lines on the Quotations panel",
       "summary": "On the RFQ open the Quotations panel and click Compare lines to open /procurement/rfqs/[id]/compare.",
-      "uiTargets": [
-        "Quotations",
-        "Compare lines"
-      ]
+      "uiTargets": ["Quotations", "Compare lines"]
     },
     {
       "id": "read-matrix",
@@ -64,9 +56,7 @@
       "id": "phone-cards-and-back",
       "title": "On phone width read one card per vendor, then go back",
       "summary": "On a phone-width screen the same data appears as one card per vendor. Click Back to the RFQ to return to the RFQ detail.",
-      "uiTargets": [
-        "Back to the RFQ"
-      ]
+      "uiTargets": ["Back to the RFQ"]
     }
   ],
   "outcome": {

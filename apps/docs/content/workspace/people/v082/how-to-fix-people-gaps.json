@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder"
-    ],
+    "roles": ["hr", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/people/gaps",
     "sidebarPath": "People → Employees → Gaps",
-    "permissions": [
-      "people.structure.manage"
-    ],
+    "permissions": ["people.structure.manage"],
     "prerequisites": [
       "You hold people.structure.manage; otherwise /people/gaps returns not found.",
       "Employees, departments, users, and workflows exist for the checks to compare."
@@ -41,10 +36,7 @@
       "id": "open-gaps",
       "title": "Open Gaps",
       "summary": "From People → Employees select Gaps at /people/gaps. The tab appears only with people.structure.manage.",
-      "uiTargets": [
-        "People → Employees",
-        "Gaps"
-      ]
+      "uiTargets": ["People → Employees", "Gaps"]
     },
     {
       "id": "read-gaps",
@@ -65,18 +57,13 @@
       "id": "follow-link",
       "title": "Follow the link to fix the record or setting",
       "summary": "Click the employee name or the gap title. Employee gaps open /people/[id] to assign a manager or position or complete the record; department mismatches open /settings/departments; login gaps open /settings/users; edited timesheet routes open /settings/workflows.",
-      "uiTargets": [
-        "Employee link",
-        "Open"
-      ]
+      "uiTargets": ["Employee link", "Open"]
     },
     {
       "id": "recheck",
       "title": "Reload Gaps to confirm the fix",
       "summary": "Return to /people/gaps after saving the change. Fixed gaps disappear; when none remain the panel says Nothing to fix.",
-      "uiTargets": [
-        "Nothing to fix"
-      ]
+      "uiTargets": ["Nothing to fix"]
     }
   ],
   "outcome": {

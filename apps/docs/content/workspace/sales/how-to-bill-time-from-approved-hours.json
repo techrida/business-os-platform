@@ -17,7 +17,14 @@
       "Approved billable hours exist for the customer's project, which is linked to this sales order.",
       "Billing rates are set for the people whose hours will be billed."
     ],
-    "keywords": ["time and materials", "bill time", "approved hours", "time budget", "billing rate", "draft invoice"],
+    "keywords": [
+      "time and materials",
+      "bill time",
+      "approved hours",
+      "time budget",
+      "billing rate",
+      "draft invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 18,
     "status": "published",

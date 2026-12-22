@@ -16,7 +16,14 @@
       "You have customer edit access for a customer import, or vendor write access for a vendor import.",
       "You uploaded a CSV (Comma-Separated Values) file and opened its preview, or you opened a Recent imports link."
     ],
-    "keywords": ["import preview", "commit import", "error report", "valid rows", "imported", "expired"],
+    "keywords": [
+      "import preview",
+      "commit import",
+      "error report",
+      "valid rows",
+      "imported",
+      "expired"
+    ],
     "lastVerified": "2026-12-21",
     "order": 23,
     "status": "published",
@@ -27,7 +34,13 @@
       "id": "review-stat-cards",
       "title": "Review the four preview stat cards",
       "summary": "On the page titled **Check `<fileName>`**, read **Rows in the file**, **Ready to import**, **Already exist (skipped)**, and **Need fixing (skipped)**. The description reminds you that nothing has been created yet.",
-      "uiTargets": ["Check <fileName>", "Rows in the file", "Ready to import", "Already exist (skipped)", "Need fixing (skipped)"]
+      "uiTargets": [
+        "Check <fileName>",
+        "Rows in the file",
+        "Ready to import",
+        "Already exist (skipped)",
+        "Need fixing (skipped)"
+      ]
     },
     {
       "id": "read-rows-table",

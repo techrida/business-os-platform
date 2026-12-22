@@ -16,7 +16,17 @@
       "Your roles include report read permission.",
       "A fiscal year with periods exists and journals have been posted."
     ],
-    "keywords": ["trial balance", "TB", "opening", "debit", "credit", "closing", "export CSV", "account ledger", "NPR"],
+    "keywords": [
+      "trial balance",
+      "TB",
+      "opening",
+      "debit",
+      "credit",
+      "closing",
+      "export CSV",
+      "account ledger",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 181,
     "status": "published",
@@ -40,7 +50,11 @@
       "id": "check-banners",
       "title": "Read the books banners above the table",
       "summary": "If the books are in trial, a warning says \"The books are in trial. Figures can still change.\" If documents are unposted, a warning gives the count and links to Posting exceptions. If configuration has not been reviewed, \"Not reviewed by an accountant\" appears.",
-      "uiTargets": ["The books are in trial. Figures can still change.", "Posting exceptions", "Not reviewed by an accountant"]
+      "uiTargets": [
+        "The books are in trial. Figures can still change.",
+        "Posting exceptions",
+        "Not reviewed by an accountant"
+      ]
     },
     {
       "id": "read-table",

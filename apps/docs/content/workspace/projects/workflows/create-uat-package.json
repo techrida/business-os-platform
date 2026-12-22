@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/uat",
     "sidebarPath": "Projects → Project → UAT → Create UAT package",
-    "permissions": [
-      "uat.write",
-      "project.milestone.write"
-    ],
+    "permissions": ["uat.write", "project.milestone.write"],
     "prerequisites": [
       "The project is open and you hold UAT write access.",
       "At least one titled test case is ready; attachments need milestone write access and must scan clean."
@@ -44,19 +37,13 @@
       "id": "open-create-package",
       "title": "Open the UAT tab and click Create UAT package",
       "summary": "Open Projects → Projects → project → UAT. Click Create UAT package in the header when packages exist, or use the empty-state action. The dialog explains \"Prepare a draft test package before sending it to the customer.\"",
-      "uiTargets": [
-        "UAT tab",
-        "Create UAT package"
-      ]
+      "uiTargets": ["UAT tab", "Create UAT package"]
     },
     {
       "id": "enter-title-milestone",
       "title": "Enter the Package title and optionally link a Milestone",
       "summary": "Package title is required (maximum 200 characters, placeholder \"Checkout acceptance\"). Optionally pick a production Milestone in the combobox (placeholder \"Find a milestone\").",
-      "uiTargets": [
-        "Package title",
-        "Milestone"
-      ]
+      "uiTargets": ["Package title", "Milestone"]
     },
     {
       "id": "add-test-cases",
@@ -80,18 +67,13 @@
       "id": "attach-files",
       "title": "Optionally upload Attachments",
       "summary": "Use the attachment upload control to add supporting files. Without milestone write access the attachment area shows \"Document upload permission is required to attach files.\" Wait for uploads to finish and scans to pass.",
-      "uiTargets": [
-        "Attachments"
-      ]
+      "uiTargets": ["Attachments"]
     },
     {
       "id": "create-draft",
       "title": "Click Create draft",
       "summary": "Create draft enables only when the title and test cases are valid, uploads have finished and every attachment is clean. The toast says \"UAT draft created.\" and the package panel appears with a Draft badge.",
-      "uiTargets": [
-        "Create draft",
-        "Cancel"
-      ]
+      "uiTargets": ["Create draft", "Cancel"]
     }
   ],
   "outcome": {

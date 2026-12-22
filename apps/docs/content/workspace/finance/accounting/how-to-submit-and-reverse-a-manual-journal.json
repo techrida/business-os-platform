@@ -17,7 +17,18 @@
       "Another Finance person is available to approve the submission.",
       "The accounting period of the journal and reversal dates is open."
     ],
-    "keywords": ["submit manual journal", "discard draft", "approve", "reject", "reverse", "reversal", "Waiting for approval", "Posted", "Reversed", "NPR"],
+    "keywords": [
+      "submit manual journal",
+      "discard draft",
+      "approve",
+      "reject",
+      "reverse",
+      "reversal",
+      "Waiting for approval",
+      "Posted",
+      "Reversed",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 133,
     "status": "published",

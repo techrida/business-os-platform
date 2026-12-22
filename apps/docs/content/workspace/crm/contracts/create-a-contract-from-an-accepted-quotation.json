@@ -17,7 +17,16 @@
       "At least one quotation version has status Accepted, and the quotation does not already have a contract.",
       "Optional: a published contract template for the chosen type."
     ],
-    "keywords": ["contract", "accepted quotation", "New contract", "Fixed price", "Retainer", "Subscription", "Hardware sale", "template"],
+    "keywords": [
+      "contract",
+      "accepted quotation",
+      "New contract",
+      "Fixed price",
+      "Retainer",
+      "Subscription",
+      "Hardware sale",
+      "template"
+    ],
     "lastVerified": "2026-12-21",
     "order": 51,
     "status": "published",

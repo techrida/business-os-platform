@@ -7,20 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "hr",
-      "accountant"
-    ],
+    "roles": ["founder", "finance", "hr", "accountant"],
     "estimatedMinutes": 3,
     "appRoute": "/payroll/runs/[id]",
     "sidebarPath": "People → Payroll → Runs",
-    "permissions": [
-      "payroll.run.read",
-      "payroll.run.prepare",
-      "approvals.requests.act"
-    ],
+    "permissions": ["payroll.run.read", "payroll.run.prepare", "approvals.requests.act"],
     "prerequisites": [
       "The run is Calculated with zero unresolved blockers.",
       "The calculation is current (inputs, salaries, and settings unchanged since calculation).",
@@ -47,12 +38,7 @@
       "id": "open-a-calculated-run",
       "title": "Open the Calculated run and confirm there are no blockers",
       "summary": "Open /payroll/runs/[id] from People → Payroll → Runs. The Summary status is Calculated and the Problems panel shows 0 stop the run. Submit is disabled while blockers remain; fix the problems and calculate again first.",
-      "uiTargets": [
-        "Runs",
-        "Calculated",
-        "Problems",
-        "Submit"
-      ]
+      "uiTargets": ["Runs", "Calculated", "Problems", "Submit"]
     },
     {
       "id": "submit-for-approval",
@@ -75,13 +61,7 @@
       "id": "approve-or-return",
       "title": "Approve or return the request as a second person",
       "summary": "An eligible approver opens the request from Inbox (Payroll run) or from the Approval panel on the run page and approves or returns it. Approval changes the run to Locked, marks every payslip Final, marks the input register Used by payroll, and for a non-trial run posts finance.payroll_run.locked to the ledger on the period end date. Returning changes the status back to Calculated so the preparer can fix and recalculate.",
-      "uiTargets": [
-        "Inbox",
-        "Payroll run",
-        "Approval",
-        "Locked",
-        "Final"
-      ]
+      "uiTargets": ["Inbox", "Payroll run", "Approval", "Locked", "Final"]
     },
     {
       "id": "replace-a-locked-run",
@@ -99,11 +79,7 @@
       "id": "open-outputs-after-lock",
       "title": "After lock, open Outputs or publish payslips",
       "summary": "On a locked run the header shows Outputs when you hold payroll.report.read or payroll.payout.read, plus the Payslips to employees publish panel when you hold payroll.payslip.publish. Invoices, reports, salary payments, and employee My payslips now reflect the locked payslips.",
-      "uiTargets": [
-        "Outputs",
-        "Publish payslips",
-        "Payslips to employees"
-      ]
+      "uiTargets": ["Outputs", "Publish payslips", "Payslips to employees"]
     }
   ],
   "outcome": {

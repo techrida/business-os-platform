@@ -16,7 +16,16 @@
       "You hold the live asset write grant.",
       "At least one Active asset class exists with its accounts linked."
     ],
-    "keywords": ["add asset", "fixed asset", "serial number", "bill line", "received item", "asset class", "cost", "NPR"],
+    "keywords": [
+      "add asset",
+      "fixed asset",
+      "serial number",
+      "bill line",
+      "received item",
+      "asset class",
+      "cost",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 612,
     "status": "published",
@@ -34,7 +43,12 @@
       "id": "find-a-source-item",
       "title": "Optionally search a received serial number or bill",
       "summary": "Enter two or more characters in \"Find a received serial number or a bill\" and click Search. Results show Serial or Bill line details. Click Use to prefill the form, or note Already registered when the item already has an asset.",
-      "uiTargets": ["Find a received serial number or a bill", "Search", "Use", "Already registered"],
+      "uiTargets": [
+        "Find a received serial number or a bill",
+        "Search",
+        "Use",
+        "Already registered"
+      ],
       "callout": {
         "tone": "info",
         "title": "Linked source",
@@ -45,7 +59,15 @@
       "id": "fill-in-asset-details",
       "title": "Fill in the asset fields",
       "summary": "Enter Name, choose Asset class, pick Date acquired and enter Cost (NPR) above zero with at most two decimals. Optional fields are Serial number, Location and Depreciation already taken (defaults to 0).",
-      "uiTargets": ["Name", "Asset class", "Date acquired", "Cost (NPR)", "Serial number", "Location", "Depreciation already taken"]
+      "uiTargets": [
+        "Name",
+        "Asset class",
+        "Date acquired",
+        "Cost (NPR)",
+        "Serial number",
+        "Location",
+        "Depreciation already taken"
+      ]
     },
     {
       "id": "save-and-open-the-asset",

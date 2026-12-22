@@ -7,18 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "pmo",
-      "operations_head"
-    ],
+    "roles": ["founder", "pmo", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/projects/[id]/change-requests",
     "sidebarPath": "Projects → Project → Change Requests → New change request",
-    "permissions": [
-      "change_request.create",
-      "project.milestone.write"
-    ],
+    "permissions": ["change_request.create", "project.milestone.write"],
     "prerequisites": [
       "The project is not Completed or Cancelled.",
       "You hold change request create access; attaching files also needs milestone write access."
@@ -43,28 +36,19 @@
       "id": "open-new-request-dialog",
       "title": "Open Change Requests and click New change request",
       "summary": "On the project Change Requests tab click New change request. The action appears only with create access.",
-      "uiTargets": [
-        "Change Requests tab",
-        "New change request"
-      ]
+      "uiTargets": ["Change Requests tab", "New change request"]
     },
     {
       "id": "enter-title-description-reason",
       "title": "Enter Title, Description and Reason",
       "summary": "Title is required (maximum 200 characters), Description is required (maximum 20,000 characters) and Reason is required (maximum 5,000 characters).",
-      "uiTargets": [
-        "Title",
-        "Description",
-        "Reason"
-      ]
+      "uiTargets": ["Title", "Description", "Reason"]
     },
     {
       "id": "add-attachments",
       "title": "Optionally add Attachments",
       "summary": "Upload files with the attachment control and wait for every scan to pass. Without upload permission the control is disabled with \"Document upload permission is required to add attachments.\"",
-      "uiTargets": [
-        "Attachments"
-      ],
+      "uiTargets": ["Attachments"],
       "callout": {
         "tone": "info",
         "title": "Clean files before create",
@@ -75,10 +59,7 @@
       "id": "create-request",
       "title": "Click Create request",
       "summary": "Confirm with Create request (disabled tooltip \"Complete the required fields first.\"). The toast says \"Change request created.\" and the browser opens the new request detail page.",
-      "uiTargets": [
-        "Create request",
-        "Cancel"
-      ]
+      "uiTargets": ["Create request", "Cancel"]
     }
   ],
   "outcome": {

@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement",
-      "founder"
-    ],
+    "roles": ["procurement", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/procurement/orders/[id]",
     "sidebarPath": "Purchasing → Purchase orders → Change vendor",
-    "permissions": [
-      "procurement.po.issue"
-    ],
+    "permissions": ["procurement.po.issue"],
     "prerequisites": [
       "You hold procurement.po.issue.",
       "The PO is a Draft with no pending vendor change, linked to an RFQ where another approved vendor has a quotation."
@@ -40,35 +35,25 @@
       "id": "open-change-vendor",
       "title": "Click Change vendor on the draft",
       "summary": "Click Change vendor. The dialog \"Change the vendor of {number}\" explains: \"The new vendor must have quoted on this order's RFQ. The lines, prices and total become its quotation's, and payment terms come from the new vendor. A different total goes back for approval first.\"",
-      "uiTargets": [
-        "Change vendor",
-        "Change the vendor of {number}"
-      ]
+      "uiTargets": ["Change vendor", "Change the vendor of {number}"]
     },
     {
       "id": "pick-new-vendor",
       "title": "Search and pick the new vendor",
       "summary": "Under New vendor search by vendor name and choose an approved vendor that quoted on the same RFQ, with an active verified bank account.",
-      "uiTargets": [
-        "New vendor"
-      ]
+      "uiTargets": ["New vendor"]
     },
     {
       "id": "acknowledge-vat-warning",
       "title": "Acknowledge the VAT warning if it appears",
       "summary": "If the order carries VAT (Value Added Tax) and the new vendor is not VAT registered, a warning \"The vendor is not VAT registered\" appears. Tick \"I understand, change the vendor anyway\".",
-      "uiTargets": [
-        "The vendor is not VAT registered",
-        "I understand, change the vendor anyway"
-      ]
+      "uiTargets": ["The vendor is not VAT registered", "I understand, change the vendor anyway"]
     },
     {
       "id": "confirm-change",
       "title": "Click Change vendor",
       "summary": "If the quotation total matches, the toast reads \"The vendor was changed. The lines, prices and total are the new vendor's quotation, and the payment terms are now the new vendor's.\" If the total differs, the toast says the change was sent for approval and the order cannot be issued until it is decided.",
-      "uiTargets": [
-        "Change vendor"
-      ]
+      "uiTargets": ["Change vendor"]
     }
   ],
   "outcome": {

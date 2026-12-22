@@ -6,9 +6,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "work",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "lastVerified": "2026-12-21",
     "order": 20,
     "status": "published",
@@ -39,41 +37,25 @@
       "id": "check-greeting",
       "title": "Confirm the greeting and subtitle",
       "summary": "At the top-left, read the time-of-day greeting in Kathmandu time (UTC+05:45), such as Good morning, Aashish, followed by the line \"Here's what needs your attention today.\"",
-      "uiTargets": [
-        "Overview",
-        "Here's what needs your attention today."
-      ]
+      "uiTargets": ["Overview", "Here's what needs your attention today."]
     },
     {
       "id": "check-inbox-card",
       "title": "Check the Your inbox card",
       "summary": "The card says \"You're caught up\" when nothing waits, or \"{N} approvals to review\". Click Open inbox or Review all to jump to /inbox.",
-      "uiTargets": [
-        "Your inbox",
-        "Open inbox",
-        "Review all"
-      ]
+      "uiTargets": ["Your inbox", "Open inbox", "Review all"]
     },
     {
       "id": "use-quick-actions",
       "title": "Pick a Quick actions tile",
       "summary": "Click any tile in Quick actions, such as Memos or New expense, to jump straight to that task. Only permitted tiles appear, up to six.",
-      "uiTargets": [
-        "Quick actions",
-        "Memos",
-        "New expense"
-      ]
+      "uiTargets": ["Quick actions", "Memos", "New expense"]
     },
     {
       "id": "read-my-day",
       "title": "Read the My day panel",
       "summary": "When your account has an employee record, My day shows Leave, Timesheets, and Expenses summaries. Click any tile link to open the matching page.",
-      "uiTargets": [
-        "My day",
-        "Leave",
-        "Timesheets",
-        "Expenses"
-      ],
+      "uiTargets": ["My day", "Leave", "Timesheets", "Expenses"],
       "callout": {
         "tone": "info",
         "title": "Attendance needs a provider",

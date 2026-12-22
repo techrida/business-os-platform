@@ -24,10 +24,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/cycles",
     "sidebarPath": "Projects → Project → Cycles",
-    "permissions": [
-      "project.read",
-      "pm.cycle.write"
-    ],
+    "permissions": ["project.read", "pm.cycle.write"],
     "prerequisites": [
       "You can reach the project.",
       "You hold pm.cycle.write to create, edit, archive or delete cycles by default as Founder, PMO or Operations Head."

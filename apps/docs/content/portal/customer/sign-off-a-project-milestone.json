@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/projects/[id]",
     "sidebarPath": "Projects -> Milestones",
@@ -19,13 +16,7 @@
       "Your account is enabled to sign off milestones.",
       "The project is not completed and the milestone requires your sign-off and is not already accepted or cancelled."
     ],
-    "keywords": [
-      "sign off",
-      "milestone",
-      "acceptance",
-      "sign-off evidence",
-      "customer portal"
-    ],
+    "keywords": ["sign off", "milestone", "acceptance", "sign-off evidence", "customer portal"],
     "lastVerified": "2026-12-21",
     "order": 240,
     "status": "published",
@@ -37,53 +28,37 @@
       "id": "open-milestones-tab",
       "title": "Open the project Milestones tab",
       "summary": "Select Projects in the top bar, open the project, and choose the Milestones tab.",
-      "uiTargets": [
-        "Projects",
-        "Milestones"
-      ]
+      "uiTargets": ["Projects", "Milestones"]
     },
     {
       "id": "select-sign-off",
       "title": "Select Sign off on the milestone",
       "summary": "Find the milestone card marked Delivered or In progress and select Sign off.",
-      "uiTargets": [
-        "Sign off"
-      ]
+      "uiTargets": ["Sign off"]
     },
     {
       "id": "review-dialog",
       "title": "Review the Sign off milestone dialog",
       "summary": "The dialog asks you to confirm that you accept the milestone for the project.",
-      "uiTargets": [
-        "Sign off milestone"
-      ]
+      "uiTargets": ["Sign off milestone"]
     },
     {
       "id": "upload-evidence",
       "title": "Upload the sign-off evidence",
       "summary": "Under Sign-off evidence, select Upload or drop the document that records your acceptance. Wait for the Ready status after the file check passes.",
-      "uiTargets": [
-        "Sign-off evidence",
-        "Upload",
-        "Ready"
-      ]
+      "uiTargets": ["Sign-off evidence", "Upload", "Ready"]
     },
     {
       "id": "confirm-sign-off",
       "title": "Select Sign off milestone",
       "summary": "Select Sign off milestone. The button shows Signing off... while the sign-off is recorded.",
-      "uiTargets": [
-        "Sign off milestone"
-      ]
+      "uiTargets": ["Sign off milestone"]
     },
     {
       "id": "check-result",
       "title": "Check the updated milestone",
       "summary": "A toast says Milestone signed off. The milestone badge becomes Accepted and the project progress updates.",
-      "uiTargets": [
-        "Milestone signed off.",
-        "Accepted"
-      ]
+      "uiTargets": ["Milestone signed off.", "Accepted"]
     }
   ],
   "outcome": {

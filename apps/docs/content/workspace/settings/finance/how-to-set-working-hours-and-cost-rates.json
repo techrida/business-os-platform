@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "finance"
-    ],
+    "roles": ["founder", "management", "finance"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/cost-rates",
     "sidebarPath": "Settings → Finance → Cost rates",
-    "permissions": [
-      "cost_rate.write"
-    ],
+    "permissions": ["cost_rate.write"],
     "prerequisites": [
       "You hold the live cost rate write grant; read-only users cannot save.",
       "You opened Settings → Finance → Cost rates."
@@ -42,41 +36,25 @@
       "id": "open-cost-rates",
       "title": "Open Settings → Finance → Cost rates",
       "summary": "In the Finance settings group choose Cost rates. The Working day card sits above the Rate card.",
-      "uiTargets": [
-        "Settings → Finance → Cost rates",
-        "Working day",
-        "Rate card"
-      ]
+      "uiTargets": ["Settings → Finance → Cost rates", "Working day", "Rate card"]
     },
     {
       "id": "save-workday-hours",
       "title": "Set Workday hours and click Save workday",
       "summary": "In the Working day card enter Workday hours (hint: a half day is {half} h; default is 8.00 h) and click Save workday.",
-      "uiTargets": [
-        "Workday hours",
-        "Save workday"
-      ]
+      "uiTargets": ["Workday hours", "Save workday"]
     },
     {
       "id": "pick-person",
       "title": "Pick a person under Rate card",
       "summary": "Use the Person filter to select a colleague. Until you pick someone the card prompts \"Choose a person to view their rates.\"",
-      "uiTargets": [
-        "Rate card",
-        "Person",
-        "Choose a person to view their rates."
-      ]
+      "uiTargets": ["Rate card", "Person", "Choose a person to view their rates."]
     },
     {
       "id": "add-rate",
       "title": "Click Add rate and fill the dialog",
       "summary": "Click Add rate to open Add rate for {person.name}. Choose Effective from, pick a Currency, optionally enter a Note, then click Add rate. Adding a rate ends the person's open earlier row the day before the new rate starts.",
-      "uiTargets": [
-        "Add rate",
-        "Effective from",
-        "Currency",
-        "Note"
-      ],
+      "uiTargets": ["Add rate", "Effective from", "Currency", "Note"],
       "callout": {
         "tone": "info",
         "title": "Effective dating",
@@ -87,12 +65,7 @@
       "id": "end-rate",
       "title": "End a rate with a reason when needed",
       "summary": "Use the row action on the current rate, choose End rate, enter a Reason in the End this rate? dialog and confirm End rate.",
-      "uiTargets": [
-        "End rate",
-        "End this rate?",
-        "Reason",
-        "Current"
-      ]
+      "uiTargets": ["End rate", "End this rate?", "Reason", "Current"]
     }
   ],
   "outcome": {

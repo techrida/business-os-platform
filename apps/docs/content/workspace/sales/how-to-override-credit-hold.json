@@ -17,7 +17,15 @@
       "The refused quotation version is still selected in the confirm form.",
       "You hold Finance or Management (or the Founder), which carries credit.override."
     ],
-    "keywords": ["credit hold", "override", "credit limit", "receivables", "reason", "audit", "sales order"],
+    "keywords": [
+      "credit hold",
+      "override",
+      "credit limit",
+      "receivables",
+      "reason",
+      "audit",
+      "sales order"
+    ],
     "lastVerified": "2026-12-21",
     "order": 13,
     "status": "published",

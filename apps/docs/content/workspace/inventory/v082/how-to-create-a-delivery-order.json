@@ -53,7 +53,14 @@
       "id": "fill-delivery-details",
       "title": "Pick the warehouse and adjust planned date and address",
       "summary": "The Delivery details panel shows the Sales order read-only as \"{number} · {customer}\". Choose the Warehouse (the default warehouse is preselected and marked \"(default)\"), optionally set a Planned date, and edit Street address, City and Country if this delivery goes elsewhere.",
-      "uiTargets": ["Delivery details", "Warehouse", "Planned date", "Street address", "City", "Country"]
+      "uiTargets": [
+        "Delivery details",
+        "Warehouse",
+        "Planned date",
+        "Street address",
+        "City",
+        "Country"
+      ]
     },
     {
       "id": "set-line-quantities",

@@ -16,7 +16,18 @@
       "You hold at least one live write grant: customer write, vendor write or partners write, matching a role you select.",
       "The organization's legal name and the first contact's full name are known."
     ],
-    "keywords": ["new party", "create party", "customer", "vendor", "partner", "PAN", "VAT", "legal form", "default currency", "first contact"],
+    "keywords": [
+      "new party",
+      "create party",
+      "customer",
+      "vendor",
+      "partner",
+      "PAN",
+      "VAT",
+      "legal form",
+      "default currency",
+      "first contact"
+    ],
     "lastVerified": "2026-12-22",
     "order": 641,
     "status": "published",
@@ -34,7 +45,16 @@
       "id": "fill-in-organization-details",
       "title": "Enter the organization details",
       "summary": "Enter Legal name (required), optional Website (https link), PAN/VAT (9 digits for a Nepal party, for example 301234567), Industry, Legal form, Default currency, the address line, city and country, and tick VAT registered when applicable.",
-      "uiTargets": ["Legal name", "Website", "PAN/VAT", "Industry", "Legal form", "Default currency", "Address", "VAT registered"]
+      "uiTargets": [
+        "Legal name",
+        "Website",
+        "PAN/VAT",
+        "Industry",
+        "Legal form",
+        "Default currency",
+        "Address",
+        "VAT registered"
+      ]
     },
     {
       "id": "choose-roles",
@@ -46,7 +66,17 @@
       "id": "add-first-contact",
       "title": "Add the first contact",
       "summary": "Under First contact enter Full name (required), optional Job title, Contact country, Email addresses and Phone numbers. Tick Receives billing, Receives procurement or Portal contact as needed.",
-      "uiTargets": ["First contact", "Full name", "Job title", "Contact country", "Email addresses", "Phone numbers", "Receives billing", "Receives procurement", "Portal contact"]
+      "uiTargets": [
+        "First contact",
+        "Full name",
+        "Job title",
+        "Contact country",
+        "Email addresses",
+        "Phone numbers",
+        "Receives billing",
+        "Receives procurement",
+        "Portal contact"
+      ]
     },
     {
       "id": "create-the-party",

@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/tax/tds",
     "sidebarPath": "Finance → Tax → TDS",
-    "permissions": [
-      "tax.register.read"
-    ],
+    "permissions": ["tax.register.read"],
     "prerequisites": [
       "Your account holds the live TDS (Tax Deducted at Source) register read grant.",
       "Approved vendor bills or verified customer receipts exist for the period you want to review."
@@ -43,28 +37,19 @@
       "id": "open-tds-registers",
       "title": "Open TDS registers",
       "summary": "Go to Finance → Tax → TDS. The page explains that it shows tax deducted from vendors on approved bills and withheld by customers on verified receipts, by document date, with amounts in NPR.",
-      "uiTargets": [
-        "Finance → Tax → TDS"
-      ]
+      "uiTargets": ["Finance → Tax → TDS"]
     },
     {
       "id": "pick-register-tab",
       "title": "Pick Deducted from vendors or Withheld by customers",
       "summary": "Choose the tab for the register you need. Switching tabs keeps any dates you have already typed.",
-      "uiTargets": [
-        "Deducted from vendors",
-        "Withheld by customers"
-      ]
+      "uiTargets": ["Deducted from vendors", "Withheld by customers"]
     },
     {
       "id": "choose-period",
       "title": "Choose From (AD) and To (AD), then click Show register",
       "summary": "Enter both Gregorian dates and click Show register. A missing date shows a field error, and an end date before the start shows a warning instead of a table.",
-      "uiTargets": [
-        "From (AD)",
-        "To (AD)",
-        "Show register"
-      ],
+      "uiTargets": ["From (AD)", "To (AD)", "Show register"],
       "callout": {
         "tone": "warning",
         "title": "Unreviewed data",
@@ -75,9 +60,7 @@
       "id": "export-register-csv",
       "title": "Review the table and click Export CSV",
       "summary": "Check the rows and total row, then click Export CSV in the panel header. The file uses the same server totals and downloads as tds-{register}-{from}-{to}.csv.",
-      "uiTargets": [
-        "Export CSV"
-      ]
+      "uiTargets": ["Export CSV"]
     }
   ],
   "outcome": {

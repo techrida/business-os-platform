@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "finance",
-      "founder"
-    ],
+    "roles": ["finance", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/payables/payment-requests/new",
     "sidebarPath": "Finance → Payments → Payment requests → New payment request",
-    "permissions": [
-      "payables.payment.request"
-    ],
+    "permissions": ["payables.payment.request"],
     "prerequisites": [
       "You hold payables.payment.request.",
       "At least one approved bill with a free balance from a vendor with an active verified bank account.",
@@ -54,22 +49,13 @@
       "id": "add-payable-items",
       "title": "Add the bills and amounts in Payable items",
       "summary": "Choose Bill 1 from the approved bills (shown as \"{billNumber} · {vendorInvoiceNo} · {amount} available\") and set Amount 1 or keep it. Click Add a payable item to settle several bills in one request (up to 200) and fill Bill N / Amount N.",
-      "uiTargets": [
-        "Payable items",
-        "Bill 1",
-        "Amount 1",
-        "Add a payable item"
-      ]
+      "uiTargets": ["Payable items", "Bill 1", "Amount 1", "Add a payable item"]
     },
     {
       "id": "review-and-create",
       "title": "Click Review request and create the draft",
       "summary": "Click Review request. The \"Review the payment request\" dialog shows Payee, Pay from, Currency, Request date, Purchase order, Amount in figures and words and the Bill(s). Click Create draft request (or Back to edit).",
-      "uiTargets": [
-        "Review request",
-        "Create draft request",
-        "Back"
-      ]
+      "uiTargets": ["Review request", "Create draft request", "Back"]
     }
   ],
   "outcome": {

@@ -49,7 +49,11 @@
       "id": "attach-signed-sheet",
       "title": "Attach the signed count sheet while in Counting or Submitted",
       "summary": "In the Count sheet panel choose or drop a file in the drop zone (\"Choose a count sheet or drop a file\") and wait for its scan to finish. The panel reads \"Attach the signed count sheet before review\" until a clean file exists. Remove a file with its Remove button if needed.",
-      "uiTargets": ["Count sheet", "Choose a count sheet or drop a file", "Attach the signed count sheet before review"]
+      "uiTargets": [
+        "Count sheet",
+        "Choose a count sheet or drop a file",
+        "Attach the signed count sheet before review"
+      ]
     },
     {
       "id": "open-review",

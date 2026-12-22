@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "hr",
-      "founder",
-      "management"
-    ],
+    "roles": ["hr", "founder", "management"],
     "estimatedMinutes": 2,
     "appRoute": "/attendance/periods",
     "sidebarPath": "Work → Attendance → All → Periods",
-    "permissions": [
-      "attendance.read",
-      "attendance.period.lock",
-      "payroll_input.lock"
-    ],
+    "permissions": ["attendance.read", "attendance.period.lock", "payroll_input.lock"],
     "prerequisites": [
       "You hold attendance.read at scope all; otherwise /attendance/periods returns not found.",
       "The period has ended before it can be locked.",
@@ -46,23 +38,13 @@
       "id": "open-periods",
       "title": "Open Periods and choose the BS year",
       "summary": "Go to Work → Attendance → All → Periods. Pick a Year (BS) from the current year and the five years before it (or an older year in the URL), then click Show.",
-      "uiTargets": [
-        "Work → Attendance",
-        "All",
-        "Periods",
-        "Year (BS)",
-        "Show"
-      ]
+      "uiTargets": ["Work → Attendance", "All", "Periods", "Year (BS)", "Show"]
     },
     {
       "id": "lock-period",
       "title": "Lock an ended open period",
       "summary": "With attendance.period.lock, an Open period whose end date is before today shows Lock. Click Lock, read the warning, and confirm Lock. Periods marked Days still being recalculated cannot be locked until the queue drains.",
-      "uiTargets": [
-        "Status",
-        "Lock",
-        "Lock [period label]?"
-      ],
+      "uiTargets": ["Status", "Lock", "Lock [period label]?"],
       "callout": {
         "tone": "warning",
         "title": "What locking changes",
@@ -73,12 +55,7 @@
       "id": "ask-reopen",
       "title": "Ask to reopen a locked period",
       "summary": "On a Locked period with no pending request, click Ask to reopen. Choose What to reopen (Attendance period and register with attendance.period.lock, or Register only with payroll_input.lock) and write a Reason, then click Send. The row shows Reopening asked until Finance and Management decide.",
-      "uiTargets": [
-        "Ask to reopen",
-        "What to reopen",
-        "Reason",
-        "Send"
-      ]
+      "uiTargets": ["Ask to reopen", "What to reopen", "Reason", "Send"]
     }
   ],
   "outcome": {

@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "hr"
-    ],
+    "roles": ["founder", "management", "hr"],
     "estimatedMinutes": 1,
     "appRoute": "/settings/access/history",
     "sidebarPath": "Settings → Organisation → Access",
-    "permissions": [
-      "audit.read"
-    ],
+    "permissions": ["audit.read"],
     "prerequisites": [
       "Your account holds the live audit read grant; otherwise the history page is denied.",
       "You can open Settings → Organisation → Access."
@@ -41,20 +35,13 @@
       "id": "open-access-history",
       "title": "Open Access history",
       "summary": "On Settings → Organisation → Access click View history beside the Last changed line on the By area tab, or open /settings/access/history directly. The link is visible only when you hold audit read.",
-      "uiTargets": [
-        "View history",
-        "Last changed"
-      ]
+      "uiTargets": ["View history", "Last changed"]
     },
     {
       "id": "read-history-table",
       "title": "Review When, Who and What changed",
       "summary": "The table lists each change with When, Who and What changed, drawn from audit events such as access grant changes, role resets, level rule changes, assignment rule changes and department actions.",
-      "uiTargets": [
-        "When",
-        "Who",
-        "What changed"
-      ]
+      "uiTargets": ["When", "Who", "What changed"]
     }
   ],
   "outcome": {

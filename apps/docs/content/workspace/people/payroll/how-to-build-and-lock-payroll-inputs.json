@@ -7,11 +7,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "hr",
-      "finance"
-    ],
+    "roles": ["founder", "hr", "finance"],
     "estimatedMinutes": 3,
     "appRoute": "/payroll-inputs",
     "sidebarPath": "People → Payroll → Inputs",
@@ -92,21 +88,13 @@
       "id": "waive-or-rebuild-a-blocker",
       "title": "Waive each blocker with a reason, or fix the source and Rebuild",
       "summary": "On a Draft register a person with payroll_input.prepare sees Waive on unwaived blockers. Click Waive, enter a Reason, and click Waive. Fixing the underlying attendance, leave, or correction and clicking Rebuild re-reads everything; waivers stay on exceptions that come back; a confirmation explains that lines and exceptions are read again. Warnings never need a waiver.",
-      "uiTargets": [
-        "Waive",
-        "Reason",
-        "Rebuild"
-      ]
+      "uiTargets": ["Waive", "Reason", "Rebuild"]
     },
     {
       "id": "lock-the-register",
       "title": "Click Lock once no blockers remain",
       "summary": "Click Lock and confirm. The dialog says Payroll can use a locked register. It can only change again through an approved reopen. Locking requires no open blockers and, when another payroll_input.lock holder exists, someone other than the person who built it. Payroll readers are notified that the inputs are locked.",
-      "uiTargets": [
-        "Lock",
-        "Lock this register?",
-        "Payroll inputs locked"
-      ]
+      "uiTargets": ["Lock", "Lock this register?", "Payroll inputs locked"]
     },
     {
       "id": "request-a-reopen",
@@ -124,9 +112,7 @@
       "id": "download-the-register",
       "title": "Click Download for a CSV copy",
       "summary": "Click Download on the register page to download payroll-inputs.csv with all lines and exceptions for that register.",
-      "uiTargets": [
-        "Download"
-      ]
+      "uiTargets": ["Download"]
     }
   ],
   "outcome": {

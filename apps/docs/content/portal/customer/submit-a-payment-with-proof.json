@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 4,
     "appRoute": "/payments/new",
     "sidebarPath": "Billing -> Payments",
@@ -19,13 +16,7 @@
       "Your account is enabled to submit payments.",
       "You have the bank slip or receipt ready as a PDF or picture, 25 MB or less."
     ],
-    "keywords": [
-      "submit payment",
-      "proof of payment",
-      "bank slip",
-      "TDS",
-      "customer portal"
-    ],
+    "keywords": ["submit payment", "proof of payment", "bank slip", "TDS", "customer portal"],
     "lastVerified": "2026-12-21",
     "order": 310,
     "status": "published",
@@ -37,79 +28,55 @@
       "id": "start-payment",
       "title": "Open the payment form",
       "summary": "From an open invoice select Submit a payment, or go to Billing -> Payments and select Submit a payment.",
-      "uiTargets": [
-        "Submit a payment"
-      ]
+      "uiTargets": ["Submit a payment"]
     },
     {
       "id": "check-context",
       "title": "Check the invoice context and amount",
       "summary": "When you start from an invoice, confirm the line Paying invoice {number} and the prefilled Currency and Amount paid.",
-      "uiTargets": [
-        "Paying invoice",
-        "Currency",
-        "Amount paid"
-      ]
+      "uiTargets": ["Paying invoice", "Currency", "Amount paid"]
     },
     {
       "id": "choose-method",
       "title": "Choose how you paid",
       "summary": "Select How you paid: Bank transfer, QR payment, Wire transfer, Cheque, or Cash.",
-      "uiTargets": [
-        "How you paid"
-      ]
+      "uiTargets": ["How you paid"]
     },
     {
       "id": "set-date-reference",
       "title": "Set the date and optional bank reference",
       "summary": "Confirm Date you paid (today or earlier) and optionally enter a Bank reference up to 100 characters.",
-      "uiTargets": [
-        "Date you paid",
-        "Bank reference"
-      ]
+      "uiTargets": ["Date you paid", "Bank reference"]
     },
     {
       "id": "enter-tds",
       "title": "Record tax withheld at source if any",
       "summary": "Open You withheld tax at source (TDS) and enter Tax withheld and Withholding code. The code is required when tax was withheld.",
-      "uiTargets": [
-        "You withheld tax at source (TDS)",
-        "Tax withheld",
-        "Withholding code"
-      ]
+      "uiTargets": ["You withheld tax at source (TDS)", "Tax withheld", "Withholding code"]
     },
     {
       "id": "select-invoices",
       "title": "Tick the invoices this payment is for",
       "summary": "Under This payment is for, tick any open invoices the payment covers. Each choice shows the invoice number and open amount.",
-      "uiTargets": [
-        "This payment is for"
-      ]
+      "uiTargets": ["This payment is for"]
     },
     {
       "id": "upload-proof",
       "title": "Upload proof of payment",
       "summary": "Under Proof of payment, attach one or more bank slips or receipts in PDF, PNG, JPEG, or WebP format, up to 10 files. Wait for uploads to finish and remove any wrong file with Remove.",
-      "uiTargets": [
-        "Proof of payment",
-        "Remove"
-      ]
+      "uiTargets": ["Proof of payment", "Remove"]
     },
     {
       "id": "submit-payment",
       "title": "Select Submit payment",
       "summary": "Select Submit payment. The button shows Submitting... while the payment is recorded.",
-      "uiTargets": [
-        "Submit payment"
-      ]
+      "uiTargets": ["Submit payment"]
     },
     {
       "id": "check-result",
       "title": "Check the confirmation alert",
       "summary": "The page redirects to Your payments with the alert Thank you. We have your payment and proof. Our finance team will check it, and its status will change here from \"Awaiting verification\".",
-      "uiTargets": [
-        "Awaiting verification"
-      ]
+      "uiTargets": ["Awaiting verification"]
     }
   ],
   "outcome": {

@@ -10,15 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "procurement"
-    ],
+    "roles": ["procurement"],
     "estimatedMinutes": 3,
     "appRoute": "/imports/vendors",
     "sidebarPath": "Purchasing → Vendors → Import from CSV",
-    "permissions": [
-      "vendor.write"
-    ],
+    "permissions": ["vendor.write"],
     "prerequisites": [
       "You hold vendor.write.",
       "You have a CSV (Comma-Separated Values) file that matches the vendor template."
@@ -40,30 +36,19 @@
       "id": "download-template",
       "title": "Download the template and fill one row per vendor",
       "summary": "On Import vendors from CSV click Download the template and complete one row per vendor. Country is a two-letter ISO code (empty means Nepal); phones use +countrycode number and are separated with semicolons.",
-      "uiTargets": [
-        "Download the template",
-        "CSV file",
-        "Check the file"
-      ]
+      "uiTargets": ["Download the template", "CSV file", "Check the file"]
     },
     {
       "id": "upload-and-check",
       "title": "Choose the CSV file and click Check the file",
       "summary": "Under Upload a file choose your CSV file and click Check the file. The platform checks rows before importing anything.",
-      "uiTargets": [
-        "Upload a file",
-        "CSV file",
-        "Check the file"
-      ]
+      "uiTargets": ["Upload a file", "CSV file", "Check the file"]
     },
     {
       "id": "review-and-import",
       "title": "Review checked rows and import only ready rows",
       "summary": "On the result page import the ready rows. Rows needing fixes or already matching an existing vendor (by PAN, or by company name for a foreign vendor with no PAN) are skipped, so re-uploading the same file is idempotent.",
-      "uiTargets": [
-        "Import",
-        "Recent imports"
-      ]
+      "uiTargets": ["Import", "Recent imports"]
     }
   ],
   "outcome": {

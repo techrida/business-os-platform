@@ -7,20 +7,12 @@
     "type": "how-to",
     "app": "workspace",
     "module": "inventory",
-    "roles": [
-      "founder",
-      "operations_head"
-    ],
+    "roles": ["founder", "operations_head"],
     "estimatedMinutes": 3,
     "appRoute": "/inventory/warehouses/[id]",
     "sidebarPath": "Inventory → Items → Warehouses → Locations",
-    "permissions": [
-      "inventory.warehouse.manage"
-    ],
-    "prerequisites": [
-      "An active warehouse exists.",
-      "You hold inventory warehouse manage access."
-    ],
+    "permissions": ["inventory.warehouse.manage"],
+    "prerequisites": ["An active warehouse exists.", "You hold inventory warehouse manage access."],
     "keywords": [
       "warehouse location",
       "bin",
@@ -41,21 +33,13 @@
       "id": "open-add-location",
       "title": "Open an active warehouse and click Add location",
       "summary": "Go to Inventory → Items → Warehouses, click the warehouse Code, then click Add location in the header.",
-      "uiTargets": [
-        "Warehouses",
-        "Add location"
-      ]
+      "uiTargets": ["Warehouses", "Add location"]
     },
     {
       "id": "save-location",
       "title": "Fill Code and Name and click Save location",
       "summary": "Code is required and fixed once added (maximum 20). Name is required (maximum 120). The toast confirms \"Added location {code}.\" New locations are always Storage kind and join the Locations table.",
-      "uiTargets": [
-        "Add location",
-        "Code",
-        "Name",
-        "Save location"
-      ],
+      "uiTargets": ["Add location", "Code", "Name", "Save location"],
       "callout": {
         "tone": "info",
         "title": "Fixed locations",
@@ -66,28 +50,19 @@
       "id": "edit-location",
       "title": "Click Edit on a storage row to change Name",
       "summary": "Edit opens the Edit location dialog with Name only. Click Save changes for the toast \"Saved {name}.\"",
-      "uiTargets": [
-        "Edit",
-        "Edit location",
-        "Save changes"
-      ]
+      "uiTargets": ["Edit", "Edit location", "Save changes"]
     },
     {
       "id": "retire-location",
       "title": "Click Retire on a storage location and confirm",
       "summary": "Confirm \"Retire location {code}?\" with the text \"It is no longer offered when stock is received or moved.\" Click Retire location for the toast \"Retired location {code}.\"",
-      "uiTargets": [
-        "Retire",
-        "Retire location"
-      ]
+      "uiTargets": ["Retire", "Retire location"]
     },
     {
       "id": "restore-location",
       "title": "Click Restore on a retired storage location",
       "summary": "Restore has no confirmation dialog. The toast confirms \"Restored location {code}.\"",
-      "uiTargets": [
-        "Restore"
-      ]
+      "uiTargets": ["Restore"]
     }
   ],
   "outcome": {

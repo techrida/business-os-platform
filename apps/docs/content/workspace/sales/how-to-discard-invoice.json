@@ -16,7 +16,14 @@
       "The invoice is in Draft or Returned status.",
       "You hold invoice.draft (Accountant or Finance; Founder all)."
     ],
-    "keywords": ["discard invoice", "delete draft", "terminal", "reason", "billing schedule line", "draft invoice"],
+    "keywords": [
+      "discard invoice",
+      "delete draft",
+      "terminal",
+      "reason",
+      "billing schedule line",
+      "draft invoice"
+    ],
     "lastVerified": "2026-12-21",
     "order": 27,
     "status": "published",

@@ -17,7 +17,18 @@
       "A chart of accounts with active postable accounts exists and the books have been started.",
       "For control-account lines, you know the customer or vendor id."
     ],
-    "keywords": ["manual journal", "adjustment", "accrual", "reclassification", "double entry", "debit", "credit", "control account", "NPR", "BS"],
+    "keywords": [
+      "manual journal",
+      "adjustment",
+      "accrual",
+      "reclassification",
+      "double entry",
+      "debit",
+      "credit",
+      "control account",
+      "NPR",
+      "BS"
+    ],
     "lastVerified": "2026-12-22",
     "order": 132,
     "status": "published",
@@ -35,13 +46,30 @@
       "id": "fill-journal-details",
       "title": "Choose kind, journal date and memo",
       "summary": "Pick Kind: Adjustment, Accrual or Reclassification. Enter the Journal date (for example 2026-07-31 for 15 Shrawan 2083), an optional Reverse automatically on date, and a required Memo up to 500 characters describing the entry.",
-      "uiTargets": ["Kind", "Adjustment", "Accrual", "Reclassification", "Journal date", "Reverse automatically on", "Memo"]
+      "uiTargets": [
+        "Kind",
+        "Adjustment",
+        "Accrual",
+        "Reclassification",
+        "Journal date",
+        "Reverse automatically on",
+        "Memo"
+      ]
     },
     {
       "id": "add-lines",
       "title": "Add at least two balanced lines",
       "summary": "For each line choose an Account by code or name, Debit or credit, Currency (NPR, INR or USD), Amount above zero and optional Memo. Select Add line to add more rows up to 200. For a non-NPR line enter the Rate; for a control account choose Party type Customer or Vendor and enter the Customer or vendor id.",
-      "uiTargets": ["Account", "Debit or credit", "Currency", "Amount", "Rate", "Party type", "Customer or vendor id", "Add line"]
+      "uiTargets": [
+        "Account",
+        "Debit or credit",
+        "Currency",
+        "Amount",
+        "Rate",
+        "Party type",
+        "Customer or vendor id",
+        "Add line"
+      ]
     },
     {
       "id": "check-totals",

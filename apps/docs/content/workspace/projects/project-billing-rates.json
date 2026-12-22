@@ -7,17 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "projects",
-    "roles": [
-      "founder",
-      "management",
-      "finance"
-    ],
+    "roles": ["founder", "management", "finance"],
     "estimatedMinutes": 4,
     "appRoute": "/projects/[id]/billing-rates",
     "sidebarPath": "Projects → Project → Billing rates",
-    "permissions": [
-      "project.billing_rates.manage"
-    ],
+    "permissions": ["project.billing_rates.manage"],
     "prerequisites": [
       "You hold project billing rate manage access (default Founder, Management, Finance). Without it the Billing rates tab is hidden."
     ],

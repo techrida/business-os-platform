@@ -12,10 +12,16 @@
     "appRoute": "/",
     "sidebarPath": "Workspace header",
     "permissions": [],
-    "prerequisites": [
-      "You are signed in to the Workspace."
+    "prerequisites": ["You are signed in to the Workspace."],
+    "keywords": [
+      "global search",
+      "Ctrl+K",
+      "Cmd+K",
+      "slash shortcut",
+      "find record",
+      "search results",
+      "keyboard navigation"
     ],
-    "keywords": ["global search", "Ctrl+K", "Cmd+K", "slash shortcut", "find record", "search results", "keyboard navigation"],
     "lastVerified": "2026-12-21",
     "order": 461,
     "status": "published",

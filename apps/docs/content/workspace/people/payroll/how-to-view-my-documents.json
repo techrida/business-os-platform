@@ -7,16 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "all-staff"
-    ],
+    "roles": ["all-staff"],
     "estimatedMinutes": 1,
     "appRoute": "/me/documents",
     "sidebarPath": "Work → My record → Documents",
-    "permissions": [
-      "employee.document.read",
-      "employee.read"
-    ],
+    "permissions": ["employee.document.read", "employee.read"],
     "prerequisites": [
       "You are signed in to Business OS Workspace with a staff account holding employee.document.read at own scope (default for every staff role).",
       "HR has added an active employee document with visibility shared_with_employee to your employee record."
@@ -42,33 +37,19 @@
       "id": "open-my-documents",
       "title": "Click My record in the sidebar, then the Documents tab",
       "summary": "Under Work → My record open the Documents tab, or go to /me/documents. The page title is My record. If nothing has been shared with you, it shows No documents shared with you. If the read fails, an error says Could not load your documents. Reload the page.",
-      "uiTargets": [
-        "Work → My record",
-        "Documents",
-        "No documents shared with you"
-      ]
+      "uiTargets": ["Work → My record", "Documents", "No documents shared with you"]
     },
     {
       "id": "read-the-documents-table",
       "title": "Read each document's type, issued date, and expiry date",
       "summary": "The My documents table lists Document (the file name), Type (for example Contract or Appointment letter), Issued, Expires, and Action. Only active documents with visibility shared_with_employee are listed; HR-only, removed, superseded, and purged files never appear.",
-      "uiTargets": [
-        "Document",
-        "Type",
-        "Issued",
-        "Expires",
-        "Action"
-      ]
+      "uiTargets": ["Document", "Type", "Issued", "Expires", "Action"]
     },
     {
       "id": "download-a-clean-file",
       "title": "Click Download once the file shows Download",
       "summary": "When the file's latest version is clean and its bytes are still stored, the Action column shows a Download link with an accessible name Download {fileName} that opens the document version download route. If the file is still being scanned the column says Scanning; otherwise it says Blocked.",
-      "uiTargets": [
-        "Download",
-        "Scanning",
-        "Blocked"
-      ]
+      "uiTargets": ["Download", "Scanning", "Blocked"]
     }
   ],
   "outcome": {

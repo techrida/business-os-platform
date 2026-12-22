@@ -7,19 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "purchasing",
-    "roles": [
-      "operations_head",
-      "management",
-      "finance",
-      "founder",
-      "procurement"
-    ],
+    "roles": ["operations_head", "management", "finance", "founder", "procurement"],
     "estimatedMinutes": 3,
     "appRoute": "/purchases/orders",
     "sidebarPath": "Purchases → Purchase Orders",
-    "permissions": [
-      "purchase_orders.approve"
-    ],
+    "permissions": ["purchase_orders.approve"],
     "prerequisites": [
       "You hold Operations Head, Management, or Founder approval authority for the relevant NPR band.",
       "You did not create the purchase order yourself (maker-checker separation)."
@@ -70,11 +62,7 @@
       "id": "filter-pending-pos",
       "title": "Filter by Awaiting Approval and your NPR band",
       "summary": "Open Purchases → Purchase Orders and set Status: Awaiting Approval. For Operations Heads, narrow Band: ≥ 5 Lakh to focus on orders that require senior sign-off.",
-      "uiTargets": [
-        "Purchases → Purchase Orders",
-        "Status: Awaiting Approval",
-        "Band: ≥ 5 Lakh"
-      ],
+      "uiTargets": ["Purchases → Purchase Orders", "Status: Awaiting Approval", "Band: ≥ 5 Lakh"],
       "shot": {
         "id": "filter-pending-pos",
         "src": "/api/docs-media/workspace/purchasing/po-approval/filter-pending-pos.webp",
@@ -102,9 +90,7 @@
       "id": "verify-and-approve",
       "title": "Verify vendor PAN, 13% VAT, and click Approve",
       "summary": "Check the highlighted row — for example, PO-2083-0419 for Birgunj Steel Works (PAN 302458912, TDS 1.5%, subtotal NPR 8,00,000 + VAT NPR 1,04,000 = NPR 9,04,000). Once verified, click Approve.",
-      "uiTargets": [
-        "Approve"
-      ],
+      "uiTargets": ["Approve"],
       "callout": {
         "tone": "warning",
         "title": "Check TDS classification before approving",

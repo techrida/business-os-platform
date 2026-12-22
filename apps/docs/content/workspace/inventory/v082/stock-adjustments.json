@@ -22,11 +22,7 @@
     "estimatedMinutes": 4,
     "appRoute": "/inventory/adjustments",
     "sidebarPath": "Inventory → Stock tasks → Adjustments",
-    "permissions": [
-      "inventory.stock.read",
-      "inventory.adjustment.request",
-      "inventory.cost.read"
-    ],
+    "permissions": ["inventory.stock.read", "inventory.adjustment.request", "inventory.cost.read"],
     "prerequisites": [
       "At least one active warehouse with storage or quarantine locations exists.",
       "Stock items exist in the Items catalogue.",

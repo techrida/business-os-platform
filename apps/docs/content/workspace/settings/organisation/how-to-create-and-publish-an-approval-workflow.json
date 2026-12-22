@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management"
-    ],
+    "roles": ["founder", "management"],
     "estimatedMinutes": 4,
     "appRoute": "/settings/workflows",
     "sidebarPath": "Settings → Organisation → Approval workflows",
-    "permissions": [
-      "approvals.definitions.write",
-      "approvals.definitions.publish"
-    ],
+    "permissions": ["approvals.definitions.write", "approvals.definitions.publish"],
     "prerequisites": [
       "You hold the approval definition write permission to create the draft.",
       "A second Management member other than the editor holds the publish permission."
@@ -42,28 +36,19 @@
       "id": "open-approval-workflows",
       "title": "Open Settings → Organisation → Approval workflows",
       "summary": "In the Organisation settings group choose Approval workflows. The page shows the Approval policy and Reminder times cards, then the Workflows section.",
-      "uiTargets": [
-        "Settings → Organisation → Approval workflows",
-        "Approval workflows"
-      ]
+      "uiTargets": ["Settings → Organisation → Approval workflows", "Approval workflows"]
     },
     {
       "id": "expand-new-workflow",
       "title": "Expand New workflow",
       "summary": "Open the New workflow disclosure under the Workflows section to start a draft definition.",
-      "uiTargets": [
-        "New workflow"
-      ]
+      "uiTargets": ["New workflow"]
     },
     {
       "id": "fill-basics",
       "title": "Fill Workflow name, Key and Document type",
       "summary": "In 01 · The basics enter a Workflow name, choose a Key (for example invoice-approval; it cannot be changed later) and select the Document type. Changing the document type when rules already exist asks you to confirm Change and remove rules.",
-      "uiTargets": [
-        "Workflow name",
-        "Key",
-        "Document type"
-      ],
+      "uiTargets": ["Workflow name", "Key", "Document type"],
       "callout": {
         "tone": "info",
         "title": "Key is permanent",
@@ -104,10 +89,7 @@
       "id": "second-person-publishes",
       "title": "Have a second Management member publish version 1",
       "summary": "Another person holding the publish permission opens the workflow, finds Version 1 in Version history and clicks Publish, then confirms Publish. New requests then use version 1 and any previous version retires.",
-      "uiTargets": [
-        "Version history",
-        "Publish"
-      ],
+      "uiTargets": ["Version history", "Publish"],
       "callout": {
         "tone": "warning",
         "title": "You cannot publish your own draft",

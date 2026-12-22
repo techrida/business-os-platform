@@ -16,7 +16,14 @@
       "The quotation status is Draft, Returned, or Submitted and the record capability canCancel is true.",
       "For a revision with an earlier live version, cancelling discards the revision and restores the earlier version."
     ],
-    "keywords": ["quotation", "cancel", "discard revision", "cancelled", "restore", "approval request"],
+    "keywords": [
+      "quotation",
+      "cancel",
+      "discard revision",
+      "cancelled",
+      "restore",
+      "approval request"
+    ],
     "lastVerified": "2026-12-21",
     "order": 44,
     "status": "published",

@@ -7,18 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "procurement",
-      "finance"
-    ],
+    "roles": ["founder", "management", "procurement", "finance"],
     "estimatedMinutes": 2,
     "appRoute": "/settings/cost-centres",
     "sidebarPath": "Settings → Finance → Cost centres",
-    "permissions": [
-      "admin.settings.write"
-    ],
+    "permissions": ["admin.settings.write"],
     "prerequisites": [],
     "keywords": [
       "cost centres",

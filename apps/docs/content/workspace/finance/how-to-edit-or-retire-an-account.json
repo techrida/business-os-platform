@@ -7,17 +7,11 @@
     "type": "how-to",
     "app": "workspace",
     "module": "finance",
-    "roles": [
-      "finance",
-      "accountant",
-      "founder"
-    ],
+    "roles": ["finance", "accountant", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/accounting/accounts",
     "sidebarPath": "Finance → Ledger → Chart of accounts",
-    "permissions": [
-      "gl.account.write"
-    ],
+    "permissions": ["gl.account.write"],
     "prerequisites": [
       "You have chart write access.",
       "The account exists in the Accounts tree view."
@@ -42,23 +36,13 @@
       "id": "open-edit-account",
       "title": "Click Edit on the account row",
       "summary": "On Finance → Ledger → Chart of accounts, find the row in the Accounts tree and click Edit in the row actions column.",
-      "uiTargets": [
-        "Accounts",
-        "Edit"
-      ]
+      "uiTargets": ["Accounts", "Edit"]
     },
     {
       "id": "update-account-fields",
       "title": "Change the account details and click Save",
       "summary": "Update Name, Parent, Postable, Control account or Cash flow, then click Save. Code is read-only because it cannot change after creation.",
-      "uiTargets": [
-        "Name",
-        "Parent",
-        "Postable",
-        "Control account",
-        "Cash flow",
-        "Save"
-      ],
+      "uiTargets": ["Name", "Parent", "Postable", "Control account", "Cash flow", "Save"],
       "callout": {
         "tone": "info",
         "title": "Someone else may have saved first",
@@ -69,18 +53,13 @@
       "id": "start-retire",
       "title": "Open the Retire dialog from Edit",
       "summary": "In the Edit dialog click Retire. The dialog title becomes Retire {code} and explains that a retired account takes no new journal lines and roles and links must point elsewhere first.",
-      "uiTargets": [
-        "Retire"
-      ]
+      "uiTargets": ["Retire"]
     },
     {
       "id": "confirm-retire",
       "title": "Set Ends on and click Retire",
       "summary": "Choose the required Ends on date and click Retire. If the account still has references or journal lines that block the change, clear those first.",
-      "uiTargets": [
-        "Ends on",
-        "Retire"
-      ]
+      "uiTargets": ["Ends on", "Retire"]
     }
   ],
   "outcome": {

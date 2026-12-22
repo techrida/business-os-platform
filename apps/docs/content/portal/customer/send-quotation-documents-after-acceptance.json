@@ -7,10 +7,7 @@
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
-    "roles": [
-      "customer_admin",
-      "customer_user"
-    ],
+    "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/quotations/[id]",
     "sidebarPath": "Quotations",
@@ -37,52 +34,37 @@
       "id": "open-accepted-quotation",
       "title": "Open the accepted quotation",
       "summary": "Select Quotations in the top bar and open the quotation marked Accepted.",
-      "uiTargets": [
-        "Quotations",
-        "Accepted"
-      ]
+      "uiTargets": ["Quotations", "Accepted"]
     },
     {
       "id": "find-documents-panel",
       "title": "Find Send the documents we need",
       "summary": "Look under the next-step banner for the card titled Send the documents we need.",
-      "uiTargets": [
-        "Send the documents we need"
-      ]
+      "uiTargets": ["Send the documents we need"]
     },
     {
       "id": "upload-documents",
       "title": "Upload each requested document",
       "summary": "For each requested kind (Purchase order, Signed contract, or Signed quotation), select Upload or drop a file. Up to five files per kind are allowed in PDF, PNG, or JPEG format. Wait for the Ready status.",
-      "uiTargets": [
-        "Upload",
-        "Ready"
-      ]
+      "uiTargets": ["Upload", "Ready"]
     },
     {
       "id": "add-details",
       "title": "Add the optional number and date",
       "summary": "If you have a certificate or reference number for the document, enter it in Number and choose the Date. The number accepts up to 80 characters.",
-      "uiTargets": [
-        "Number",
-        "Date"
-      ]
+      "uiTargets": ["Number", "Date"]
     },
     {
       "id": "send-documents",
       "title": "Select Send documents",
       "summary": "Select Send documents. The button shows Sending... while the files are sent.",
-      "uiTargets": [
-        "Send documents"
-      ]
+      "uiTargets": ["Send documents"]
     },
     {
       "id": "check-confirmation",
       "title": "Check the confirmation alert",
       "summary": "The page shows Thank you. We received your documents. and the card disappears once the company confirms them.",
-      "uiTargets": [
-        "Thank you. We received your documents."
-      ]
+      "uiTargets": ["Thank you. We received your documents."]
     }
   ],
   "outcome": {

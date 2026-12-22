@@ -13,7 +13,17 @@
     "sidebarPath": "Finance → Payments → Vendor payments",
     "permissions": ["payables.payout.record", "payables.payout.confirm"],
     "prerequisites": [],
-    "keywords": ["payments made", "vendor payments", "payout", "confirm", "withdraw", "reverse", "proof", "advance", "NPR"],
+    "keywords": [
+      "payments made",
+      "vendor payments",
+      "payout",
+      "confirm",
+      "withdraw",
+      "reverse",
+      "proof",
+      "advance",
+      "NPR"
+    ],
     "lastVerified": "2026-12-22",
     "order": 634,
     "status": "published",

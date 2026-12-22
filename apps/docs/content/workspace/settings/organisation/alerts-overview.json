@@ -7,15 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder"
-    ],
+    "roles": ["founder"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/alerts",
     "sidebarPath": "Settings → Organisation → Alerts",
-    "permissions": [
-      "admin.alerts.write"
-    ],
+    "permissions": ["admin.alerts.write"],
     "prerequisites": [],
     "keywords": [
       "alerts",

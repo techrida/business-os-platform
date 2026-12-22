@@ -10,21 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "warehouse",
-      "procurement",
-      "operations_officer",
-      "accountant",
-      "finance",
-      "founder"
-    ],
+    "roles": ["warehouse", "procurement", "operations_officer", "accountant", "finance", "founder"],
     "estimatedMinutes": 4,
     "appRoute": "/procurement/receipts",
     "sidebarPath": "Inventory → Receiving",
-    "permissions": [
-      "procurement.receipt.confirm",
-      "procurement.pr.create"
-    ],
+    "permissions": ["procurement.receipt.confirm", "procurement.pr.create"],
     "prerequisites": [],
     "keywords": [
       "receiving",

@@ -10,17 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "accountant",
-      "finance",
-      "founder"
-    ],
+    "roles": ["accountant", "finance", "founder"],
     "estimatedMinutes": 3,
     "appRoute": "/payables/payment-requests/[id]",
     "sidebarPath": "Finance → Payments → Payment requests → Record payment",
-    "permissions": [
-      "payables.payout.record"
-    ],
+    "permissions": ["payables.payout.record"],
     "prerequisites": [
       "You hold payables.payout.record.",
       "The payment request is Approved or Partly paid with settlement type.",
@@ -44,48 +38,31 @@
       "id": "open-record-dialog",
       "title": "Click Record payment on the approved request",
       "summary": "From Finance → Payments → Payment requests open the approved request and click Record payment. The \"Record payment\" dialog says \"Record money you already paid at the bank. A second person confirms it before the bill is marked paid.\"",
-      "uiTargets": [
-        "Record payment",
-        "Record payment dialog"
-      ]
+      "uiTargets": ["Record payment", "Record payment dialog"]
     },
     {
       "id": "fill-payment-details",
       "title": "Fill Paid on, From account, Method and Reference",
       "summary": "Paid on defaults to today. Pick From account (active accounts in request currency, default is the request's account), Method (Bank transfer, QR payment, Wire transfer, Cheque or Cash) and optional Reference (up to 80 characters).",
-      "uiTargets": [
-        "Paid on",
-        "From account",
-        "Method",
-        "Reference"
-      ]
+      "uiTargets": ["Paid on", "From account", "Method", "Reference"]
     },
     {
       "id": "enter-amounts",
       "title": "Enter the Amount per open bill line",
       "summary": "Under Amount enter an amount for each bill line, prefilled up to \"Left to pay: {left}\". A full line can be left as is; partial amounts are supported up to what is left.",
-      "uiTargets": [
-        "Amount",
-        "Left to pay"
-      ]
+      "uiTargets": ["Amount", "Left to pay"]
     },
     {
       "id": "upload-proof",
       "title": "Add Proof files",
       "summary": "Under Proof choose files (\"A bank slip or receipt, as a PDF or a picture, up to 5 files.\" / \"Choose files\"). Uploading starts immediately (\"Uploading n files…\"); remove any with X. At least one proof that scans clean is needed before confirmation.",
-      "uiTargets": [
-        "Proof",
-        "Choose files",
-        "Uploading"
-      ]
+      "uiTargets": ["Proof", "Choose files", "Uploading"]
     },
     {
       "id": "record-payment",
       "title": "Click Record payment",
       "summary": "Click Record payment. Done: \"The payment was recorded. A second person must confirm it before the bill is marked paid.\"",
-      "uiTargets": [
-        "Record payment"
-      ]
+      "uiTargets": ["Record payment"]
     }
   ],
   "outcome": {

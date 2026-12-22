@@ -10,16 +10,11 @@
     "lastVerified": "2026-12-21",
     "status": "published",
     "mediaStatus": "text-only",
-    "roles": [
-      "finance",
-      "founder"
-    ],
+    "roles": ["finance", "founder"],
     "estimatedMinutes": 2,
     "appRoute": "/payables/payment-requests/[id]",
     "sidebarPath": "Finance → Payments → Payment requests → Close short",
-    "permissions": [
-      "payables.payout.confirm"
-    ],
+    "permissions": ["payables.payout.confirm"],
     "prerequisites": [
       "You hold payables.payout.confirm.",
       "The payment request is Partly paid with close-short available (can.closeShort true) and has an outstanding remainder."
@@ -40,19 +35,13 @@
       "id": "open-close-short",
       "title": "Click Close short on the part-paid request",
       "summary": "Open the Partly paid request under Finance → Payments → Payment requests and click Close short. The \"Close short\" dialog states the unpaid remainder of {amount}, that the bill keeps its open amount and that nothing more will be paid on this request.",
-      "uiTargets": [
-        "Close short",
-        "Partly paid"
-      ]
+      "uiTargets": ["Close short", "Partly paid"]
     },
     {
       "id": "give-reason-and-close",
       "title": "Enter the required Reason and click Close short",
       "summary": "Fill Reason and click Close short. Done: \"The request was closed short.\"",
-      "uiTargets": [
-        "Reason",
-        "Close short"
-      ]
+      "uiTargets": ["Reason", "Close short"]
     }
   ],
   "outcome": {

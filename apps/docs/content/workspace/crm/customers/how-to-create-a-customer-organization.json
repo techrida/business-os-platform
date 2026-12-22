@@ -16,7 +16,15 @@
       "You are signed in to Business OS Workspace with permission to create customers.",
       "You have the customer's legal name, business address and country, and the primary contact's full name, email, and country."
     ],
-    "keywords": ["customer", "create customer", "Add customer", "PAN", "VAT", "duplicate", "primary contact"],
+    "keywords": [
+      "customer",
+      "create customer",
+      "Add customer",
+      "PAN",
+      "VAT",
+      "duplicate",
+      "primary contact"
+    ],
     "lastVerified": "2026-12-21",
     "order": 11,
     "status": "published",

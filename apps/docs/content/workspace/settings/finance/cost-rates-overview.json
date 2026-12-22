@@ -7,20 +7,11 @@
     "type": "overview",
     "app": "workspace",
     "module": "settings",
-    "roles": [
-      "founder",
-      "management",
-      "finance",
-      "hr",
-      "pmo"
-    ],
+    "roles": ["founder", "management", "finance", "hr", "pmo"],
     "estimatedMinutes": 3,
     "appRoute": "/settings/cost-rates",
     "sidebarPath": "Settings → Finance → Cost rates",
-    "permissions": [
-      "cost_rate.read",
-      "cost_rate.write"
-    ],
+    "permissions": ["cost_rate.read", "cost_rate.write"],
     "prerequisites": [],
     "keywords": [
       "cost rates",

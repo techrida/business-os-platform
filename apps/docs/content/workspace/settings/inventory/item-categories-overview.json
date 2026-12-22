@@ -12,10 +12,15 @@
     "appRoute": "/settings/inventory/categories",
     "sidebarPath": "Settings → Inventory → Item categories",
     "permissions": ["catalogue.write"],
-    "prerequisites": [
-      "You are signed in with permission to change the item catalogue."
+    "prerequisites": ["You are signed in with permission to change the item catalogue."],
+    "keywords": [
+      "item categories",
+      "stock categories",
+      "catalogue",
+      "parent category",
+      "retire category",
+      "restore category"
     ],
-    "keywords": ["item categories", "stock categories", "catalogue", "parent category", "retire category", "restore category"],
     "lastVerified": "2026-12-21",
     "order": 440,
     "status": "published",
@@ -28,16 +33,60 @@
     "connectsTo": "Stock items, item accounts, inventory reports, and stock receiving."
   },
   "stateFlow": [
-    { "label": "Active", "tone": "success", "branch": "main", "note": "Offered when creating or editing stock items." },
-    { "label": "Retired", "tone": "warning", "branch": "main", "note": "No longer offered for new items; existing items keep it." },
-    { "label": "Restored", "tone": "info", "branch": "main", "note": "A retired category can be restored to Active." },
-    { "label": "Load error", "tone": "error", "branch": "exception", "note": "Item categories did not load alert." }
+    {
+      "label": "Active",
+      "tone": "success",
+      "branch": "main",
+      "note": "Offered when creating or editing stock items."
+    },
+    {
+      "label": "Retired",
+      "tone": "warning",
+      "branch": "main",
+      "note": "No longer offered for new items; existing items keep it."
+    },
+    {
+      "label": "Restored",
+      "tone": "info",
+      "branch": "main",
+      "note": "A retired category can be restored to Active."
+    },
+    {
+      "label": "Load error",
+      "tone": "error",
+      "branch": "exception",
+      "note": "Item categories did not load alert."
+    }
   ],
   "roleMatrix": [
-    { "role": "founder", "view": true, "create": true, "approve": true, "note": "Can add, edit, retire, and restore categories." },
-    { "role": "warehouse", "view": true, "create": true, "approve": false, "note": "Maintains categories with catalogue change permission." },
-    { "role": "procurement", "view": true, "create": true, "approve": false, "note": "Maintains categories used on purchasing documents." },
-    { "role": "operations_head", "view": true, "create": true, "approve": false, "note": "Reviews and maintains categories with catalogue change permission." }
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": true,
+      "note": "Can add, edit, retire, and restore categories."
+    },
+    {
+      "role": "warehouse",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains categories with catalogue change permission."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Maintains categories used on purchasing documents."
+    },
+    {
+      "role": "operations_head",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Reviews and maintains categories with catalogue change permission."
+    }
   ],
   "keyRules": [
     {

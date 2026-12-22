@@ -7,11 +7,7 @@
     "type": "how-to",
     "app": "workspace",
     "module": "people",
-    "roles": [
-      "founder",
-      "finance",
-      "hr"
-    ],
+    "roles": ["founder", "finance", "hr"],
     "estimatedMinutes": 3,
     "appRoute": "/payroll/runs/[id]/outputs",
     "sidebarPath": "People → Payroll → Runs → Outputs",
@@ -48,23 +44,13 @@
       "id": "open-outputs",
       "title": "Open Payroll outputs for the locked run",
       "summary": "On a locked run click Outputs in the header, or open /payroll/runs/[id]/outputs. The page title is Payroll outputs: {periodName} with Back to the run and a record history link. It needs payroll.report.read or payroll.payout.read. A non-locked run shows This run is not locked, so it has no outputs yet.; a trial run shows Trial run. It cannot be paid or published.",
-      "uiTargets": [
-        "Outputs",
-        "Back to the run",
-        "Payroll outputs: {periodName}"
-      ]
+      "uiTargets": ["Outputs", "Back to the run", "Payroll outputs: {periodName}"]
     },
     {
       "id": "read-salary-payments",
       "title": "Read Salary payments counts",
       "summary": "The Salary payments panel shows Payslips, To pay (count and NPR total of final or published/unpublished payslips with net above zero not already in a live payout), Waiting for confirmation (recorded payouts), and Paid (payslips with a linked paid payout). Only this payroll.payout.read holder sees the panel.",
-      "uiTargets": [
-        "Salary payments",
-        "Payslips",
-        "To pay",
-        "Waiting for confirmation",
-        "Paid"
-      ]
+      "uiTargets": ["Salary payments", "Payslips", "To pay", "Waiting for confirmation", "Paid"]
     },
     {
       "id": "create-payout-batch",
@@ -96,12 +82,7 @@
       "id": "confirm-payouts-and-check-paid",
       "title": "Confirm payouts from the payout batch page",
       "summary": "Open the batch link (/payables/batches/[id]), export its bank file, and confirm the payouts as the bank pays them. As payouts confirm, the run's Waiting for confirmation count falls, Paid rises, and each affected employee sees Paid on their payslip under My record → Payslips.",
-      "uiTargets": [
-        "Batch number",
-        "Export the bank file",
-        "Not paid yet",
-        "Paid"
-      ]
+      "uiTargets": ["Batch number", "Export the bank file", "Not paid yet", "Paid"]
     }
   ],
   "outcome": {
