@@ -14,7 +14,7 @@ import {
   PARTY_TYPE_LABELS,
   RESOLUTION_LABELS,
   STATUS_LABEL,
-} from '../../../_lib/import-view';
+} from '../../../_lib/import-labels';
 import styles from '../../../imports.module.css';
 import { resolveImportRowAction } from '../actions';
 
