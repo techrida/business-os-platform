@@ -46,8 +46,8 @@ export async function GET(_req: Request, context: RouteContext) {
       return NextResponse.json({ error: `Document "${slug}" not found.` }, { status: 404 });
     }
     return NextResponse.json({ doc }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (err) {
-    console.error('[docs-cms] Failed to read doc:', err instanceof Error ? err.name : 'Error');
+  } catch {
+    console.error('[docs-cms] Failed to read doc');
     return NextResponse.json({ error: 'Failed to load document.' }, { status: 500 });
   }
 }
@@ -109,8 +109,8 @@ export async function PUT(req: Request, context: RouteContext) {
     };
     const saved = await saveDoc(normalized);
     return NextResponse.json({ doc: saved });
-  } catch (err) {
-    console.error('[docs-cms] Failed to update doc:', err instanceof Error ? err.name : 'Error');
+  } catch {
+    console.error('[docs-cms] Failed to update doc');
     return NextResponse.json({ error: 'Failed to save document.' }, { status: 500 });
   }
 }
@@ -135,8 +135,8 @@ export async function DELETE(_req: Request, context: RouteContext) {
       return NextResponse.json({ error: `Document "${slug}" not found.` }, { status: 404 });
     }
     return NextResponse.json({ deleted: true, slug });
-  } catch (err) {
-    console.error('[docs-cms] Failed to delete doc:', err instanceof Error ? err.name : 'Error');
+  } catch {
+    console.error('[docs-cms] Failed to delete doc');
     return NextResponse.json({ error: 'Failed to delete document.' }, { status: 500 });
   }
 }
