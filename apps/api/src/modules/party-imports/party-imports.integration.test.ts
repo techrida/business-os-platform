@@ -749,6 +749,11 @@ describe('Q-7 near matches and row resolution', () => {
     expect(preview.rows[0]!.nearMatches).toEqual([
       expect.objectContaining({ partyId: existing.id, reason: 'same_email_domain' }),
     ]);
+    expect(preview.rows[0]!.fields).toMatchObject({
+      party_type: 'vendor',
+      contact_name: 'Ram Karki',
+    });
+    expect(Object.keys(preview.rows[0]!.fields ?? {}).some((k) => k.startsWith('__'))).toBe(false);
     expect(preview.rows[1]!.nearMatches ?? []).toEqual([]);
     expect(preview.rows[1]!.resolution).toBeUndefined();
 
@@ -779,6 +784,7 @@ describe('Q-7 near matches and row resolution', () => {
       resolution: 'attach',
       targetPartyId: existing.id,
     });
+    expect(detailOf(resolved.body).rows[1]!.resolution).toBeUndefined();
     const read = detailOf((await request(baseUrl).get(`/v1/imports/${preview.id}`)).body);
     expect(read.rows[0]).toMatchObject({ resolution: 'attach', targetPartyId: existing.id });
 

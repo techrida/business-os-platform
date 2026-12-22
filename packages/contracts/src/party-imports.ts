@@ -68,6 +68,31 @@ export const PARTY_IMPORT_COLUMNS = [
   'contact_is_primary',
   'contact_email_labels',
 ] as const;
+export type PartyImportColumn = (typeof PARTY_IMPORT_COLUMNS)[number];
+
+/** Safe preview projection of normalised master-schema columns (never includes internal `__*` keys). */
+export const PartyImportRowFieldsSchema = z.strictObject({
+  party_type: z.string().optional(),
+  legal_name: z.string().optional(),
+  website: z.string().optional(),
+  pan_vat_no: z.string().optional(),
+  industry: z.string().optional(),
+  kind: z.string().optional(),
+  vat_registered: z.string().optional(),
+  address_line: z.string().optional(),
+  address_city: z.string().optional(),
+  country: z.string().optional(),
+  default_currency: z.string().optional(),
+  contact_name: z.string().optional(),
+  contact_title: z.string().optional(),
+  contact_emails: z.string().optional(),
+  contact_phones: z.string().optional(),
+  contact_phone_labels: z.string().optional(),
+  contact_country: z.string().optional(),
+  contact_is_primary: z.string().optional(),
+  contact_email_labels: z.string().optional(),
+});
+export type PartyImportRowFields = z.infer<typeof PartyImportRowFieldsSchema>;
 
 /** Header aliases accepted in place of master column names (older sheets/templates). */
 export const PARTY_IMPORT_COLUMN_ALIASES = {
@@ -434,6 +459,10 @@ export const PartyImportRowSchema = z.strictObject({
   issues: z.array(PartyImportIssueSchema),
   /** The columns as normalised for commit: present on a valid or created line, absent on a refused one. */
   values: z.record(z.string(), z.string()).optional(),
+  /** Safe normalised CSV columns returned to the review screen (internal `__*` keys stripped). */
+  fields: PartyImportRowFieldsSchema.optional(),
+  /** First valid line sharing the same organisation group (used to keep one near-match choice per org). */
+  groupLine: z.number().int().min(2).optional(),
   /** The party the line created or attached to. */
   recordId: z.guid().optional(),
   /** Existing parties that may be the same organization (Q-7): same PAN, same email domain or a similar name. */

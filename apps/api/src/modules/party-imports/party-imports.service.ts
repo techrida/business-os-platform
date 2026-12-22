@@ -20,12 +20,15 @@ import {
   parseEmailsCell,
   parsePhonesCell,
   PartyImportRowSchema,
+  PARTY_IMPORT_COLUMNS,
   PARTY_IMPORT_MAX_BYTES,
   type PartyEmailInput,
   type PartyImportBatch,
+  type PartyImportColumn,
   type PartyImportDetail,
   type PartyImportKind,
   type PartyImportRow,
+  type PartyImportRowFields,
   type PartyKind,
   type PartyPhoneInput,
   type PartyRole,
@@ -100,11 +103,76 @@ const toBatch = (row: BatchRow): PartyImportBatch => ({
   committedAt: row.committedAt?.toISOString() ?? null,
 });
 
-/** The result page's rows: the normalised values stay in the record, they are not sent back. */
-const toDetail = (row: BatchRow): PartyImportDetail => ({
-  ...toBatch(row),
-  rows: RowsSchema.parse(row.rows).map(({ values: _values, ...rest }) => rest),
-});
+const PUBLIC_IMPORT_COLUMNS = new Set<string>(PARTY_IMPORT_COLUMNS);
+
+const publicFieldsOf = (
+  values: Record<string, string> | undefined,
+): PartyImportRowFields | undefined => {
+  if (values === undefined) return undefined;
+  const out: Partial<Record<PartyImportColumn, string>> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (PUBLIC_IMPORT_COLUMNS.has(key)) out[key as PartyImportColumn] = value;
+  }
+  return out;
+};
+
+/** Single authoritative org grouping shared by `markExisting`, `resolve`, and `toDetail`. */
+function groupValidRows(rows: readonly PartyImportRow[]): {
+  groups: GroupInfo[];
+  rowGroup: Map<number, GroupInfo>;
+} {
+  const groupsByName = new Map<string, GroupInfo[]>();
+  const groupsByPan = new Map<string, GroupInfo>();
+  const groups: GroupInfo[] = [];
+  const rowGroup = new Map<number, GroupInfo>();
+  for (const row of rows) {
+    if (row.status !== 'valid') continue;
+    const rawName = row.values?.legal_name ?? row.name;
+    const rawPan = row.values?.pan_vat_no ?? row.pan ?? '';
+    const nameKey = normalizePartyName(rawName);
+    const panKey = panMatchKey(rawPan);
+    let group = panKey === null ? undefined : groupsByPan.get(panKey);
+    if (group === undefined && nameKey !== '') {
+      const candidates = groupsByName.get(nameKey) ?? [];
+      group = candidates.find(
+        (candidate) => panKey === null || candidate.panKey === null || candidate.panKey === panKey,
+      );
+    }
+    if (group === undefined) {
+      group = { id: `line:${row.line}`, nameKey, panKey, firstLine: row.line };
+      if (nameKey !== '') {
+        const list = groupsByName.get(nameKey) ?? [];
+        list.push(group);
+        groupsByName.set(nameKey, list);
+      }
+      groups.push(group);
+    }
+    if (panKey !== null) {
+      if (group.panKey === null) group.panKey = panKey;
+      if (group.panKey === panKey) groupsByPan.set(panKey, group);
+    }
+    rowGroup.set(row.line, group);
+  }
+  return { groups, rowGroup };
+}
+
+/** The result page's rows: internal commit keys and raw `values` stay in the record; safe columns return as `fields`. */
+const toDetail = (row: BatchRow): PartyImportDetail => {
+  const parsed = RowsSchema.parse(row.rows);
+  const { rowGroup } = groupValidRows(parsed);
+  return {
+    ...toBatch(row),
+    rows: parsed.map(({ values, ...rest }) => {
+      const fields = publicFieldsOf(values);
+      const group = rowGroup.get(rest.line);
+      return {
+        ...rest,
+        ...(fields === undefined ? {} : { fields }),
+        ...(group === undefined ? {} : { groupLine: group.firstLine }),
+      };
+    }),
+  };
+};
 
 const withoutValues = (row: PartyImportRow): PartyImportRow => {
   const { values: _values, ...rest } = row;
@@ -466,6 +534,9 @@ export class PartyImportsService {
           code: 'conflict',
           message: 'Only a valid row can be given a merge or new choice.',
         });
+      const { rowGroup } = groupValidRows(rows);
+      const targetGroup = rowGroup.get(body.line);
+      let resolvedTargetId: string | undefined;
       if (body.resolution === 'attach') {
         const targetId = body.targetPartyId;
         if (targetId === undefined)
@@ -483,10 +554,22 @@ export class PartyImportsService {
             code: 'not_found',
             message: 'The organization to attach to was not found',
           });
-        rows[index] = { ...row, resolution: 'attach', targetPartyId: target.id };
-      } else {
-        const { targetPartyId: _ignored, ...rest } = row;
-        rows[index] = { ...rest, resolution: 'new' };
+        resolvedTargetId = target.id;
+      }
+      // Keep every valid row for the same organization in sync so one decision never splits an org in two.
+      const updatedLines: number[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const candidate = rows[i]!;
+        if (candidate.status !== 'valid') continue;
+        const candidateGroup = rowGroup.get(candidate.line);
+        if (i !== index && (targetGroup === undefined || candidateGroup !== targetGroup)) continue;
+        if (body.resolution === 'attach' && resolvedTargetId !== undefined) {
+          rows[i] = { ...candidate, resolution: 'attach', targetPartyId: resolvedTargetId };
+        } else {
+          const { targetPartyId: _ignored, ...rest } = candidate;
+          rows[i] = { ...rest, resolution: 'new' };
+        }
+        updatedLines.push(candidate.line);
       }
       const [updated] = await tx
         .update(partyImportBatches)
@@ -509,10 +592,9 @@ export class PartyImportsService {
         entityId: batch.id,
         after: {
           line: body.line,
+          lines: updatedLines,
           resolution: body.resolution,
-          ...(body.resolution === 'attach' && body.targetPartyId !== undefined
-            ? { targetPartyId: body.targetPartyId }
-            : {}),
+          ...(resolvedTargetId !== undefined ? { targetPartyId: resolvedTargetId } : {}),
         },
       });
       return toDetail(updated);
@@ -858,36 +940,7 @@ export class PartyImportsService {
     });
 
     // Pre-pass: group valid rows by organisation (same normalised legal name, or same PAN) across party types.
-    const groupsByName = new Map<string, GroupInfo[]>();
-    const groupsByPan = new Map<string, GroupInfo>();
-    const groups: GroupInfo[] = [];
-    const rowGroup = new Map<number, GroupInfo>();
-    for (const row of cleaned) {
-      if (row.status !== 'valid' || row.values === undefined) continue;
-      const values = row.values;
-      const nameKey = normalizePartyName(values.legal_name ?? '');
-      const panKey = panMatchKey(values.pan_vat_no ?? '');
-      let group = panKey === null ? undefined : groupsByPan.get(panKey);
-      if (group === undefined) {
-        const candidates = groupsByName.get(nameKey) ?? [];
-        group = candidates.find(
-          (candidate) =>
-            panKey === null || candidate.panKey === null || candidate.panKey === panKey,
-        );
-      }
-      if (group === undefined) {
-        group = { id: `line:${row.line}`, nameKey, panKey, firstLine: row.line };
-        const list = groupsByName.get(nameKey) ?? [];
-        list.push(group);
-        groupsByName.set(nameKey, list);
-        groups.push(group);
-      }
-      if (panKey !== null) {
-        if (group.panKey === null) group.panKey = panKey;
-        if (group.panKey === panKey) groupsByPan.set(panKey, group);
-      }
-      rowGroup.set(row.line, group);
-    }
+    const { groups, rowGroup } = groupValidRows(cleaned.filter((row) => row.values !== undefined));
     if (groups.length === 0) return cleaned;
 
     // Existing organisations of the tenant, matched by PAN (R-1) or exact normalised legal name (Q-7 / I-2).

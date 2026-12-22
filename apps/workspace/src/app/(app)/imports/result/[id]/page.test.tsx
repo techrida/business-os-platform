@@ -98,18 +98,19 @@ beforeEach(() => {
   api.getImport.mockResolvedValue(base);
 });
 
-it('shows the preview rules, counts, rows, problems and the Q-7 choice for a near match', async () => {
+it('shows concise preview copy, header info tooltip trigger, sorted rows, contact/extra fields and grouped near-match choice', async () => {
   const html = await render();
   expect(guard.requireStaffSession).toHaveBeenCalledWith(`/imports/result/${ID}`);
-  expect(html).toContain('Nothing has been created yet');
+  expect(html).toContain('Review the choices and import');
+  expect(html).not.toContain('Nothing has been created yet');
+  expect(html).toContain('aria-label="How each row is imported"');
+  expect(html).toContain('aria-label="About this preview"');
+  expect(html).not.toContain('>Rows<');
+  expect(html).not.toContain('>How each row is imported<');
   expect(html).toContain('Import 1 row');
-  expect(html).toContain('How each row is imported');
-  expect(html).toContain('party_type');
-  expect(html).toContain('customer, vendor or partner');
-  expect(html).toContain('legal_name');
-  expect(html).toContain('contact_name');
-  expect(html).toContain('kind</strong> is company, proprietor or foreign');
-  expect(html).toContain('adds a role to that organization');
+  expect(html).toContain('Contact');
+  expect(html).toContain('Email labels');
+  expect(html).toContain('Currency');
   expect(html).toContain('legal name: legal name is required');
   expect(html).toContain('contact email: contact email is not a valid email address');
   expect(html).toContain('Already exists in this company');
@@ -127,6 +128,49 @@ it('shows the preview rules, counts, rows, problems and the Q-7 choice for a nea
   expect(html).toContain('Save choice');
   expect(html).toContain(`/imports/result/${ID}/errors`);
   expect(html.match(/<form/g)).toHaveLength(2);
+});
+
+it('shows only one choice control for repeated near-match rows of the same organization', async () => {
+  const nmbMatch = {
+    partyId: MATCH,
+    code: 'PTY-LEGACY-000002',
+    legalName: 'Nepal Investment Mega Bank Limited (NIMB)',
+    panVatNo: null,
+    roles: ['customer' as const],
+    reason: 'similar_name' as const,
+  };
+  api.getImport.mockResolvedValue({
+    ...base,
+    validCount: 2,
+    rows: [
+      {
+        line: 129,
+        name: 'NMB Bank Limited',
+        pan: null,
+        status: 'valid',
+        issues: [],
+        nearMatches: [nmbMatch],
+        fields: { contact_name: 'One Contact', party_type: 'customer' },
+      },
+      {
+        line: 130,
+        name: 'NMB Bank Limited',
+        pan: null,
+        status: 'valid',
+        issues: [],
+        nearMatches: [nmbMatch],
+        fields: { contact_name: 'Two Contact', party_type: 'vendor' },
+      },
+    ],
+  });
+  const html = await render();
+  expect(html).toContain('One Contact');
+  expect(html).toContain('Two Contact');
+  expect(html).toContain('Applies to lines 129, 130');
+  expect(html).toContain('Same organization as line 129');
+  expect(html).toContain('Choice for line 129');
+  expect(html).not.toContain('Choice for line 130');
+  expect(html.match(/Save choice/g)).toHaveLength(1);
 });
 
 it('shows the saved attach or new choice on the row', async () => {

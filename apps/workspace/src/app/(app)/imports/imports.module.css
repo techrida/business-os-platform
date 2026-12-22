@@ -69,3 +69,112 @@
   font: inherit;
   padding: 4px 6px;
 }
+
+.infoButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.infoButton:hover,
+.infoButton:focus-visible {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.descriptionRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tooltipList {
+  margin: 0;
+  padding-left: 1rem;
+  display: grid;
+  gap: 4px;
+  max-width: 340px;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sortButton:hover,
+.sortButton:focus-visible {
+  color: var(--text-primary);
+}
+
+.sortIcon {
+  opacity: 0.35;
+  transition:
+    transform 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.sortIconActive {
+  opacity: 1;
+  color: var(--text-primary);
+}
+
+.sortIconAsc {
+  transform: rotate(180deg);
+}
+
+.nowrapCell {
+  white-space: nowrap;
+}
+
+.extraCell {
+  min-width: 120px;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+
+.tableWrap {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sortBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--font-size-caption);
+}
+
+.resetSortButton {
+  padding: 2px 8px;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.resetSortButton:hover,
+.resetSortButton:focus-visible {
+  background: var(--surface-muted);
+}
