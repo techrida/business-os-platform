@@ -45,7 +45,7 @@
     "lastVerified": "2026-12-22",
     "order": 60,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/adjustments`** — the Adjustments list under Stock tasks, with filters for status and reason, a search box for adjustment number, and a **New adjustment** button for staff with `inventory.adjustment.request`. Rows show Number, Reason, Warehouse, Status, Requested by, Date, and a Value column for cost readers.\n- **`/inventory/adjustments/new`** — the draft form. Add up to 500 lines, each with an item, location, optional batch, quantity change and unit value where stock is added. **Save draft** creates the adjustment and opens its detail page.\n- **`/inventory/adjustments/new?edit=<id>`** — the same form in Edit adjustment mode. Only a draft can be changed; otherwise the page shows \"Only a draft adjustment can be changed.\"\n- **`/inventory/adjustments/{id}`** — the adjustment detail with Details, Lines, **Evidence** files and the **Approval** panel.\n\n## Reason codes and directions\n\n| Reason | Stock effect | Notes |\n|---|---|---|\n| Damage, Loss, Scrap | Decrease | Quantity is always subtracted; no unit value is entered. |\n| Found | Increase | Quantity above zero; enter the unit value in NPR (Nepalese Rupee). |\n| Count variance, Correction | Increase or Decrease | Choose **Change** on the line; the direction sets the sign. |\n| Landed cost | Value only | No location, quantity, batch or serials; enter value only. |\n| Opening balance | Increase or value only | Requires an **Opening case** on every line. |\n\n### Opening balance cases\n\n- **Billed and already expensed** — adds stock with a unit value and asks for the active **Expense account** the bill was booked to.\n- **Billed before the books started** — adds stock with a unit value; no expense account.\n- **Not billed yet, in stock** — adds stock with a unit value; no expense account.\n- **Not billed yet, already used** — value-only line with an **Expense account**; no stock quantity moves.\n\n## Validation and visibility\n\nStock lines must name a stock item and a storage or quarantine location. Serial-tracked items need one serial number per unit; batch-tracked items need a batch number when stock is added, and an existing batch when stock is removed. Value and unit value columns appear only with `inventory.cost.read`; staff without stock read access see \"Your roles do not include stock.\"",
   "atAGlance": {
@@ -244,5 +244,60 @@
       "estimatedMinutes": 4,
       "description": "See approved adjustments in the movement ledger."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/inventory/v082/stock-adjustments/overview.webp",
+    "alt": "Business OS Stock tasks Adjustments tab showing status filters, summary cards, and adjustment list",
+    "caption": "Stock adjustments record damage, loss, found stock and opening balances with approval before stock moves.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 9.12,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 69.13,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 19.69,
+        "yPct": 52.13,
+        "wPct": 77.81,
+        "hPct": 2.5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

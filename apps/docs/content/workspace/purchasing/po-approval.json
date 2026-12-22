@@ -34,8 +34,8 @@
     "mediaStatus": "full-media"
   },
   "demo": {
-    "posterSrc": "/api/docs-media/workspace/purchasing/po-approval/po-approval-5492386e-poster.webp",
-    "durationSec": 1.8,
+    "posterSrc": "/api/docs-media/workspace/purchasing/po-approval/po-approval-4dfd5eb9-poster.webp",
+    "durationSec": 1.77,
     "caption": "Purchase order approval in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
     "chapters": [
       {
@@ -46,16 +46,16 @@
       {
         "step": 2,
         "label": "Verify PAN, VAT & TDS",
-        "startSec": 0.41
+        "startSec": 0.39
       },
       {
         "step": 3,
         "label": "Click Approve",
-        "startSec": 0.86
+        "startSec": 0.85
       }
     ],
-    "webmSrc": "/api/docs-media/workspace/purchasing/po-approval/po-approval-5492386e.webm",
-    "mp4Src": "/api/docs-media/workspace/purchasing/po-approval/po-approval-5492386e.mp4"
+    "webmSrc": "/api/docs-media/workspace/purchasing/po-approval/po-approval-4dfd5eb9.webm",
+    "mp4Src": "/api/docs-media/workspace/purchasing/po-approval/po-approval-4dfd5eb9.mp4"
   },
   "steps": [
     {

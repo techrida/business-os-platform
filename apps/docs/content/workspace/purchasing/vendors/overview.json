@@ -9,7 +9,7 @@
     "module": "purchasing",
     "lastVerified": "2026-12-21",
     "status": "published",
-    "mediaStatus": "text-only",
+    "mediaStatus": "screenshots",
     "roles": ["procurement", "finance", "accountant", "founder", "management", "pmo"],
     "estimatedMinutes": 4,
     "appRoute": "/vendors",
@@ -218,5 +218,71 @@
       "estimatedMinutes": 4,
       "description": "Raise purchase requests with lines, budgets and files, then route them through department-head and Management approval."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/purchasing/vendors/overview/overview.webp",
+    "alt": "Business OS Vendors overview showing status and kind filters, seeded Nepal vendors, and Add vendor action",
+    "caption": "Vendor profiles, PAN details, KYB status and approved vendors ready for sourcing.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.63,
+        "wPct": 6.72,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 69.13,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 19.77,
+        "yPct": 78.63,
+        "wPct": 77.66,
+        "hPct": 10.06,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 87.18,
+        "yPct": 11.63,
+        "wPct": 10.01,
+        "hPct": 6,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

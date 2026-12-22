@@ -28,7 +28,7 @@
     "lastVerified": "2026-12-21",
     "order": 10,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "atAGlance": {
     "where": "CRM → Customers (the list page is titled Customers)",
@@ -185,5 +185,71 @@
       "type": "overview",
       "estimatedMinutes": 2
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/crm/customers/overview/overview.webp",
+    "alt": "Business OS Customers overview showing the sidebar, search and filters, seeded Nepal organizations, and the create action",
+    "caption": "Organizations list with Nepal PAN numbers, relationship badges and account owners.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.63,
+        "wPct": 11.58,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 50.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 21.64,
+        "yPct": 80.63,
+        "wPct": 78.36,
+        "hPct": 17.56,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 84.13,
+        "yPct": 11.63,
+        "wPct": 13.06,
+        "hPct": 6,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

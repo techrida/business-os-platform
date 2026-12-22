@@ -46,7 +46,7 @@
     "lastVerified": "2026-12-22",
     "order": 80,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Screens and routes\n\n- **`/inventory/deliveries`** — the Delivery orders hub. Filters cover status, warehouse and a search across number, sales order or customer. The **New delivery order** button appears with `inventory.delivery.prepare`.\n- **`/inventory/deliveries/new`** — start from a confirmed sales order. Without a sales order selected the page asks for a sales order number; with `?salesOrderId=` or `?salesOrderNumber=` it loads the delivery plan.\n- **`/inventory/deliveries/{id}`** — the delivery order detail with Details, Delivery hold, Delivery note (once prepared), Lines, Reserve stock (for drafts) and History. Actions sit in the header: Return, Dispatch, Record delivery, Release and Cancel, each shown only when the API allows it.\n\n## Lifecycle and numbering\n\nA new delivery order starts as a **Draft** with no number. Reserving stock issues the DO number and moves it to **Reserved**. Dispatching posts the stock out at cost and moves it to **Dispatched**, and recording the signed note finishes at **Delivered**. Drafts and reserved orders can be cancelled with a reason; a reserved order can also be released back to Draft and keeps its number. Service lines are not delivered.\n\n## Delivery holds\n\nWhile a delivery order is Draft or Reserved the page checks the sales order's live delivery hold. If the advance invoice is not fully paid the Delivery hold panel shows \"This order is on hold\" and dispatch is blocked with \"Dispatch is blocked: the order is on hold\". Finance can release a hold up to the configured limit and Management above it; a released order shows \"Released by {name}\". Once dispatched or delivered the hold state stored at dispatch shows as Advance paid, Credit terms, No advance needed or Released.\n\n## Delivery note and proof of delivery\n\nDispatch starts preparing the delivery note PDF. When ready, the Delivery note panel shows **Download delivery note**; while pending or failed it shows \"The delivery note is being prepared.\" with a **Try again** button. Recording delivery requires the name of the person who received the goods and a clean signed delivery note (PDF, JPEG or PNG). Recording delivery marks the matching sales order schedule line billable so Finance can invoice.",
   "atAGlance": {
@@ -253,5 +253,71 @@
       "estimatedMinutes": 4,
       "description": "See how reserved quantity reduces available stock."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/inventory/v082/delivery-orders/overview.webp",
+    "alt": "Business OS Delivery orders overview showing status and warehouse filters, list or empty state, and New delivery order action",
+    "caption": "Delivery orders reserve, dispatch and record goods handed over against confirmed sales orders.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.13,
+        "wPct": 12.4,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 64.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 19.69,
+        "yPct": 44.63,
+        "wPct": 77.81,
+        "hPct": 2.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 85.12,
+        "yPct": 11.63,
+        "wPct": 12.06,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

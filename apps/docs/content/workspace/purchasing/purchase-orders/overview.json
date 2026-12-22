@@ -9,7 +9,7 @@
     "module": "purchasing",
     "lastVerified": "2026-12-21",
     "status": "published",
-    "mediaStatus": "text-only",
+    "mediaStatus": "screenshots",
     "roles": ["procurement", "founder", "accountant", "finance", "warehouse"],
     "estimatedMinutes": 5,
     "appRoute": "/procurement/orders",
@@ -208,5 +208,60 @@
       "estimatedMinutes": 5,
       "description": "Capture vendor bills from the inbox or by keying them in, 3-way match against PO and receipts, resolve variances and submit for approval."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/purchasing/purchase-orders/overview/overview.webp",
+    "alt": "Business OS Purchase orders overview showing summary cards, status filters, and purchase order list",
+    "caption": "Approved purchase orders are issued once and every later change becomes a new version.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 13.16,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 64.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 51.1,
+        "yPct": 60.75,
+        "wPct": 14.99,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

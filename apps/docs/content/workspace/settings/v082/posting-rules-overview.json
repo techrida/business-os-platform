@@ -26,7 +26,7 @@
     "lastVerified": "2026-12-22",
     "order": 472,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "atAGlance": {
     "where": "Settings → Finance → Posting rules (/settings/posting-rules)",
@@ -139,5 +139,71 @@
       "estimatedMinutes": 2,
       "description": "Set what happens to documents dated in closed months."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/settings/v082/posting-rules-overview/overview.webp",
+    "alt": "Business OS Settings Posting rules page showing rule sets, the default rules action, and rule set table",
+    "caption": "Posting rules decide which accounts each kind of document posts to.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": true,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 37.81,
+        "yPct": 21.88,
+        "wPct": 10.31,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 90.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 61.43,
+        "yPct": 51.88,
+        "wPct": 12.46,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 82.01,
+        "yPct": 22.88,
+        "wPct": 15.18,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

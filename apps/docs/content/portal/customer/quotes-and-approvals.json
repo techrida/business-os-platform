@@ -107,10 +107,10 @@
     }
   ],
   "demo": {
-    "webmSrc": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-6c2392ec.webm",
-    "mp4Src": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-6c2392ec.mp4",
-    "posterSrc": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-6c2392ec-poster.webp",
-    "durationSec": 2.57,
+    "webmSrc": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-48deb62b.webm",
+    "mp4Src": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-48deb62b.mp4",
+    "posterSrc": "/api/docs-media/portal/customer/quotes-and-approvals/quotes-and-approvals-48deb62b-poster.webp",
+    "durationSec": 2.2,
     "caption": "Customer Portal quotation review — Himalayan Traders Pvt. Ltd. demo tenant.",
     "chapters": [
       {
@@ -121,12 +121,12 @@
       {
         "step": 2,
         "label": "Review & respond",
-        "startSec": 0.47
+        "startSec": 0.41
       },
       {
         "step": 3,
         "label": "Approve or request changes",
-        "startSec": 1.21
+        "startSec": 0.97
       }
     ]
   }

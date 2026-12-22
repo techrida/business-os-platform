@@ -26,7 +26,7 @@
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "atAGlance": {
     "where": "Sales → Receivables → Aging (/receivables/aging) and /receivables/customers/[id]",
@@ -136,5 +136,60 @@
       "estimatedMinutes": 5,
       "description": "Configure reminders and record holds and payment promises that show up here."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/sales/receivables-aging/overview.webp",
+    "alt": "Business OS Receivables aging page showing aging tabs, customer and currency filters, and open balances",
+    "caption": "Receivables aging groups open invoices by customer and days past due as of today.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 14.53,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 64.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 19.69,
+        "yPct": 42.63,
+        "wPct": 77.81,
+        "hPct": 25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

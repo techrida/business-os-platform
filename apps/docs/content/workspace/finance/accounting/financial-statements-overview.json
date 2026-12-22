@@ -28,7 +28,7 @@
     "lastVerified": "2026-12-22",
     "order": 180,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "atAGlance": {
     "where": "Statements index is at Finance → Ledger → Statements (/accounting/reports). Trial balance is at /accounting/trial-balance; each statement has its own page under /accounting/reports/.",
@@ -146,5 +146,49 @@
       "type": "how-to",
       "estimatedMinutes": 3
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/finance/accounting/financial-statements-overview/overview.webp",
+    "alt": "Business OS Financial statements hub showing Profit and loss, Balance sheet, Cash flow and Project profitability cards",
+    "caption": "Open profit and loss, balance sheet, cash flow and project profitability from one hub.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 9.45,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 89.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

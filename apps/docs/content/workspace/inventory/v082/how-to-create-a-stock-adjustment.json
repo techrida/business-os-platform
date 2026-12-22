@@ -31,7 +31,7 @@
     "lastVerified": "2026-12-22",
     "order": 210,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "full-media"
   },
   "bodyMarkdown": "## Line rules at a glance\n\nEvery line is either a stock line or a value-only line. Stock lines need an item, a location, a quantity and, when stock increases, a unit value in NPR (Nepalese Rupee). **Damage**, **Loss** and **Scrap** always remove stock; **Found** always adds stock; **Count variance** and **Correction** use the **Change** selector to pick Increase or Decrease. **Landed cost** changes only value and hides location, quantity, batch and serial fields.",
   "steps": [
@@ -39,7 +39,38 @@
       "id": "open-new-adjustment",
       "title": "Open Stock tasks → Adjustments and click New adjustment",
       "summary": "From the left sidebar go to Inventory → Stock tasks → Adjustments, then select New adjustment in the header. Without inventory.adjustment.request the page shows \"Your roles do not include stock adjustments.\"",
-      "uiTargets": ["Inventory → Stock tasks → Adjustments", "New adjustment"]
+      "uiTargets": ["Inventory → Stock tasks → Adjustments", "New adjustment"],
+      "shot": {
+        "id": "open-new-adjustment",
+        "src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/open-new-adjustment.webp",
+        "alt": "Business OS New adjustment form opened from Inventory Stock tasks",
+        "caption": "Open Inventory > Stock tasks > Adjustments and choose New adjustment.",
+        "width": 791,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "page-heading",
+            "label": "New adjustment header",
+            "xPct": 6.07,
+            "yPct": 29.67,
+            "wPct": 21.52,
+            "hPct": 10.67,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "details-panel",
+            "label": "Adjustment details panel",
+            "xPct": 9.23,
+            "yPct": 56.67,
+            "wPct": 84.7,
+            "hPct": 8.67,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "fill-adjustment-details",
@@ -50,31 +81,186 @@
         "tone": "warning",
         "title": "No future dates",
         "body": "Submitting an adjustment dated after today fails with \"The adjustment date cannot be in the future.\""
+      },
+      "shot": {
+        "id": "fill-adjustment-details",
+        "src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/fill-adjustment-details.webp",
+        "alt": "New adjustment form with Reason, Warehouse, Date and Note fields",
+        "caption": "Choose the reason and warehouse, then add an optional date and note.",
+        "width": 766,
+        "height": 334,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "reason",
+            "label": "Reason",
+            "xPct": 6.27,
+            "yPct": 20.36,
+            "wPct": 42.95,
+            "hPct": 12.57,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "warehouse",
+            "label": "Warehouse",
+            "xPct": 50.78,
+            "yPct": 11.98,
+            "wPct": 9.33,
+            "hPct": 5.99,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "note",
+            "label": "Note",
+            "xPct": 50.78,
+            "yPct": 52.1,
+            "wPct": 42.95,
+            "hPct": 35.93,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
       }
     },
     {
       "id": "add-first-line",
       "title": "Add the item and location on Line 1",
       "summary": "Pick a stock item in Item, then choose a storage or quarantine Location in the chosen warehouse. Batch-tracked items show a Batch number field; serial-tracked items show a serial entry area once the quantity moves stock.",
-      "uiTargets": ["Line 1", "Item", "Location", "Batch number"]
+      "uiTargets": ["Line 1", "Item", "Location", "Batch number"],
+      "shot": {
+        "id": "add-first-line",
+        "src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/add-first-line.webp",
+        "alt": "New adjustment Line 1 with Item and Location pickers",
+        "caption": "Pick a stock item and its storage or quarantine location in Line 1.",
+        "width": 728,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "line-1",
+            "label": "Line 1",
+            "xPct": 6.59,
+            "yPct": 31.67,
+            "wPct": 5.86,
+            "hPct": 8,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "line-item",
+            "label": "Item picker",
+            "xPct": 6.59,
+            "yPct": 54.33,
+            "wPct": 42.58,
+            "hPct": 14,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "line-location",
+            "label": "Location picker",
+            "xPct": 50.82,
+            "yPct": 45,
+            "wPct": 42.58,
+            "hPct": 14,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "set-quantity-and-value",
       "title": "Enter the quantity change and, for increases, the unit value",
       "summary": "Type the Quantity change. Damage, Loss and Scrap subtract it automatically. Found, Count variance, Correction and Opening balance add stock with a Unit value in NPR (Nepalese Rupee); decreases hide the unit value because the stock pool sets it. Landed cost shows only a Value field with a minimum of NPR 0.01.",
-      "uiTargets": ["Quantity change", "Unit value", "Change", "Value"]
+      "uiTargets": ["Quantity change", "Unit value", "Change", "Value"],
+      "shot": {
+        "id": "set-quantity-and-value",
+        "src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/set-quantity-and-value.webp",
+        "alt": "New adjustment line with Quantity change and Unit value fields",
+        "caption": "Enter the quantity change; increases also need a unit value in NPR.",
+        "width": 702,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "quantity-change",
+            "label": "Quantity change",
+            "xPct": 6.84,
+            "yPct": 90.33,
+            "wPct": 31.91,
+            "hPct": 6.67,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "unit-value",
+            "label": "Unit value",
+            "xPct": 57.72,
+            "yPct": 89,
+            "wPct": 35.44,
+            "hPct": 6.67,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "add-more-lines",
       "title": "Add more lines or remove unwanted ones",
       "summary": "Select Add line to add up to 500 lines. Every extra line has a Remove line button; a single remaining line cannot be removed. Changing the Warehouse clears each line's location and serial selections.",
-      "uiTargets": ["Add line", "Remove line"]
+      "uiTargets": ["Add line", "Remove line"],
+      "shot": {
+        "id": "add-more-lines",
+        "src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/add-more-lines.webp",
+        "alt": "Add line and Remove line controls on the New adjustment form",
+        "caption": "Add up to 500 lines, or remove a line that is not needed.",
+        "width": 766,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "add-line",
+            "label": "Add line button",
+            "xPct": 6.27,
+            "yPct": 99.5,
+            "wPct": 87.47,
+            "hPct": 0.5,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "save-draft",
       "title": "Click Save draft",
       "summary": "Select Save draft and wait through Saving…. The adjustment is created as a Draft and the page redirects to its detail view, where you can attach evidence and edit or discard it.",
-      "uiTargets": ["Save draft", "Saving…"]
+      "uiTargets": ["Save draft", "Saving…"],
+      "shot": {
+        "id": "save-draft",
+        "src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/save-draft.webp",
+        "alt": "Save draft button on the New adjustment form",
+        "caption": "Save the draft; stock only moves after the adjustment is approved.",
+        "width": 520,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "save-draft",
+            "label": "Save draft button",
+            "xPct": 40.19,
+            "yPct": 99.5,
+            "wPct": 19.37,
+            "hPct": 0.5,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     }
   ],
   "outcome": {
@@ -124,5 +310,44 @@
       "type": "how-to",
       "estimatedMinutes": 4
     }
-  ]
+  ],
+  "demo": {
+    "webmSrc": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/how-to-create-a-stock-adjustment-ba33e10f.webm",
+    "mp4Src": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/how-to-create-a-stock-adjustment-ba33e10f.mp4",
+    "posterSrc": "/api/docs-media/workspace/inventory/v082/how-to-create-a-stock-adjustment/how-to-create-a-stock-adjustment-ba33e10f-poster.webp",
+    "durationSec": 4.17,
+    "caption": "Create a stock adjustment in Business OS Inventory - no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open New adjustment",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Fill adjustment details",
+        "startSec": 0.52
+      },
+      {
+        "step": 3,
+        "label": "Add the item and location",
+        "startSec": 1.01
+      },
+      {
+        "step": 4,
+        "label": "Set quantity and value",
+        "startSec": 1.64
+      },
+      {
+        "step": 5,
+        "label": "Add more lines",
+        "startSec": 2.11
+      },
+      {
+        "step": 6,
+        "label": "Save draft",
+        "startSec": 2.55
+      }
+    ]
+  }
 }

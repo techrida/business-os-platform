@@ -52,7 +52,7 @@
     "lastVerified": "2026-12-21",
     "order": 20,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Project list and creation\n\nThe Projects list searches code or name and filters Status, Project manager and Customer. Columns show Code, Name with Internal badge when no customer, Status, Type (Service, Hardware, Software, Mixed), Project Manager, Planned Dates, Contract Value and Budget Status (Approved or Pending). Create Project asks for Name, Type, optional Customer, Project Manager, optional Sales Order ID and a required Description that becomes scope and audit reason.\n\n## Project overview tab\n\nThe layout header shows the breadcrumb, project name, status and Internal badge plus \"{code} — Plan v{planVersion}\". The lifecycle action bar shows only transitions allowed from the current status. Key Facts & Financials lists Contract Value, Origin (Handover link or Manual), Planned Start, Planned End, Plan Version, Project Manager and optional cost facts. Scope & Plan and Team Roster edit the name, scope, dates and team members together with Save Plan & Team. RecordComments holds internal project comments. Bill time appears only for a confirmed time and material sales order when you can draft invoices.\n\n## Lifecycle reference\n\nDraft → Planned uses Mark as Planned. Planned → Active requires the baseline approval. Active can move to On Hold, Awaiting Customer or UAT; On Hold and Awaiting Customer return to Active; UAT can revert to Active with a reason or continue to Closure. Completed and Cancelled are terminal with no transitions.",
   "atAGlance": {
@@ -244,5 +244,71 @@
       "type": "how-to",
       "estimatedMinutes": 2
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/projects/projects-overview/overview.webp",
+    "alt": "Business OS Projects overview showing status and manager filters, the seeded project, and Create Project action",
+    "caption": "Track project delivery, plans, budgets and status from draft through closure.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 6.62,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 70.13,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 19.77,
+        "yPct": 42.13,
+        "wPct": 80.23,
+        "hPct": 12.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 87.29,
+        "yPct": 12.13,
+        "wPct": 9.9,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

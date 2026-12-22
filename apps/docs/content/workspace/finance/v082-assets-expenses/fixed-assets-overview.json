@@ -26,7 +26,7 @@
     "lastVerified": "2026-12-22",
     "order": 610,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Register columns\n\nThe register lists each asset with **Number**, **Name**, **Class**, **Cost**, **Net value**, **Holder** and **Status**. Cost and net value are shown in NPR (Nepalese Rupee). Net value is the cost less depreciation already taken. A dash in the Holder column means the asset is not assigned yet.\n\n## Exporting CSV\n\n**Export CSV** applies the same filters as the table and downloads `fixed-assets-{date}.csv` with the columns Number, Name, Class, Status, Acquired, In use since, Cost, Opening depreciation, Net value, Serial number, Holder and Location.",
   "atAGlance": {
@@ -141,5 +141,71 @@
       "estimatedMinutes": 3,
       "description": "Add, edit or retire asset classes and check their account links."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/finance/v082-assets-expenses/fixed-assets-overview/overview.webp",
+    "alt": "Business OS Fixed assets overview showing asset classes, depreciation tabs, filters, and Add asset action",
+    "caption": "Track acquired assets, assignment, depreciation runs and disposal from one register.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.13,
+        "wPct": 5.32,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 98.63,
+        "wPct": 15.23,
+        "hPct": 1.37,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 54.23,
+        "yPct": 40,
+        "wPct": 8.72,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "primary-action",
+        "stepNumber": 5,
+        "label": "Primary action",
+        "xPct": 89.65,
+        "yPct": 11.63,
+        "wPct": 7.54,
+        "hPct": 5,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

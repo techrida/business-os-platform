@@ -32,7 +32,7 @@
     "lastVerified": "2026-12-22",
     "order": 132,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "full-media"
   },
   "bodyMarkdown": "",
   "steps": [
@@ -40,7 +40,38 @@
       "id": "start-journal",
       "title": "Open Manual journals and click New manual journal",
       "summary": "Go to Finance → Ledger → Manual journals and click New manual journal (also available as a quick action). The list supports Status and Kind filters and shows existing journals with Number, Date, Kind, Memo, Amount (NPR), Status and Prepared by.",
-      "uiTargets": ["Finance → Ledger → Manual journals", "New manual journal"]
+      "uiTargets": ["Finance → Ledger → Manual journals", "New manual journal"],
+      "shot": {
+        "id": "start-journal",
+        "src": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/start-journal.webp",
+        "alt": "Business OS Manual journals list with the New manual journal action",
+        "caption": "Open Finance > Ledger > Manual journals and choose New manual journal.",
+        "width": 1076,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "manual-journals-heading",
+            "label": "Manual journals header",
+            "xPct": 4.46,
+            "yPct": 32.33,
+            "wPct": 15.32,
+            "hPct": 10.67,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "new-manual-journal",
+            "label": "New manual journal action",
+            "xPct": 81.79,
+            "yPct": 31,
+            "wPct": 14.86,
+            "hPct": 13.33,
+            "arrow": "left",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "fill-journal-details",
@@ -54,7 +85,58 @@
         "Journal date",
         "Reverse automatically on",
         "Memo"
-      ]
+      ],
+      "shot": {
+        "id": "fill-journal-details",
+        "src": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/fill-journal-details.webp",
+        "alt": "New manual journal form with Kind, Journal date and Memo fields",
+        "caption": "Choose the kind, journal date and a clear memo for the adjustment.",
+        "width": 1067,
+        "height": 445,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "journal-heading",
+            "label": "New manual journal header",
+            "xPct": 4.5,
+            "yPct": 8.99,
+            "wPct": 19.36,
+            "hPct": 7.19,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "journal-kind",
+            "label": "Kind",
+            "xPct": 6.84,
+            "yPct": 64.04,
+            "wPct": 21.04,
+            "hPct": 9.44,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "journal-date",
+            "label": "Journal date",
+            "xPct": 29.38,
+            "yPct": 64.04,
+            "wPct": 21.04,
+            "hPct": 9.44,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "journal-memo",
+            "label": "Memo",
+            "xPct": 74.46,
+            "yPct": 64.04,
+            "wPct": 21.04,
+            "hPct": 26.97,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "add-lines",
@@ -69,13 +151,75 @@
         "Party type",
         "Customer or vendor id",
         "Add line"
-      ]
+      ],
+      "shot": {
+        "id": "add-lines",
+        "src": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/add-lines.webp",
+        "alt": "Manual journal lines with Account, Debit or credit, Currency and Amount fields",
+        "caption": "Add at least two lines with accounts and amounts that balance.",
+        "width": 1038,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "line-1",
+            "label": "Line 1",
+            "xPct": 4.62,
+            "yPct": 26,
+            "wPct": 90.75,
+            "hPct": 74,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "line-1-account",
+            "label": "Account picker",
+            "xPct": 6.26,
+            "yPct": 48.67,
+            "wPct": 28.13,
+            "hPct": 14,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "line-1-amount",
+            "label": "Amount field",
+            "xPct": 10.9,
+            "yPct": 89,
+            "wPct": 22.24,
+            "hPct": 6.67,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "check-totals",
       "title": "Check Debit, Credit and Difference",
       "summary": "The totals strip shows Debit NPR, Credit NPR and Difference NPR. Keep adding lines until Difference is 0.00 NPR; the Difference value is highlighted when it is not zero.",
-      "uiTargets": ["Debit", "Credit", "Difference"]
+      "uiTargets": ["Debit", "Credit", "Difference"],
+      "shot": {
+        "id": "check-totals",
+        "src": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/check-totals.webp",
+        "alt": "Manual journal totals strip showing Debit, Credit and Difference in NPR",
+        "caption": "Keep adding lines until the Difference shows 0.00 NPR.",
+        "width": 1042,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "journal-totals",
+            "label": "Debit, Credit and Difference totals",
+            "xPct": 4.61,
+            "yPct": 99.5,
+            "wPct": 90.79,
+            "hPct": 0.5,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "save-draft",
@@ -86,6 +230,27 @@
         "tone": "info",
         "title": "Control account rule",
         "body": "A control account line fails with \"Line N is on a control account. Choose its customer or vendor.\" until both the party type and party id are supplied."
+      },
+      "shot": {
+        "id": "save-draft",
+        "src": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/save-draft.webp",
+        "alt": "Save draft button on the New manual journal form",
+        "caption": "Select Save draft to open the draft journal where it can still be edited.",
+        "width": 520,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "save-draft",
+            "label": "Save draft button",
+            "xPct": 40.19,
+            "yPct": 99.5,
+            "wPct": 19.37,
+            "hPct": 0.5,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
       }
     }
   ],
@@ -136,5 +301,39 @@
       "type": "overview",
       "estimatedMinutes": 4
     }
-  ]
+  ],
+  "demo": {
+    "webmSrc": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/how-to-create-a-manual-journal-545f123f.webm",
+    "mp4Src": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/how-to-create-a-manual-journal-545f123f.mp4",
+    "posterSrc": "/api/docs-media/workspace/finance/accounting/how-to-create-a-manual-journal/how-to-create-a-manual-journal-545f123f-poster.webp",
+    "durationSec": 6.7,
+    "caption": "Create a manual journal in Business OS Accounting - no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Manual journals",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Fill journal details",
+        "startSec": 2.82
+      },
+      {
+        "step": 3,
+        "label": "Add balanced lines",
+        "startSec": 3.7
+      },
+      {
+        "step": 4,
+        "label": "Check totals",
+        "startSec": 4.83
+      },
+      {
+        "step": 5,
+        "label": "Save draft",
+        "startSec": 5.42
+      }
+    ]
+  }
 }

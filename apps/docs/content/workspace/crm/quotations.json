@@ -54,6 +54,17 @@
         "hPct": 4.5,
         "arrow": "none",
         "spotlight": false
+      },
+      {
+        "id": "quotation-rows",
+        "stepNumber": 3,
+        "label": "Quotation list with status and VAT totals",
+        "xPct": 19.77,
+        "yPct": 62.38,
+        "wPct": 77.66,
+        "hPct": 11,
+        "arrow": "none",
+        "spotlight": false
       }
     ]
   },
@@ -181,10 +192,10 @@
     }
   ],
   "demo": {
-    "webmSrc": "/api/docs-media/workspace/crm/quotations/quotations-a9781b32.webm",
-    "mp4Src": "/api/docs-media/workspace/crm/quotations/quotations-a9781b32.mp4",
-    "posterSrc": "/api/docs-media/workspace/crm/quotations/quotations-a9781b32-poster.webp",
-    "durationSec": 2.7,
+    "webmSrc": "/api/docs-media/workspace/crm/quotations/quotations-f2f52355.webm",
+    "mp4Src": "/api/docs-media/workspace/crm/quotations/quotations-f2f52355.mp4",
+    "posterSrc": "/api/docs-media/workspace/crm/quotations/quotations-f2f52355-poster.webp",
+    "durationSec": 4.1,
     "caption": "Quotations overview in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
     "chapters": [
       {
@@ -195,7 +206,12 @@
       {
         "step": 2,
         "label": "Open a quotation",
-        "startSec": 0.65
+        "startSec": 0.69
+      },
+      {
+        "step": 3,
+        "label": "Review VAT & timeline",
+        "startSec": 3.05
       }
     ]
   }

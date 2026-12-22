@@ -27,7 +27,7 @@
     "lastVerified": "2026-12-21",
     "order": 30,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "atAGlance": {
     "where": "Settings → Organisation → Access (/settings/access), with /settings/access/roles, /settings/access/roles/[role], /settings/access/check and /settings/access/history",
@@ -146,5 +146,60 @@
       "estimatedMinutes": 1,
       "description": "Review the access change history."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/settings/organisation/access-overview/overview.webp",
+    "alt": "Business OS Settings Access page showing By area, By role and Check a person views with area permission cards",
+    "caption": "Access controls who can see each area of the business and who can hand work to whom.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": true,
+    "annotations": [
+      {
+        "id": "access-heading",
+        "stepNumber": 1,
+        "label": "Access page header",
+        "xPct": 37.81,
+        "yPct": 21.88,
+        "wPct": 5.55,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "access-tabs",
+        "stepNumber": 2,
+        "label": "Access views",
+        "xPct": 52.44,
+        "yPct": 12.75,
+        "wPct": 5.24,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "first-area",
+        "stepNumber": 3,
+        "label": "First access area",
+        "xPct": 91.81,
+        "yPct": 50.25,
+        "wPct": 3.73,
+        "hPct": 4.25,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "access-history",
+        "stepNumber": 4,
+        "label": "View history action",
+        "xPct": 37.81,
+        "yPct": 42.75,
+        "wPct": 5.93,
+        "hPct": 2.25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

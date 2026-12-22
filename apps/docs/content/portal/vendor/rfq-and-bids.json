@@ -44,7 +44,7 @@
         "alt": "Vendor Portal Requests for quotation list with open RFQs and closing dates",
         "caption": "Vendor Portal — open Requests for Quotation addressed to your company.",
         "width": 1220,
-        "height": 300,
+        "height": 437,
         "spotlightScrim": false,
         "annotations": [
           {
@@ -52,9 +52,9 @@
             "stepNumber": 1,
             "label": "RFQs in the vendor sidebar",
             "xPct": 27.52,
-            "yPct": 4,
+            "yPct": 2.75,
             "wPct": 4.75,
-            "hPct": 13.33,
+            "hPct": 9.15,
             "arrow": "right",
             "spotlight": false
           },
@@ -63,10 +63,21 @@
             "stepNumber": 2,
             "label": "Requests for quotation heading",
             "xPct": 3.93,
-            "yPct": 33.67,
+            "yPct": 23.11,
             "wPct": 92.13,
-            "hPct": 10.67,
+            "hPct": 7.32,
             "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "vendor-rfq-row",
+            "stepNumber": 3,
+            "label": "Open request for quotation",
+            "xPct": 4.02,
+            "yPct": 79.86,
+            "wPct": 91.97,
+            "hPct": 10.98,
+            "arrow": "right",
             "spotlight": false
           }
         ]
@@ -82,7 +93,7 @@
         "src": "/api/docs-media/portal/vendor/rfq-and-bids/enter-bid.webp",
         "alt": "Vendor Portal RFQ detail with specifications, closing date, and Submit quotation action",
         "caption": "Check requested quantities, delivery location, and the closing BS date.",
-        "width": 1220,
+        "width": 520,
         "height": 300,
         "spotlightScrim": false,
         "annotations": [
@@ -90,11 +101,22 @@
             "id": "vendor-rfq-detail-heading",
             "stepNumber": 1,
             "label": "RFQ detail heading",
-            "xPct": 3.93,
-            "yPct": 33.67,
-            "wPct": 92.13,
+            "xPct": 15,
+            "yPct": 24.67,
+            "wPct": 43.57,
             "hPct": 10.67,
             "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "vendor-rfq-submit-link",
+            "stepNumber": 3,
+            "label": "Submit quotation",
+            "xPct": 15,
+            "yPct": 62,
+            "wPct": 27.55,
+            "hPct": 13.33,
+            "arrow": "left",
             "spotlight": false
           }
         ]
@@ -116,7 +138,7 @@
         "alt": "Vendor Portal Submit a quotation form with upload field, total in NPR, and Submit quotation button",
         "caption": "Attach your quotation and enter the total in NPR before submitting.",
         "width": 1220,
-        "height": 300,
+        "height": 699,
         "spotlightScrim": false,
         "annotations": [
           {
@@ -124,10 +146,43 @@
             "stepNumber": 1,
             "label": "Submit a quotation heading",
             "xPct": 3.93,
-            "yPct": 33.67,
+            "yPct": 5.72,
             "wPct": 92.13,
-            "hPct": 10.67,
+            "hPct": 4.58,
             "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "vendor-bid-upload",
+            "stepNumber": 2,
+            "label": "Quotation upload field",
+            "xPct": 3.93,
+            "yPct": 38.34,
+            "wPct": 52.46,
+            "hPct": 5.72,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "vendor-bid-total",
+            "stepNumber": 3,
+            "label": "Total of your quotation in NPR",
+            "xPct": 35.09,
+            "yPct": 54.36,
+            "wPct": 20.24,
+            "hPct": 3.43,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "vendor-bid-submit",
+            "stepNumber": 4,
+            "label": "Submit quotation button",
+            "xPct": 3.93,
+            "yPct": 94.71,
+            "wPct": 11.74,
+            "hPct": 5.29,
+            "arrow": "left",
             "spotlight": false
           }
         ]
@@ -154,10 +209,10 @@
     }
   ],
   "demo": {
-    "webmSrc": "/api/docs-media/portal/vendor/rfq-and-bids/rfq-and-bids-88a7e1ee.webm",
-    "mp4Src": "/api/docs-media/portal/vendor/rfq-and-bids/rfq-and-bids-88a7e1ee.mp4",
-    "posterSrc": "/api/docs-media/portal/vendor/rfq-and-bids/rfq-and-bids-88a7e1ee-poster.webp",
-    "durationSec": 2.83,
+    "webmSrc": "/api/docs-media/portal/vendor/rfq-and-bids/rfq-and-bids-6ceca828.webm",
+    "mp4Src": "/api/docs-media/portal/vendor/rfq-and-bids/rfq-and-bids-6ceca828.mp4",
+    "posterSrc": "/api/docs-media/portal/vendor/rfq-and-bids/rfq-and-bids-6ceca828-poster.webp",
+    "durationSec": 11.67,
     "caption": "Vendor Portal RFQ response — Himalayan Traders Pvt. Ltd. demo tenant.",
     "chapters": [
       {
@@ -168,12 +223,12 @@
       {
         "step": 2,
         "label": "Enter bid",
-        "startSec": 0.5
+        "startSec": 0.53
       },
       {
         "step": 3,
         "label": "Submit Bid",
-        "startSec": 1
+        "startSec": 3.99
       }
     ]
   }

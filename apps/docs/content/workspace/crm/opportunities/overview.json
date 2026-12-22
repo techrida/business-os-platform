@@ -26,7 +26,7 @@
     "lastVerified": "2026-12-21",
     "order": 50,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "atAGlance": {
     "where": "CRM → Opportunities",
@@ -175,5 +175,60 @@
       "type": "overview",
       "estimatedMinutes": 3
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/crm/opportunities/overview/overview.webp",
+    "alt": "Business OS Opportunities overview with pipeline summary cards, filters, and the seeded solar opportunity",
+    "caption": "Track qualified opportunities by stage, owner and expected NPR value through to Won.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 11.35,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 64.13,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 19.77,
+        "yPct": 64.31,
+        "wPct": 77.66,
+        "hPct": 12.75,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

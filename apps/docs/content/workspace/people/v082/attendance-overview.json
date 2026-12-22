@@ -38,7 +38,7 @@
     "lastVerified": "2026-12-22",
     "order": 10,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Tabs and scope\n\nThe Attendance hub opens at **/attendance** from **Work → Attendance**. It draws only the tabs your grants and reporting line allow: **Mine** at /attendance, **Team** at /attendance/team when you have at least one direct report, **All** at /attendance/admin with attendance.read at scope all, and **Corrections** at /attendance/corrections. With fewer than two visible tabs, no tab bar is drawn.\n\n## Mine: today and this month\n\n**Mine** shows a **Today** panel when you hold attendance.checkin. It reads **Not checked in**, **Checked in at HH:mm**, or **Checked out at HH:mm** in Kathmandu time. The header button switches between **Check in** and **Check out** and opens /attendance/check-in.\n\n**This month** renders a Bikram Sambat (BS: Nepali calendar) month grid with one status badge per day: Present, Half day, Absent, On leave, Holiday, Weekend, or Incomplete. Each day links to its detail page. Use the previous and next arrows to change month. When rights and attendance.correct are both held, **My corrections** lists your latest five correction requests and links to all of them; the header shows **Request correction**.\n\n## Admin pages\n\nEmployees with attendance.raw.read see an admin tab strip across the register, exceptions, imports, and periods pages. Register (/attendance/admin) shows one row per employee and one cell per day in the chosen BS month. **Recalculate** is offered to holders of attendance.config.manage. Day detail pages open from any register cell.",
   "atAGlance": {
@@ -160,5 +160,60 @@
       "estimatedMinutes": 3,
       "description": "How correction requests move through manager and HR approval."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/people/v082/attendance-overview/overview.webp",
+    "alt": "Business OS Attendance overview showing Mine, All and Corrections tabs and the team attendance view",
+    "caption": "Attendance brings daily check-in and check-out, corrections and imports together by person and period.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 12.13,
+        "wPct": 9.55,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 27.63,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "record-row",
+        "stepNumber": 4,
+        "label": "Seeded list rows",
+        "xPct": 19.77,
+        "yPct": 73.88,
+        "wPct": 80.23,
+        "hPct": 12.56,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

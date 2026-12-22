@@ -23,8 +23,8 @@
     "mediaStatus": "full-media"
   },
   "demo": {
-    "posterSrc": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-c0c81014-poster.webp",
-    "durationSec": 6.77,
+    "posterSrc": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-7ad9b58d-poster.webp",
+    "durationSec": 6.67,
     "caption": "Create a lead in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
     "chapters": [
       {
@@ -40,11 +40,11 @@
       {
         "step": 3,
         "label": "Save lead",
-        "startSec": 4.02
+        "startSec": 3.85
       }
     ],
-    "webmSrc": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-c0c81014.webm",
-    "mp4Src": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-c0c81014.mp4"
+    "webmSrc": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-7ad9b58d.webm",
+    "mp4Src": "/api/docs-media/workspace/crm/leads/create-a-lead/create-a-lead-7ad9b58d.mp4"
   },
   "steps": [
     {
@@ -63,16 +63,16 @@
         "alt": "Business OS Leads page with the sidebar CRM link, search bar, and Add lead action",
         "caption": "Open CRM → Leads and start a new inquiry from the top-right action.",
         "width": 1280,
-        "height": 553,
+        "height": 683,
         "spotlightScrim": false,
         "annotations": [
           {
             "id": "nav-leads",
             "label": "CRM → Leads in sidebar",
             "xPct": 0.94,
-            "yPct": 86.26,
+            "yPct": 69.84,
             "wPct": 15.23,
-            "hPct": 6.51,
+            "hPct": 5.27,
             "arrow": "right",
             "spotlight": false
           },
@@ -81,9 +81,9 @@
             "stepNumber": 2,
             "label": "Add lead action",
             "xPct": 88.88,
-            "yPct": 16.82,
+            "yPct": 13.62,
             "wPct": 8.31,
-            "hPct": 8.68,
+            "hPct": 7.03,
             "arrow": "left",
             "spotlight": false
           },
@@ -92,9 +92,19 @@
             "stepNumber": 3,
             "label": "Instant search and filter bar",
             "xPct": 68.73,
-            "yPct": 2.53,
+            "yPct": 2.05,
             "wPct": 18,
-            "hPct": 6.51,
+            "hPct": 5.27,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "lead-row",
+            "label": "Existing leads list",
+            "xPct": 19.77,
+            "yPct": 75.99,
+            "wPct": 80.23,
+            "hPct": 18.08,
             "arrow": "none",
             "spotlight": false
           }

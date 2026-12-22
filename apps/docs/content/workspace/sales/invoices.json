@@ -228,10 +228,10 @@
     ]
   },
   "demo": {
-    "webmSrc": "/api/docs-media/workspace/sales/invoices/invoices-f1b4b670.webm",
-    "mp4Src": "/api/docs-media/workspace/sales/invoices/invoices-f1b4b670.mp4",
-    "posterSrc": "/api/docs-media/workspace/sales/invoices/invoices-f1b4b670-poster.webp",
-    "durationSec": 1.87,
+    "webmSrc": "/api/docs-media/workspace/sales/invoices/invoices-0a2000bd.webm",
+    "mp4Src": "/api/docs-media/workspace/sales/invoices/invoices-0a2000bd.mp4",
+    "posterSrc": "/api/docs-media/workspace/sales/invoices/invoices-0a2000bd-poster.webp",
+    "durationSec": 1.53,
     "caption": "Invoices overview in the Himalayan Traders Pvt. Ltd. demo tenant — no audio.",
     "chapters": [
       {
@@ -242,7 +242,7 @@
       {
         "step": 2,
         "label": "Open a record",
-        "startSec": 0.67
+        "startSec": 0.66
       }
     ]
   }

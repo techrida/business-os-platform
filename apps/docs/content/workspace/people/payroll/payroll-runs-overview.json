@@ -40,7 +40,7 @@
     "lastVerified": "2026-12-22",
     "order": 170,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Runs list and creation\n\n**People → Payroll → Runs** (/payroll/runs) lists runs with Month, Version, Kind, Status, Employees, Net pay, and Trial. **New run** opens **New payroll run**: choose an open fiscal **Month**, choose **Regular** or **Off-cycle**, and optionally tick **Trial run (cannot be paid or published)**. Business OS creates version 1 of that kind using the month's locked payroll-input register. Only one non-cancelled, non-superseded run of each kind can exist for a month, and the register must not already be consumed by a locked run. If the general ledger books are not live, the run is automatically a trial run.\n\n## Calculation and exceptions\n\n**Calculate** works out every payslip in the background from the locked register lines, the salaries in force on the period end date, and the active payroll components and band tables in force on that date. Each payslip stores one line per active component with the values used. **Problems** lists exceptions: `NO_SALARY`, `NEGATIVE_NET`, `MISSING_INPUT`, `FORMULA_ERROR`, and `EXAMPLE_CONFIG` are blockers or warnings as shown, and `NO_BANK_ACCOUNT` is a warning. Recalculate after fixing inputs, salary, or settings; each calculation replaces the run's payslips, lines, and exceptions. Payroll amounts are in **NPR** and totals show Gross pay, Deductions, Employer contributions (tracked outside net pay), and Net pay.\n\n## Submit, approve, and lock\n\n**Submit** is available on a Calculated run with zero blockers. It is refused if settings changed after calculation, if a calculation is still running, or if any example setting is in force on a non-trial run. Submit creates an approval request whose snapshot locks the run; the preparer cannot approve their own run. On approval the run becomes **Locked**, its payslips become **Final**, the input register is marked consumed, and a non-trial run posts a `finance.payroll_run.locked` ledger event on the period end date. Returning the request sends the run back to Calculated. A locked run with no paid payslips can be **Replace**d: after approval the old posting is reversed, the old run becomes **Superseded**, and a new draft version starts. Draft or Calculated runs can be **Cancel run** with a reason.\n\n## Payslips, payments, and outputs\n\nOn a locked run the **PublishPanel** publishes payslips to employees (they then appear under My record → Payslips) or unpublishes them with a reason. Publish is allowed only for live locks without example settings and requires `payroll.payslip.publish`; the preparer cannot publish their own run. **Outputs** (/payroll/runs/[id]/outputs) shows salary-payment counts and creates payout batches from active NPR bank accounts marked as payroll accounts, then attaches bank confirmation proofs. **Reports** links to the six statutory reports for the run.",
   "atAGlance": {
@@ -186,5 +186,60 @@
       "estimatedMinutes": 4,
       "description": "Prepare and lock the month's inputs before creating a run."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/workspace/people/payroll/payroll-runs-overview/overview.webp",
+    "alt": "Business OS Payroll runs overview showing Payroll hub tabs, run list or empty state, and run actions",
+    "caption": "Prepare, calculate, submit, approve and publish payroll runs while trial runs stay isolated.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 19.69,
+        "yPct": 11.13,
+        "wPct": 9.5,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Sidebar location",
+        "xPct": 0.94,
+        "yPct": 60.12,
+        "wPct": 15.23,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "filters-and-views",
+        "stepNumber": 3,
+        "label": "Search, filters and views",
+        "xPct": 68.73,
+        "yPct": 1.75,
+        "wPct": 18,
+        "hPct": 4.5,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 4,
+        "label": "List or empty state",
+        "xPct": 52.81,
+        "yPct": 40.5,
+        "wPct": 11.57,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }

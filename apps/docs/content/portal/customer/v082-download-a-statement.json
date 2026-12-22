@@ -28,7 +28,7 @@
     "lastVerified": "2026-12-22",
     "order": 450,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "full-media"
   },
   "bodyMarkdown": "",
   "steps": [
@@ -36,7 +36,38 @@
       "id": "open-statement",
       "title": "Open Billing → Statement",
       "summary": "In the top bar select Billing, then select Statement in the Billing tab bar. The page shows From and To date fields and Download statement.",
-      "uiTargets": ["Billing", "Statement", "From", "To", "Download statement"]
+      "uiTargets": ["Billing", "Statement", "From", "To", "Download statement"],
+      "shot": {
+        "id": "open-statement",
+        "src": "/api/docs-media/portal/customer/v082-download-a-statement/open-statement.webp",
+        "alt": "Customer Portal Billing Statement page with the Statement tab and period form",
+        "caption": "Open Billing, then Statement, to download your statement of account.",
+        "width": 1220,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "statement-heading",
+            "label": "Statement heading",
+            "xPct": 3.93,
+            "yPct": 53.67,
+            "wPct": 92.13,
+            "hPct": 10.67,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "statement-tab",
+            "label": "Statement in Billing tabs",
+            "xPct": 3.93,
+            "yPct": 33.67,
+            "wPct": 92.13,
+            "hPct": 12,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "choose-period",
@@ -47,19 +78,102 @@
         "tone": "info",
         "title": "Period rules",
         "body": "From must be on or before To, and the period at most one year. Neither date can be in the future."
+      },
+      "shot": {
+        "id": "choose-period",
+        "src": "/api/docs-media/portal/customer/v082-download-a-statement/choose-period.webp",
+        "alt": "Customer Portal statement period fields showing From and To dates in AD and BS",
+        "caption": "Pick From and To dates; the period can be at most one year and ends by today.",
+        "width": 1220,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "from-date",
+            "label": "From date",
+            "xPct": 3.93,
+            "yPct": 43,
+            "wPct": 45.41,
+            "hPct": 14,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "to-date",
+            "label": "To date",
+            "xPct": 50.66,
+            "yPct": 43,
+            "wPct": 45.41,
+            "hPct": 14,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
       }
     },
     {
       "id": "download",
       "title": "Select Download statement",
       "summary": "Select Download statement. The button is busy while the PDF is made and your browser saves statement-{from}-{to}.pdf.",
-      "uiTargets": ["Download statement"]
+      "uiTargets": ["Download statement"],
+      "shot": {
+        "id": "download",
+        "src": "/api/docs-media/portal/customer/v082-download-a-statement/download.webp",
+        "alt": "Customer Portal Download statement button on the Billing Statement page",
+        "caption": "Select Download statement to generate the PDF for the chosen period.",
+        "width": 520,
+        "height": 300,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "download-statement",
+            "label": "Download statement button",
+            "xPct": 15,
+            "yPct": 43.33,
+            "wPct": 32.17,
+            "hPct": 13.33,
+            "arrow": "top",
+            "spotlight": false
+          }
+        ]
+      }
     },
     {
       "id": "check-file",
       "title": "Open the downloaded PDF",
       "summary": "The saved file is named with its From and To dates. If the download could not be made, a message explains it and you can try again or choose a shorter period.",
-      "uiTargets": ["statement-{from}-{to}.pdf"]
+      "uiTargets": ["statement-{from}-{to}.pdf"],
+      "shot": {
+        "id": "check-file",
+        "src": "/api/docs-media/portal/customer/v082-download-a-statement/check-file.webp",
+        "alt": "Customer Portal Statement page after downloading the statement PDF",
+        "caption": "Open the saved statement-{from}-{to}.pdf file from your browser downloads.",
+        "width": 1220,
+        "height": 318,
+        "spotlightScrim": false,
+        "annotations": [
+          {
+            "id": "statement-file-heading",
+            "label": "Statement page",
+            "xPct": 3.93,
+            "yPct": 12.58,
+            "wPct": 92.13,
+            "hPct": 10.06,
+            "arrow": "none",
+            "spotlight": false
+          },
+          {
+            "id": "download-again",
+            "label": "Download statement button",
+            "xPct": 3.93,
+            "yPct": 74.84,
+            "wPct": 13.71,
+            "hPct": 12.58,
+            "arrow": "none",
+            "spotlight": false
+          }
+        ]
+      }
     }
   ],
   "outcome": {
@@ -122,5 +236,34 @@
       "estimatedMinutes": 4,
       "description": "Review payments sent to the company."
     }
-  ]
+  ],
+  "demo": {
+    "webmSrc": "/api/docs-media/portal/customer/v082-download-a-statement/v082-download-a-statement-feb648cc.webm",
+    "mp4Src": "/api/docs-media/portal/customer/v082-download-a-statement/v082-download-a-statement-feb648cc.mp4",
+    "posterSrc": "/api/docs-media/portal/customer/v082-download-a-statement/v082-download-a-statement-feb648cc-poster.webp",
+    "durationSec": 15,
+    "caption": "Download a statement of account in the Customer Portal - no audio.",
+    "chapters": [
+      {
+        "step": 1,
+        "label": "Open Statement",
+        "startSec": 0
+      },
+      {
+        "step": 2,
+        "label": "Choose the period",
+        "startSec": 0.43
+      },
+      {
+        "step": 3,
+        "label": "Download statement",
+        "startSec": 0.88
+      },
+      {
+        "step": 4,
+        "label": "Open the downloaded PDF",
+        "startSec": 1.27
+      }
+    ]
+  }
 }

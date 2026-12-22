@@ -26,7 +26,7 @@
     "lastVerified": "2026-12-22",
     "order": 400,
     "status": "published",
-    "mediaStatus": "text-only"
+    "mediaStatus": "screenshots"
   },
   "bodyMarkdown": "## Reading the contract list\n\nThe page title is **Contracts** with the line \"Contracts we send you to sign, and the ones you have signed.\" The table has these columns:\n\n- **Number** - the contract number, linked to the contract detail page.\n- **Title** - the contract title.\n- **Status** - one of the badges described below.\n- **Sent** - the date the contract was sent; a dash when empty.\n- **Signed** - the date it was signed; a dash until signed.\n\n### Status badges\n\n- **Waiting for signature** - the contract is open for signing by the next signer.\n- **Signed** - the contract has been signed.\n- **Declined** - a signer declined the contract with a reason.\n- **Expired** - the signing window ended before it was signed.\n- **Ended** - the contract is no longer in force.\n\n### Empty state and pages\n\nIf no contracts have been sent yet, the page says **No contracts yet.** and explains that contracts sent for signing will be listed here. When there are more contracts than fit on one page, page links appear under the table with a **Showing first–last of total** summary.",
   "atAGlance": {
@@ -133,5 +133,49 @@
       "estimatedMinutes": 2,
       "description": "Decline a contract and share your reason."
     }
-  ]
+  ],
+  "anatomyShot": {
+    "id": "overview",
+    "src": "/api/docs-media/portal/customer/v082-contracts-overview/overview.webp",
+    "alt": "Customer Portal Contracts page showing the contracts table or empty state and portal navigation",
+    "caption": "Contracts sent to your company for signature appear here with status and sent and signed dates.",
+    "width": 1280,
+    "height": 800,
+    "spotlightScrim": false,
+    "annotations": [
+      {
+        "id": "page-heading",
+        "stepNumber": 1,
+        "label": "Page header",
+        "xPct": 6.09,
+        "yPct": 12.63,
+        "wPct": 87.81,
+        "hPct": 4,
+        "arrow": "none",
+        "spotlight": false
+      },
+      {
+        "id": "sidebar-location",
+        "stepNumber": 2,
+        "label": "Portal navigation",
+        "xPct": 36.14,
+        "yPct": 1.75,
+        "wPct": 6.78,
+        "hPct": 4.5,
+        "arrow": "right",
+        "spotlight": false
+      },
+      {
+        "id": "list-state",
+        "stepNumber": 3,
+        "label": "List or empty state",
+        "xPct": 44.61,
+        "yPct": 37.75,
+        "wPct": 10.78,
+        "hPct": 3.25,
+        "arrow": "none",
+        "spotlight": false
+      }
+    ]
+  }
 }
