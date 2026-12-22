@@ -36,7 +36,7 @@ test('the customer list loads and searches', async ({ browser, baseURL }) => {
     await test.step('the list shows a table or an empty state, and the search keeps its text', async () => {
       await founder.page.goto('/customers');
       await expect(
-        founder.page.getByRole('heading', { level: 1, name: 'Organizations' }),
+        founder.page.getByRole('heading', { level: 1, name: 'Customers' }),
       ).toBeVisible();
       // Search is instant (debounced) and lives in the URL: no Search button. A nonsense token,
       // because the typo-tolerant search also returns close matches when few rows match exactly.

@@ -20,8 +20,8 @@ const hasDockerCompose =
 const skip = hasDockerCompose ? false : 'docker compose is not installed';
 
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
-    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ['api', 'workspace', 'portal', 'docs', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef12'[i].repeat(64)}`],
   ),
 );
 // The bundle pins caddy to a release ref with a made-up digest, which cannot be pulled. `caddy adapt` runs the image
