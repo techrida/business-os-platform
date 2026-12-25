@@ -7,7 +7,7 @@
 
 .frame {
   display: grid;
-  grid-template-columns: var(--bos-sidebar-width) minmax(0, 1fr);
+  grid-template-columns: var(--bos-sidebar-width) minmax(0, 1fr) auto;
   min-height: 100vh;
   /* The shell never scrolls sideways. A page with something wider than its column (a board, a
      table, a long token) scrolls inside its own container. `clip` (not `hidden`) makes no scroll
@@ -16,11 +16,12 @@
 }
 
 .frame[data-shell-collapsed='true'] {
-  grid-template-columns: var(--bos-rail-width) minmax(0, 1fr);
+  grid-template-columns: var(--bos-rail-width) minmax(0, 1fr) auto;
 }
 
 .column {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   min-height: 100vh;
@@ -183,7 +184,7 @@
 @media (max-width: 1023.98px) {
   .frame,
   .frame[data-shell-collapsed='true'] {
-    grid-template-columns: var(--bos-rail-width) minmax(0, 1fr);
+    grid-template-columns: var(--bos-rail-width) minmax(0, 1fr) auto;
   }
 
   /* The rail is fixed at this width, so there is nothing to toggle. */
@@ -195,7 +196,7 @@
 @media (max-width: 767.98px) {
   .frame,
   .frame[data-shell-collapsed='true'] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .menuButton,

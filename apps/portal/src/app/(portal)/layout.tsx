@@ -1,11 +1,12 @@
 import type { Permission } from '@bos/contracts';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { PortalFooter } from '@/components/portal/portal-footer';
 import { SessionWatch } from '@/components/portal/session-watch';
 import { TopBar } from '@/components/portal/top-bar';
+import { TutorialSidebar } from '@/components/tutorial/tutorial-sidebar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { visiblePortalLinks } from '@/lib/nav/links';
 import { getAccount } from '@/lib/portal-account';
@@ -49,7 +50,12 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
       />
-      <div className={styles.content}>{children}</div>
+      <div className={styles.contentRow}>
+        <div className={styles.content}>{children}</div>
+        <Suspense fallback={null}>
+          <TutorialSidebar app="portal" />
+        </Suspense>
+      </div>
       <PortalFooter />
     </div>
   );

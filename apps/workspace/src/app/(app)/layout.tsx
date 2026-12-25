@@ -1,12 +1,13 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { accountLabel } from '@/components/shell/account-label';
 import { Header } from '@/components/shell/header';
 import { ShellCountsProvider } from '@/components/shell/shell-counts';
 import { ShellFrame, ShellMain } from '@/components/shell/shell-state';
 import { Sidebar } from '@/components/shell/sidebar';
+import { TutorialSidebar } from '@/components/tutorial/tutorial-sidebar';
 import { NumberSystemProvider } from '@/components/ui/number-system-context';
 import { WebVitals } from '@/components/web-vitals';
 import { getBranding, logoSrc } from '@/lib/api-branding';
@@ -61,6 +62,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <Header />
           <NumberSystemProvider value={numberSystems}>{children}</NumberSystemProvider>
         </ShellMain>
+        <Suspense fallback={null}>
+          <TutorialSidebar app="workspace" />
+        </Suspense>
       </ShellCountsProvider>
     </ShellFrame>
   );

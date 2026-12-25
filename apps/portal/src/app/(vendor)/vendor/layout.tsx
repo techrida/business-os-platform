@@ -1,9 +1,10 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { SessionWatch } from '@/components/portal/session-watch';
 import { TopBar } from '@/components/portal/top-bar';
+import { TutorialSidebar } from '@/components/tutorial/tutorial-sidebar';
 import { VendorNoAccess } from '@/components/vendor/vendor-no-access';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { getAccount } from '@/lib/portal-account';
@@ -11,6 +12,7 @@ import { getVendorOnboarding } from '@/lib/api.vendor';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 import { getSession, signInPath } from '@/lib/session';
 
+import styles from './layout.module.css';
 import { loadVendor } from './load';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +47,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
   }
 
   return (
-    <>
+    <div className={styles.shell}>
       <SessionWatch />
       <TopBar
         kind="vendor"
@@ -53,7 +55,12 @@ export default async function VendorLayout({ children }: { children: ReactNode }
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
       />
-      {children}
-    </>
+      <div className={styles.contentRow}>
+        <div className={styles.content}>{children}</div>
+        <Suspense fallback={null}>
+          <TutorialSidebar app="portal" />
+        </Suspense>
+      </div>
+    </div>
   );
 }

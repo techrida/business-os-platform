@@ -10,6 +10,8 @@ vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new Error(`REDIRECT:${url}`);
   },
+  usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/components/web-vitals', () => ({ WebVitals: () => <i data-testid="web-vitals" /> }));
 type SidebarProps = {
