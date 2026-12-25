@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLOSURE_CHECKLIST_ITEMS, type ProjectDto } from '@bos/contracts';
-import { choose, click, fill, mountForm, submit } from '@/test/form-interactions';
+import { choose, click, fill, mountForm, pickDate, submit } from '@/test/form-interactions';
 import { CreateProject } from './create-project';
 import { Lifecycle, BASELINE_REQUIRED } from '../[id]/_components/lifecycle';
 import { PlanEditor } from '../[id]/_components/plan-editor';
@@ -106,8 +106,8 @@ afterEach(async () => {
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
 });
-const button = (label: string) =>
-  [...mounted.container.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+const button = (label: string, root: ParentNode = document) =>
+  [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
 
 it.each([null, NOW])('gates activation when approval is %s', async (approved) => {
   mounted = await mountForm(
@@ -171,7 +171,7 @@ it.each(['draft', 'planned', 'active'] as const)(
       status !== 'active',
     );
     expect(Boolean(button('Add Team Member'))).toBe(status !== 'active');
-    expect(Boolean(button('Save Plan & Team'))).toBe(status !== 'active');
+    expect(Boolean(button('Save Plan & Team'))).toBe(false);
   },
 );
 it('edits type and business category while the plan is open', async () => {
@@ -520,4 +520,316 @@ it('labels internal projects on the list and detail header', async () => {
     await ProjectLayout({ params: Promise.resolve({ id: ID }), children: null }),
   );
   expect(mounted.container.textContent).toContain('Internal');
+});
+
+const PLAN_PATH = `/api/projects/${ID}/plan`;
+const STAFF = { id: '33333333-3333-4333-8333-333333333333', name: 'Mira' };
+const PEOPLE = [{ id: ID, name: 'Asha' }, STAFF];
+
+function requestBody(init: RequestInit | undefined): Record<string, unknown> {
+  if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+  return JSON.parse(init.body) as Record<string, unknown>;
+}
+
+function planPatchFetch() {
+  const bodies: Record<string, unknown>[] = [];
+  const pending: ((response: Response) => void)[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === PLAN_PATH && init?.method === 'PATCH') {
+      bodies.push(requestBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  vi.stubGlobal('fetch', fetch);
+  return { fetch, bodies, pending };
+}
+
+function planControlByLabel(labelText: string): HTMLElement {
+  const label = [...mounted.container.querySelectorAll('label')].find(
+    (element) => element.textContent?.trim() === labelText,
+  );
+  const id = label?.getAttribute('for');
+  const control = id ? document.getElementById(id) : null;
+  if (!control) throw new Error('Missing control labelled ' + labelText);
+  return control;
+}
+
+async function pickPlanOption(labelText: string, optionText: string) {
+  await click(planControlByLabel(labelText));
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (element) => element.textContent?.trim() === optionText,
+  );
+  await click(option ?? null);
+}
+
+const lastDialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+
+it('saves plan selects immediately and serializes saves with the latest version', async () => {
+  const { bodies, pending } = planPatchFetch();
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'draft' }} mayWrite people={PEOPLE} />,
+  );
+  await pickPlanOption('Type', 'Software');
+  expect(bodies).toEqual([{ expectedVersion: 1, type: 'software' }]);
+  await pickPlanOption('Business category', 'Consulting');
+  expect(pending).toHaveLength(1);
+  await act(async () => {
+    pending.shift()!(Response.json({ ...project, type: 'software', version: project.version + 1 }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(pending).toHaveLength(1));
+  expect(bodies).toEqual([
+    { expectedVersion: 1, type: 'software' },
+    { expectedVersion: 2, businessCategory: 'consulting' },
+  ]);
+  await act(async () => {
+    pending.shift()!(
+      Response.json({
+        ...project,
+        type: 'software',
+        businessCategory: 'consulting',
+        version: project.version + 2,
+      }),
+    );
+    await Promise.resolve();
+  });
+  expect(mounted.container.textContent).toContain('Saved');
+});
+
+it('auto-saves plan text on blur and after the debounce, skipping an empty name', async () => {
+  let version = project.version;
+  const bodies: Record<string, unknown>[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === PLAN_PATH && init?.method === 'PATCH') {
+      const body = requestBody(init);
+      bodies.push(body);
+      const { expectedVersion: _expected, ...patch } = body;
+      version += 1;
+      return Promise.resolve(Response.json({ ...project, ...patch, version }));
+    }
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  vi.stubGlobal('fetch', fetch);
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'draft' }} mayWrite people={PEOPLE} />,
+  );
+  const name = field('name')!;
+  await fill(name, '');
+  await act(() =>
+    Promise.resolve(name.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))),
+  );
+  expect(bodies).toHaveLength(0);
+  await fill(name, 'Renamed plan');
+  await act(() =>
+    Promise.resolve(name.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))),
+  );
+  expect(bodies[0]).toEqual({ expectedVersion: project.version, name: 'Renamed plan' });
+  await fill(name, 'Debounced plan');
+  expect(bodies).toHaveLength(1);
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 650)));
+  expect(bodies[1]).toEqual({
+    expectedVersion: project.version + 1,
+    name: 'Debounced plan',
+  });
+  const scope = document.querySelector<HTMLTextAreaElement>('textarea[name="scope"]')!;
+  await fill(scope, 'New scope');
+  await act(() =>
+    Promise.resolve(scope.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))),
+  );
+  expect(bodies[2]).toEqual({
+    expectedVersion: project.version + 2,
+    scope: 'New scope',
+  });
+});
+
+it('saves valid plan dates immediately and skips an out-of-order range', async () => {
+  let version = project.version;
+  let current = { ...project };
+  const bodies: Record<string, unknown>[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === PLAN_PATH && init?.method === 'PATCH') {
+      const body = requestBody(init);
+      bodies.push(body);
+      const { expectedVersion: _expected, ...patch } = body;
+      version += 1;
+      current = { ...current, ...patch, version };
+      return Promise.resolve(Response.json(current));
+    }
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  vi.stubGlobal('fetch', fetch);
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'draft' }} mayWrite people={PEOPLE} />,
+  );
+  await pickDate(mounted.container, 'plannedStart', '2026-12-10');
+  expect(bodies.at(-1)).toEqual({
+    expectedVersion: bodies.length,
+    plannedStart: '2026-12-10',
+  });
+  await pickDate(mounted.container, 'plannedEnd', '2026-12-01');
+  expect(bodies.some((body) => body.plannedEnd === '2026-12-01')).toBe(false);
+  expect(mounted.container.textContent).toContain(
+    'The planned end cannot be before the planned start',
+  );
+  await pickDate(mounted.container, 'plannedEnd', '2026-12-20');
+  expect(bodies.at(-1)).toEqual({
+    expectedVersion: bodies.length,
+    plannedEnd: '2026-12-20',
+  });
+});
+
+it('persists team add, edit and remove immediately with the latest version', async () => {
+  let version = project.version;
+  let team = project.team;
+  const bodies: Record<string, unknown>[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === PLAN_PATH && init?.method === 'PATCH') {
+      const body = requestBody(init);
+      bodies.push(body);
+      const { expectedVersion: _expected, ...patch } = body;
+      if (Array.isArray(patch.team)) team = patch.team as typeof team;
+      version += 1;
+      return Promise.resolve(Response.json({ ...project, ...patch, team, version }));
+    }
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  vi.stubGlobal('fetch', fetch);
+  mounted = await mountForm(
+    <PlanEditor
+      project={{
+        ...project,
+        status: 'draft',
+        team: [{ userId: ID, projectRole: 'Manager', joinedOn: '2026-12-01' }],
+      }}
+      mayWrite
+      people={PEOPLE}
+    />,
+  );
+  await click(button('Add Team Member') ?? null);
+  const dialog = lastDialog();
+  const picker = dialog.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  await click(picker);
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((element) =>
+    element.textContent?.includes('Mira'),
+  );
+  await click(option ?? null);
+  await fill(field('projectRole'), 'Engineer');
+  await pickDate(dialog, 'joinedOn', '2026-12-15');
+  await click(button('Add Member', dialog) ?? null);
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toEqual({
+    expectedVersion: project.version,
+    team: [
+      { userId: ID, projectRole: 'Manager', joinedOn: '2026-12-01' },
+      { userId: STAFF.id, projectRole: 'Engineer', joinedOn: '2026-12-15' },
+    ],
+  });
+  await vi.waitFor(() => expect(mounted.container.textContent).toContain('Mira'));
+
+  await click(mounted.container.querySelector('[aria-label="Edit Mira"]'));
+  const editDialog = lastDialog();
+  await fill(field('projectRole'), 'Lead');
+  await click(button('Save Member', editDialog) ?? null);
+  await vi.waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toEqual({
+    expectedVersion: project.version + 1,
+    team: [
+      { userId: ID, projectRole: 'Manager', joinedOn: '2026-12-01' },
+      { userId: STAFF.id, projectRole: 'Lead', joinedOn: '2026-12-15' },
+    ],
+  });
+  await vi.waitFor(() => expect(mounted.container.textContent).toContain('Lead'));
+
+  await click(mounted.container.querySelector('[aria-label="Remove Mira"]'));
+  const confirmDialog = lastDialog();
+  await click(button('Remove', confirmDialog) ?? null);
+  await vi.waitFor(() => expect(bodies).toHaveLength(3));
+  expect(bodies[2]).toEqual({
+    expectedVersion: project.version + 2,
+    team: [{ userId: ID, projectRole: 'Manager', joinedOn: '2026-12-01' }],
+  });
+  await vi.waitFor(() =>
+    expect(mounted.container.querySelector('tbody')?.textContent).not.toContain('Mira'),
+  );
+});
+
+it('reverts an optimistic team change and shows the error when saving fails', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.json({ error: { message: 'Team save failed' } }, { status: 500 }));
+  vi.stubGlobal('fetch', fetch);
+  mounted = await mountForm(
+    <PlanEditor
+      project={{
+        ...project,
+        status: 'draft',
+        team: [
+          { userId: ID, projectRole: 'Manager', joinedOn: '2026-12-01' },
+          { userId: STAFF.id, projectRole: 'Engineer', joinedOn: '2026-12-01' },
+        ],
+      }}
+      mayWrite
+      people={PEOPLE}
+    />,
+  );
+  await click(mounted.container.querySelector('[aria-label="Remove Mira"]'));
+  const confirmDialog = lastDialog();
+  await click(button('Remove', confirmDialog) ?? null);
+  await vi.waitFor(() =>
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Team save failed',
+    ),
+  );
+  expect(mounted.container.querySelector('tbody')?.textContent).toContain('Mira');
+});
+
+it('rolls back a queued optimistic team change when an earlier plan PATCH fails', async () => {
+  const pending: ((response: Response) => void)[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === PLAN_PATH && init?.method === 'PATCH') {
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  vi.stubGlobal('fetch', fetch);
+  mounted = await mountForm(
+    <PlanEditor
+      project={{
+        ...project,
+        status: 'draft',
+        team: [
+          { userId: ID, projectRole: 'Manager', joinedOn: '2026-12-01' },
+          { userId: STAFF.id, projectRole: 'Engineer', joinedOn: '2026-12-01' },
+        ],
+      }}
+      mayWrite
+      people={PEOPLE}
+    />,
+  );
+  const name = field('name')!;
+  await fill(name, 'Updated name');
+  await act(() =>
+    Promise.resolve(name.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))),
+  );
+  expect(pending).toHaveLength(1);
+  await click(mounted.container.querySelector('[aria-label="Remove Mira"]'));
+  await click(button('Remove', lastDialog()) ?? null);
+  expect(mounted.container.querySelector('tbody')?.textContent).not.toContain('Mira');
+  await act(async () => {
+    pending.shift()!(Response.json({ error: { message: 'Plan save failed' } }, { status: 500 }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() =>
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Plan save failed',
+    ),
+  );
+  expect(pending).toHaveLength(0);
+  expect(mounted.container.querySelector('tbody')?.textContent).toContain('Mira');
 });

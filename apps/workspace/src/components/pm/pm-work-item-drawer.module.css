@@ -71,6 +71,11 @@
   justify-content: flex-end;
   border-top: var(--border-width-thin) solid var(--modal-border);
 }
+.saveStatus {
+  margin-inline-end: auto;
+  font-size: var(--font-size-body-small);
+  color: var(--text-secondary);
+}
 .row,
 .chips {
   flex-wrap: wrap;

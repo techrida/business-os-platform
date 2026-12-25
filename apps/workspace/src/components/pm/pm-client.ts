@@ -206,6 +206,20 @@ export function deleteWorkItemComment(projectId: string, workItemId: string, com
   );
 }
 
+export function listWorkItemDocuments(projectId: string, workItemId: string) {
+  return request<Awaited<ReturnType<typeof api.listWorkItemDocuments>>>(
+    projectId,
+    `work-items/${seg(workItemId)}/documents`,
+  );
+}
+
+export function listWorkItemRelations(projectId: string, workItemId: string) {
+  return request<Awaited<ReturnType<typeof api.listWorkItemRelations>>>(
+    projectId,
+    `work-items/${seg(workItemId)}/relations`,
+  );
+}
+
 export function listPmCycles(projectId: string) {
   return request<Awaited<ReturnType<typeof api.listPmCycles>>>(projectId, `cycles`);
 }

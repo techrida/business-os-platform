@@ -6,7 +6,12 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/pm/work-items/pm-work-items-activity.integration.test.ts
 import 'reflect-metadata';
 
-import { type Permission, type PmWorkItemDto, PmWorkItemDtoSchema } from '@bos/contracts';
+import {
+  type Permission,
+  type PmWorkItemDto,
+  DocumentVersionDtoSchema,
+  PmWorkItemDtoSchema,
+} from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { rebalanceSortOrders, SORT_ORDER_STEP } from '@bos/pm-core';
 import { Reflector } from '@nestjs/core';
@@ -21,6 +26,15 @@ import { CAN_KEY } from '../../../platform/authz/decorators';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db } from '../../../platform/db/db.module';
 import { systemActor, type TxScope, withTx } from '../../../platform/db/tx';
+import {
+  PM_WORK_ITEM_OWNER_TYPE,
+  PROJECT_SHARED_DOCUMENT_OWNER_TYPE,
+} from '../milestones/shared-documents/pm-document-owner.policies';
+import {
+  addPmDocumentVersion,
+  removePmDocument,
+  seedPmDocument,
+} from '../milestones/testing/pm-documents.seed';
 import { PM_RULE_DETAIL } from '../pm-errors';
 import {
   actAs,
@@ -76,6 +90,15 @@ const RelationSchema = z.strictObject({
   relationType: z.string(),
   createdBy: z.string().nullable(),
   createdAt: z.string(),
+});
+
+const WorkItemDocumentSchema = z.strictObject({
+  id: z.string(),
+  ownerType: z.string(),
+  ownerId: z.string(),
+  currentVersionId: z.string().nullable(),
+  createdAt: z.string(),
+  versions: z.array(DocumentVersionDtoSchema.strict()),
 });
 
 /** The project's PM. PMO grants so the PM role's assign grant is present; the user id is what makes them THE PM. */
@@ -211,6 +234,8 @@ describe('route metadata', () => {
       [activity.setRelation, 'pm.work_item.write'],
       [activity.removeRelation, 'pm.work_item.write'],
       [activity.listComments, 'pm.work_item.read'],
+      [activity.listDocuments, 'pm.work_item.read'],
+      [activity.listRelations, 'pm.work_item.read'],
       [activity.addComment, 'pm.work_item.progress'],
       [activity.deleteComment, 'pm.work_item.progress'],
       [views.list, 'pm.work_item.read'],
@@ -1115,5 +1140,122 @@ describe('(f) progress, relations and comments', () => {
       ),
     );
     expect(row.rows).toEqual([{ deleted: false }]);
+  });
+});
+
+describe('(g) work item document and relation reads', () => {
+  it('lists the item’s live documents with ordered versions and hides removed or foreign ones', async () => {
+    const pm = pmOf(a);
+    const item = await createItem(a, { name: 'Documented item' });
+    const other = await createItem(a, { name: 'Other documented item' });
+    const clean = await seedPmDocument(
+      db,
+      a.scope,
+      { ownerType: PM_WORK_ITEM_OWNER_TYPE, ownerId: item.id },
+      'clean',
+    );
+    const newest = await addPmDocumentVersion(db, a.scope, clean.documentId, 'quarantined');
+    const removed = await seedPmDocument(
+      db,
+      a.scope,
+      { ownerType: PM_WORK_ITEM_OWNER_TYPE, ownerId: item.id },
+      'clean',
+    );
+    await removePmDocument(db, a.scope, removed.documentId);
+    const otherItem = await seedPmDocument(
+      db,
+      a.scope,
+      { ownerType: PM_WORK_ITEM_OWNER_TYPE, ownerId: other.id },
+      'clean',
+    );
+    const projectFile = await seedPmDocument(
+      db,
+      a.scope,
+      { ownerType: PROJECT_SHARED_DOCUMENT_OWNER_TYPE, ownerId: a.projectId },
+      'clean',
+    );
+
+    const res = await api(pm).get(items(a, `/${item.id}/documents`));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const docs = z.array(WorkItemDocumentSchema).parse(res.body);
+    expect(docs.map((d) => d.id)).toEqual([clean.documentId]);
+    expect(docs[0]).toMatchObject({
+      id: clean.documentId,
+      ownerType: PM_WORK_ITEM_OWNER_TYPE,
+      ownerId: item.id,
+      currentVersionId: clean.versionId,
+    });
+    expect(docs[0]!.versions.map((v) => [v.id, v.version, v.status])).toEqual([
+      [clean.versionId, 1, 'clean'],
+      [newest, 2, 'quarantined'],
+    ]);
+    expect([otherItem.documentId, removed.documentId, projectFile.documentId]).not.toContain(
+      docs[0]!.id,
+    );
+    expect((await api(pm).get(items(a, `/${item.id}/documents`))).status).toBe(200);
+  });
+
+  it('lists the item’s relations oldest first and leaves reverse pairs out', async () => {
+    const pm = pmOf(a);
+    const item = await createItem(a, { name: 'Related item' });
+    const second = await createItem(a, { name: 'Second related item' });
+    const third = await createItem(a, { name: 'Third related item' });
+    const first = await api(pm)
+      .post(items(a, `/${item.id}/relations`))
+      .send({ relatedWorkItemId: second.id, relationType: 'blocked_by' });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const secondRelation = await api(pm)
+      .post(items(a, `/${item.id}/relations`))
+      .send({ relatedWorkItemId: third.id, relationType: 'relates_to' });
+    expect(secondRelation.status).toBe(200);
+    const reverse = await api(pm)
+      .post(items(a, `/${second.id}/relations`))
+      .send({ relatedWorkItemId: item.id, relationType: 'relates_to' });
+    expect(reverse.status).toBe(200);
+
+    const res = await api(pm).get(items(a, `/${item.id}/relations`));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const relations = z.array(RelationSchema).parse(res.body);
+    expect(relations.map((r) => r.relatedWorkItemId)).toEqual([second.id, third.id]);
+    expect(relations.map((r) => r.relationType)).toEqual(['blocked_by', 'relates_to']);
+    expect(relations.map((r) => r.id)).not.toContain(RelationSchema.parse(reverse.body).id);
+
+    const removed = await api(pm)
+      .delete(items(a, `/${item.id}/relations`))
+      .send({ relatedWorkItemId: second.id, relationType: 'blocked_by' });
+    expect(removed.status).toBe(204);
+    const after = await api(pm).get(items(a, `/${item.id}/relations`));
+    expect(
+      z
+        .array(RelationSchema)
+        .parse(after.body)
+        .map((r) => r.relatedWorkItemId),
+    ).toEqual([third.id]);
+  });
+
+  it('refuses document and relation reads off the team, off an unassigned item, another project and tenant', async () => {
+    const pm = pmOf(a);
+    const member = memberOf(a, 0);
+    const item = await createItem(a, {
+      name: 'Assigned item',
+      assigneeUserIds: [member.userId],
+    });
+    const hidden = await createItem(a, { name: 'Unassigned item' });
+
+    expect((await api(member).get(items(a, `/${item.id}/documents`))).status).toBe(200);
+    expect((await api(member).get(items(a, `/${item.id}/relations`))).status).toBe(200);
+    expect((await api(member).get(items(a, `/${hidden.id}/documents`))).status).toBe(404);
+    expect((await api(member).get(items(a, `/${hidden.id}/relations`))).status).toBe(404);
+
+    for (const who of [outsiderOf(a), memberOf(f, 0)]) {
+      expect((await api(who).get(items(a, `/${item.id}/documents`))).status).toBe(404);
+      expect((await api(who).get(items(a, `/${item.id}/relations`))).status).toBe(404);
+    }
+
+    const foreign = await seedPmProject(appPool, db, { name: 'Read foreign tenant' });
+    const foreignPm = pmOf(foreign);
+    expect((await api(foreignPm).get(items(a, `/${item.id}/documents`))).status).toBe(404);
+    expect((await api(foreignPm).get(items(a, `/${item.id}/relations`))).status).toBe(404);
+    expect((await api(pm).get(items(a, `/${item.id}/documents`))).status).toBe(200);
   });
 });

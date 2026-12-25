@@ -43,8 +43,8 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
     await page.getByLabel('Project Role').fill('Implementation');
     await fillDateField(page, 'Joined On', '2026-01-01');
     await page.getByRole('button', { name: 'Add Member', exact: true }).click();
-    await page.getByRole('button', { name: 'Save Plan & Team' }).click();
-    await expect(page.getByText('Plan saved', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Dev Sales', exact: true })).toBeVisible();
     await page.goto(url + '/milestones');
     await page.getByRole('button', { name: /New milestone/i }).click();
     await page.getByLabel('Title', { exact: true }).fill('Delivery acceptance');

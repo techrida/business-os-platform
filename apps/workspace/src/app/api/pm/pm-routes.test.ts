@@ -9,6 +9,8 @@ import * as work from './projects/[projectId]/work-items/route';
 import * as detail from './projects/[projectId]/work-items/[workItemId]/route';
 import * as move from './projects/[projectId]/work-items/[workItemId]/move/route';
 import * as assign from './projects/[projectId]/work-items/[workItemId]/assign/route';
+import * as relations from './projects/[projectId]/work-items/[workItemId]/relations/route';
+import * as workDocuments from './projects/[projectId]/work-items/[workItemId]/documents/route';
 import * as milestones from './projects/[projectId]/milestones/route';
 import * as shared from './projects/[projectId]/shared-documents/route';
 import * as revoke from './projects/[projectId]/shared-documents/[documentId]/route';
@@ -50,6 +52,8 @@ vi.mock('@/lib/api-pm', async (original) => {
     uploadPmDocument: vi.fn(),
     getPmDocument: vi.fn(),
     getWorkItem: vi.fn(),
+    listWorkItemRelations: vi.fn(),
+    listWorkItemDocuments: vi.fn(),
   };
 });
 const projectId = '11111111-1111-4111-8111-111111111111';
@@ -163,6 +167,40 @@ it('proxies list endpoints and preserves envelopes', async () => {
   expect(await (await portal.GET(request('GET'), params)).json()).toEqual({ items: [] });
   expect(await (await cycles.GET(request('GET'), params)).json()).toEqual([]);
   expect(await (await views.GET(request('GET'), params)).json()).toEqual([]);
+});
+
+it('proxies work-item document and relation reads', async () => {
+  const relation = {
+    id: workItemId,
+    workItemId,
+    relatedWorkItemId: projectId,
+    relationType: 'relates_to' as const,
+    createdBy: projectId,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  };
+  const file = {
+    documentId: workItemId,
+    versionId: projectId,
+    filename: 'file.pdf',
+    sizeBytes: 3,
+    declaredMime: 'application/pdf',
+    mimeType: 'application/pdf',
+    status: 'clean' as const,
+    scannedAt: '2026-12-01T00:00:00.000Z',
+  };
+  vi.mocked(pm.listWorkItemRelations).mockResolvedValue([relation]);
+  vi.mocked(pm.listWorkItemDocuments).mockResolvedValue([file]);
+  expect(await (await relations.GET(request('GET'), params)).json()).toEqual([relation]);
+  expect(pm.listWorkItemRelations).toHaveBeenCalledWith(session, projectId, workItemId);
+  expect(await (await workDocuments.GET(request('GET'), params)).json()).toEqual([file]);
+  expect(pm.listWorkItemDocuments).toHaveBeenCalledWith(session, projectId, workItemId);
+  expect(
+    (
+      await workDocuments.GET(request('GET'), {
+        params: Promise.resolve({ projectId: 'invalid', workItemId }),
+      })
+    ).status,
+  ).toBe(400);
 });
 it('publishes and revokes shared documents', async () => {
   const body = { documentId: workItemId, kind: 'deliverable' };
