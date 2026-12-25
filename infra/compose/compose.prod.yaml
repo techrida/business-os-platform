@@ -327,6 +327,9 @@ services:
       # Required in prod, for the same reason as the workspace key. A separate key and id: the apps never share one.
       SESSION_ENC_KEY: ${PORTAL_SESSION_ENC_KEY:?set PORTAL_SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
       SESSION_ENC_KEY_ID: ${PORTAL_SESSION_ENC_KEY_ID:?set PORTAL_SESSION_ENC_KEY_ID in .env (e.g. p1)}
+      # Internal docs app for the in-app Tutorial sidebar; degrades to no guides when docs is not running.
+      DOCS_INTERNAL_URL: ${DOCS_INTERNAL_URL:-http://docs:3005}
+      DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL:-https://${ENTRY_HOST:-bos.localhost}}
     # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
     env_file: !override
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
@@ -355,6 +358,9 @@ services:
       # Required in prod so a start without the session key fails instead of running with an empty one.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:?set SESSION_ENC_KEY in .env (32 random bytes, base64, from openssl rand -base64 32)}
       SESSION_ENC_KEY_ID: ${SESSION_ENC_KEY_ID:?set SESSION_ENC_KEY_ID in .env (e.g. k1)}
+      # Internal docs app for the in-app Tutorial sidebar; degrades to no guides when docs is not running.
+      DOCS_INTERNAL_URL: ${DOCS_INTERNAL_URL:-http://docs:3005}
+      DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL:-https://${ENTRY_HOST:-bos.localhost}}
     # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
     env_file: !override
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env

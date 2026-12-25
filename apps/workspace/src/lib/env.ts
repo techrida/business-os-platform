@@ -16,6 +16,10 @@ export interface WorkspaceEnv {
   OIDC_AUDIENCE: string;
   WORKSPACE_PUBLIC_URL: string;
   API_INTERNAL_URL: string;
+  /** Optional: the internal docs app URL for the Tutorial sidebar and media proxy. Unset hides the tutorial. */
+  DOCS_INTERNAL_URL?: string | undefined;
+  /** Optional: the public docs app URL for "Full docs" links inside the Tutorial sidebar. */
+  DOCS_PUBLIC_URL?: string | undefined;
   VALKEY_URL: string;
   /** AES-256-GCM key for session records at rest: base64 of exactly 32 bytes. */
   SESSION_ENC_KEY: string;
@@ -91,6 +95,11 @@ export function isLocalhostUrl(value: string): boolean {
   }
 }
 
+const optionalHttpUrl = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  httpUrl.optional(),
+);
+
 const EnvSchema = z
   .object({
     OIDC_ISSUER: httpsUrl,
@@ -102,6 +111,9 @@ const EnvSchema = z
     WORKSPACE_PUBLIC_URL: httpsUrl,
     /** Container-to-container URL of the API, so plain http is allowed. */
     API_INTERNAL_URL: httpUrl,
+    /** Optional docs app (apps/docs) for the in-app tutorial; absent, blank, or invalid degrades to no guides. */
+    DOCS_INTERNAL_URL: optionalHttpUrl,
+    DOCS_PUBLIC_URL: optionalHttpUrl,
     VALKEY_URL: redisUrl,
     SESSION_ENC_KEY: encryptionKey,
     SESSION_ENC_KEY_ID: keyId.default('k1'),
