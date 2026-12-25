@@ -6,17 +6,21 @@ import {
   PARTY_IMPORT_REQUIRED,
   type PartyImportDetail,
   type PartyImportKind,
-  type PartyImportResolution,
-  type PartyImportRow,
-  type PartyImportRowStatus,
-  type PartyKind,
-  type PartyNearMatchReason,
-  type PartyType,
   type Permission,
 } from '@bos/contracts';
 import writeXlsxFile from 'write-excel-file/node';
 
 import { csvDocument } from '@/lib/csv';
+
+import { STATUS_LABEL } from './import-labels';
+export {
+  choiceValue,
+  NEAR_MATCH_REASON_LABELS,
+  PARTY_KIND_LABELS,
+  PARTY_TYPE_LABELS,
+  RESOLUTION_LABELS,
+  STATUS_LABEL,
+} from './import-labels';
 
 /**
  * The one master party import screen: one 19-column schema (A:S) covers customers, vendors and partners in
@@ -86,43 +90,6 @@ export async function templateXlsx(): Promise<Buffer> {
 export const requiredColumns = (): readonly string[] => PARTY_IMPORT_REQUIRED;
 export const templateColumns = (): readonly string[] => PARTY_IMPORT_COLUMNS;
 export const exampleRow = (): readonly string[] => PARTY_IMPORT_EXAMPLE;
-
-export const STATUS_LABEL: Record<PartyImportRowStatus, string> = {
-  valid: 'Ready to import',
-  created: 'Created',
-  duplicate: 'Already exists',
-  error: 'Needs fixing',
-};
-
-export const PARTY_TYPE_LABELS: Record<PartyType, string> = {
-  customer: 'Customer',
-  vendor: 'Vendor',
-  partner: 'Partner',
-};
-
-export const PARTY_KIND_LABELS: Record<PartyKind, string> = {
-  company: 'Company',
-  proprietor: 'Proprietor',
-  foreign: 'Foreign',
-};
-
-export const NEAR_MATCH_REASON_LABELS: Record<PartyNearMatchReason, string> = {
-  same_pan: 'Same PAN/VAT',
-  same_email_domain: 'Same email domain',
-  similar_name: 'Similar name',
-};
-
-export const RESOLUTION_LABELS: Record<PartyImportResolution, string> = {
-  new: 'Create a new organization',
-  attach: 'Attach this role and its contacts to the existing organization',
-};
-
-/** The value of a row's Q-7 choice control: `new` or `attach:<partyId>`. */
-export function choiceValue(row: Pick<PartyImportRow, 'resolution' | 'targetPartyId'>): string {
-  return row.resolution === 'attach' && row.targetPartyId !== undefined
-    ? `attach:${row.targetPartyId}`
-    : 'new';
-}
 
 /** The error report: one row per line that is not valid or created, with its problems, for the person to fix and re-upload. */
 export function errorReportCsv(detail: PartyImportDetail): string {

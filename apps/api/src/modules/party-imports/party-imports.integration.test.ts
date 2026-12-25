@@ -711,6 +711,50 @@ describe('existing organizations, roles and contacts', () => {
 // ---------------------------------------------------------------------------------------------- Q-7 near matches
 
 describe('Q-7 near matches and row resolution', () => {
+  it('propagates a near-match choice across same-org siblings including Ltd/Limited and PAN/blank-PAN rows', async () => {
+    as('founder');
+    const tag = uniq();
+    const existing = await createExistingParty({
+      legalName: `Shared Sibling Existing ${tag}`,
+      roles: ['customer'],
+      panVatNo: newPan(),
+      contact: contactOf({
+        fullName: 'Seed Contact',
+        emails: [{ email: `seed-${tag}@sibling.example`, label: 'work', isPrimary: true }],
+      }),
+    });
+    const file = csv(
+      {
+        party_type: 'customer',
+        legal_name: `Apex Group ${tag} Pvt. Ltd.`,
+        contact_name: 'First Sibling',
+        contact_emails: `first-${tag}@gmail.com`,
+      },
+      {
+        party_type: 'vendor',
+        legal_name: `Apex Group ${tag} Private Limited`,
+        pan_vat_no: newPan(),
+        contact_name: 'Second Sibling',
+        contact_emails: `second-${tag}@sibling.example`,
+      },
+    );
+    const preview = detailOf((await upload(file)).body);
+    expect(preview.rows[0]!.groupLine).toBe(2);
+    expect(preview.rows[1]!.groupLine).toBe(2);
+    expect(preview.rows[0]!.nearMatches ?? []).toEqual([]);
+    expect(preview.rows[1]!.nearMatches).toEqual([
+      expect.objectContaining({ partyId: existing.id, reason: 'same_email_domain' }),
+    ]);
+
+    const resolved = await request(baseUrl)
+      .post(`/v1/imports/${preview.id}/resolution`)
+      .send({ line: 3, resolution: 'attach', targetPartyId: existing.id });
+    expect(resolved.status).toBe(200);
+    const updatedRows = detailOf(resolved.body).rows;
+    expect(updatedRows[0]).toMatchObject({ resolution: 'attach', targetPartyId: existing.id });
+    expect(updatedRows[1]).toMatchObject({ resolution: 'attach', targetPartyId: existing.id });
+  });
+
   it('surfaces nearMatches in preview, persists attach/new choices and attaches role/contacts without merging UUIDs', async () => {
     as('founder');
     const tag = uniq();
@@ -749,6 +793,13 @@ describe('Q-7 near matches and row resolution', () => {
     expect(preview.rows[0]!.nearMatches).toEqual([
       expect.objectContaining({ partyId: existing.id, reason: 'same_email_domain' }),
     ]);
+    expect(preview.rows[0]!.groupLine).toBe(2);
+    expect(preview.rows[1]!.groupLine).toBe(3);
+    expect(preview.rows[0]!.fields).toMatchObject({
+      party_type: 'vendor',
+      contact_name: 'Ram Karki',
+    });
+    expect(Object.keys(preview.rows[0]!.fields ?? {}).some((k) => k.startsWith('__'))).toBe(false);
     expect(preview.rows[1]!.nearMatches ?? []).toEqual([]);
     expect(preview.rows[1]!.resolution).toBeUndefined();
 
@@ -779,6 +830,7 @@ describe('Q-7 near matches and row resolution', () => {
       resolution: 'attach',
       targetPartyId: existing.id,
     });
+    expect(detailOf(resolved.body).rows[1]!.resolution).toBeUndefined();
     const read = detailOf((await request(baseUrl).get(`/v1/imports/${preview.id}`)).body);
     expect(read.rows[0]).toMatchObject({ resolution: 'attach', targetPartyId: existing.id });
 
