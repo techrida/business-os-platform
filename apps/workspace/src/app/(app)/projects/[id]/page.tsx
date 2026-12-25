@@ -99,7 +99,7 @@ export default async function ProjectOverview({ params }: { params: Promise<{ id
           today={kathmanduToday()}
         />
       )}
-      <PlanEditor key={project.version} project={project} mayWrite={write} people={people ?? []} />
+      <PlanEditor key={project.id} project={project} mayWrite={write} people={people ?? []} />
       <RecordComments subjectType="project" subjectId={id} />
     </div>
   );
