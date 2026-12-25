@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 
 import { Can } from '../../../platform/authz/decorators';
+import type { DocumentDto } from '../../../platform/documents/documents.service';
 import { parseOr400 } from '../../approvals/approvals.controller';
 import {
   PmWorkItemActivityService,
@@ -108,6 +109,31 @@ export class PmWorkItemActivityController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PmWorkItemCommentDto[]> {
     return this.activity.listComments(projectId, id);
+  }
+
+  /**
+   * 200 with the live documents attached to the item and their versions. Whoever may read the item; 404 for an item
+   * the caller may not see.
+   */
+  @Get(':id/documents')
+  @Can('pm.work_item.read')
+  listDocuments(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<DocumentDto[]> {
+    return this.activity.listDocuments(projectId, id);
+  }
+
+  /**
+   * 200 with the item's relations, oldest first. Whoever may read the item; 404 for an item the caller may not see.
+   */
+  @Get(':id/relations')
+  @Can('pm.work_item.read')
+  listRelations(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PmWorkItemRelationDto[]> {
+    return this.activity.listRelations(projectId, id);
   }
 
   /** 201 with the comment. The PM, writers and the item's assignees (403 otherwise). */

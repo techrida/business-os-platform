@@ -198,6 +198,10 @@ async function mount(data = board(), initialQuery = '') {
   fetchMock.mockImplementation((input) => {
     const url = requestUrl(input);
     if (url.endsWith('/comments')) return Promise.resolve(Response.json([]));
+    if (url.includes('/work-items/') && url.endsWith('/documents'))
+      return Promise.resolve(Response.json([]));
+    if (url.includes('/work-items/') && url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
     if (url.startsWith(workPath + '?') || url === workPath)
       return Promise.resolve(Response.json(data.workItems));
     return Promise.reject(new Error('Unexpected request: ' + url));
@@ -966,7 +970,15 @@ it('requires confirmation to delete your comment and leaves another author’s c
       updatedAt: timestamp,
     },
   ];
-  fetchMock.mockResolvedValueOnce(Response.json(comments));
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'DELETE' && url === workPath + '/draft/comments/mine')
+      return Promise.resolve(new Response(null, { status: 204 }));
+    if (url === workPath + '/draft/comments') return Promise.resolve(Response.json(comments));
+    if (url.includes('/work-items/') && (url.endsWith('/documents') || url.endsWith('/relations')))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
   const drawer = await openDrawer();
   const rows = [...drawer.querySelectorAll('article')];
   expect(rows).toHaveLength(2);
@@ -980,12 +992,12 @@ it('requires confirmation to delete your comment and leaves another author’s c
     ...document.querySelectorAll<HTMLElement>('[role="dialog"],[role="alertdialog"]'),
   ].find((dialog) => dialog !== drawer)!;
   expect(confirm.textContent).toContain('Delete comment?');
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([workPath + '/draft/comments']);
-  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  expect(
+    fetchMock.mock.calls.filter(([url]) => requestUrl(url) === workPath + '/draft/comments'),
+  ).toHaveLength(1);
   await click(button('Delete comment', confirm));
-  const [url, init] = fetchMock.mock.calls[1]!;
-  expect(url).toBe(workPath + '/draft/comments/mine');
-  expect(init?.method).toBe('DELETE');
+  const deleteCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;
+  expect(deleteCall[0]).toBe(workPath + '/draft/comments/mine');
   expect(drawer.textContent).not.toContain('Review on Tuesday');
   expect(drawer.textContent).toContain('Check the dates');
 });
@@ -1003,84 +1015,399 @@ it.each([
     await mount(data);
     const drawer = await openDrawer();
     expect(button('To do', drawer).disabled).toBe(!editable);
-    expect(drawer.textContent?.includes('Save description')).toBe(editable);
+    expect(
+      Boolean(drawer.querySelector('[contenteditable="true"][aria-label="Description"]')),
+    ).toBe(editable);
     expect(drawer.textContent?.includes('Add comment')).toBe(editable);
   },
 );
 
-it('keeps the original edit version and unsaved title until a drawer conflict is resolved', async () => {
+function controlByLabel(labelText: string, root: ParentNode): HTMLElement {
+  const label = [...root.querySelectorAll('label')].find(
+    (element) => element.textContent?.trim() === labelText,
+  );
+  const id = label?.getAttribute('for');
+  const control = id ? document.getElementById(id) : null;
+  if (!control) throw new Error('Missing control labelled ' + labelText);
+  return control;
+}
+
+async function pickOption(root: ParentNode, labelText: string, optionText: string) {
+  await click(controlByLabel(labelText, root));
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (element) => element.textContent?.trim() === optionText,
+  );
+  await click(option ?? null);
+}
+
+function blur(element: Element) {
+  return act(() =>
+    Promise.resolve(element.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))),
+  );
+}
+
+it('hydrates attachments and relations with loading, error and retry', async () => {
+  const data = board();
+  await mount(data);
+  const itemPath = `${workPath}/draft`;
+  let resolveDocuments!: (response: Response) => void;
+  let rejectRelations!: (error: Error) => void;
+  fetchMock.mockImplementation((input) => {
+    const url = requestUrl(input);
+    if (url.endsWith('/comments')) return Promise.resolve(Response.json([]));
+    if (url === itemPath + '/documents')
+      return new Promise<Response>((resolve) => {
+        resolveDocuments = resolve;
+      });
+    if (url === itemPath + '/relations')
+      return new Promise<Response>((_, reject) => {
+        rejectRelations = reject;
+      });
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const drawer = await openDrawer();
+  expect(drawer.textContent).toContain('Loading attachments…');
+  expect(drawer.textContent).toContain('Loading relations…');
+  const file = {
+    documentId: '00000000-0000-4000-8000-000000000011',
+    versionId: '00000000-0000-4000-8000-000000000012',
+    filename: 'Spec.pdf',
+    sizeBytes: 12,
+    declaredMime: 'application/pdf',
+    mimeType: 'application/pdf',
+    status: 'clean' as const,
+    scannedAt: timestamp,
+  };
+  await act(async () => {
+    resolveDocuments(Response.json([file]));
+    await Promise.resolve();
+  });
+  expect(drawer.textContent).not.toContain('Loading attachments…');
+  expect(drawer.textContent).toContain('Spec.pdf');
+  await act(async () => {
+    rejectRelations(new Error('Relations unavailable'));
+    await Promise.resolve();
+  });
+  expect(drawer.textContent).toContain('Relations unavailable');
+  const relation = {
+    id: 'rel-1',
+    workItemId: 'draft',
+    relatedWorkItemId: 'first',
+    relationType: 'blocked_by' as const,
+    createdBy: 'owner',
+    createdAt: timestamp,
+  };
+  fetchMock.mockImplementation((input) => {
+    const url = requestUrl(input);
+    if (url.endsWith('/comments')) return Promise.resolve(Response.json([]));
+    if (url === itemPath + '/documents') return Promise.resolve(Response.json([file]));
+    if (url === itemPath + '/relations') return Promise.resolve(Response.json([relation]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const relationsSection = [...drawer.querySelectorAll('section')].find(
+    (section) => section.querySelector('h3')?.textContent === 'Relations',
+  )!;
+  await click(button('Retry', relationsSection));
+  await vi.waitFor(() =>
+    expect(relationsSection.textContent).toContain('blocked by · Check draft'),
+  );
+});
+
+it('auto-saves discrete controls and serializes queued saves with the latest version', async () => {
+  const data = board();
+  const original = data.workItems[0]!;
+  await mount(data);
+  const pending: ((response: Response) => void)[] = [];
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      bodies.push(jsonBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const drawer = await openDrawer();
+  await pickOption(drawer, 'Priority', 'High');
+  expect(pending).toHaveLength(1);
+  expect(bodies).toEqual([{ expectedVersion: original.version, priority: 'high' }]);
+  await pickOption(drawer, 'State', 'Review');
+  expect(pending).toHaveLength(1);
+  await act(async () => {
+    pending.shift()!(
+      Response.json({ ...original, priority: 'high', version: original.version + 1 }),
+    );
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(pending).toHaveLength(1));
+  expect(bodies).toEqual([
+    { expectedVersion: original.version, priority: 'high' },
+    { expectedVersion: original.version + 1, stateId: reviewId },
+  ]);
+  await act(async () => {
+    pending.shift()!(
+      Response.json({
+        ...original,
+        priority: 'high',
+        stateId: reviewId,
+        version: original.version + 2,
+      }),
+    );
+    await Promise.resolve();
+  });
+  expect(drawer.textContent).toContain('Saved');
+});
+
+it('auto-saves text on blur and after the debounce, skipping an empty name', async () => {
   const data = board();
   const original = data.workItems[0]!;
   await mount(data);
   const drawer = await openDrawer();
+  let version = original.version;
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      const body = jsonBody(init) as Record<string, unknown> & { expectedVersion: number };
+      bodies.push(body);
+      const { expectedVersion: _expected, ...patch } = body;
+      version += 1;
+      return Promise.resolve(Response.json({ ...original, ...patch, version }));
+    }
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const title = drawer.querySelector<HTMLInputElement>('[aria-label="Work item title"]')!;
+  await fill(title, '');
+  await blur(title);
+  expect(bodies).toHaveLength(0);
+  await fill(title, 'Renamed item');
+  expect(bodies).toHaveLength(0);
+  await blur(title);
+  expect(bodies).toEqual([{ expectedVersion: original.version, name: 'Renamed item' }]);
+  await fill(title, 'Debounced item');
+  expect(bodies).toHaveLength(1);
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 650)));
+  expect(bodies).toEqual([
+    { expectedVersion: original.version, name: 'Renamed item' },
+    { expectedVersion: original.version + 1, name: 'Debounced item' },
+  ]);
+  const estimate = controlByLabel('Estimate hours', drawer);
+  await fill(estimate, '12.5');
+  await blur(estimate);
+  expect(bodies[2]).toEqual({ expectedVersion: original.version + 2, estimateHours: '12.5' });
+});
+
+it('stops queued autosaves on a conflict and discards edits against the latest item', async () => {
+  const data = board();
+  const original = data.workItems[0]!;
+  const latest = { ...original, name: 'Latest title', version: original.version + 1 };
+  await mount(data);
+  const pending: ((response: Response) => void)[] = [];
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      bodies.push(jsonBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    if (url === workPath && (!init?.method || init.method === 'GET'))
+      return Promise.resolve(Response.json([latest]));
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const drawer = await openDrawer();
   const title = drawer.querySelector<HTMLInputElement>('[aria-label="Work item title"]')!;
   await fill(title, 'Unsaved title');
-
-  const assigned = { ...original, assigneeUserIds: [], version: original.version + 1 };
-  fetchMock.mockResolvedValueOnce(Response.json(assigned));
-  await click(drawer.querySelector('[aria-label="Remove Rina"]'));
-  fetchMock.mockClear();
-
-  const latest = { ...assigned, name: 'Latest title', version: assigned.version + 1 };
-  fetchMock.mockResolvedValueOnce(Response.json({ message: 'Version conflict' }, { status: 409 }));
-  fetchMock.mockResolvedValueOnce(Response.json([latest]));
-  await click(button('Save changes', drawer));
-
-  expect(jsonBody(fetchMock.mock.calls[0]![1])).toEqual({
-    name: 'Unsaved title',
-    expectedVersion: original.version,
+  await blur(title);
+  expect(bodies).toEqual([{ expectedVersion: original.version, name: 'Unsaved title' }]);
+  await pickOption(drawer, 'Priority', 'High');
+  expect(bodies).toHaveLength(1);
+  await act(async () => {
+    pending.shift()!(Response.json({ error: { message: 'Version conflict' } }, { status: 409 }));
+    await Promise.resolve();
   });
-  expect(fetchMock.mock.calls[1]?.[0]).toBe(workPath);
-  expect(title.value).toBe('Unsaved title');
-  expect(drawer.querySelector('[role="alert"]')?.textContent).toContain(
-    'This work item was updated elsewhere. Review the latest values, or discard your unsaved edits.',
+  await vi.waitFor(() =>
+    expect(drawer.querySelector('[role="alert"]')?.textContent).toContain(
+      'This work item was updated elsewhere. Review the latest values, or discard your unsaved edits.',
+    ),
   );
+  expect(bodies).toHaveLength(1);
+  expect(title.value).toBe('Unsaved title');
   await click(button('Discard unsaved edits', drawer));
   expect(title.value).toBe('Latest title');
   expect(drawer.querySelector('[role="alert"]')).toBeNull();
 });
 
-it('keeps the description edit version and retries against the latest version only after confirmation', async () => {
+it('retries kept edits against the latest version after a conflict', async () => {
   const data = board();
   const original = data.workItems[0]!;
+  const latest = { ...original, name: 'Latest title', version: original.version + 1 };
+  await mount(data);
+  const pending: ((response: Response) => void)[] = [];
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      bodies.push(jsonBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    if (url === workPath && (!init?.method || init.method === 'GET'))
+      return Promise.resolve(Response.json([latest]));
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const drawer = await openDrawer();
+  const title = drawer.querySelector<HTMLInputElement>('[aria-label="Work item title"]')!;
+  await fill(title, 'Unsaved title');
+  await blur(title);
+  await act(async () => {
+    pending.shift()!(Response.json({ error: { message: 'Version conflict' } }, { status: 409 }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() =>
+    expect(drawer.querySelector('[role="alert"]')?.textContent).toContain(
+      'This work item was updated elsewhere.',
+    ),
+  );
+  await click(button('Keep edits against latest version', drawer));
+  await vi.waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toEqual({ expectedVersion: latest.version, name: 'Unsaved title' });
+  await act(async () => {
+    pending.shift()!(
+      Response.json({ ...latest, name: 'Unsaved title', version: latest.version + 1 }),
+    );
+    await Promise.resolve();
+  });
+  expect(title.value).toBe('Unsaved title');
+  expect(drawer.textContent).toContain('Saved');
+});
+
+it('auto-saves the description and retries kept edits against the latest version', async () => {
+  const data = board();
+  const original = data.workItems[0]!;
+  const latest = {
+    ...original,
+    descriptionHtml: '<p>Server revision</p>',
+    version: original.version + 1,
+  };
   await mount(data);
   const drawer = await openDrawer();
   const editor = drawer.querySelector<HTMLElement>(
     '[contenteditable="true"][aria-label="Description"]',
   )!;
+  const pending: ((response: Response) => void)[] = [];
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      bodies.push(jsonBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    if (url === workPath && (!init?.method || init.method === 'GET'))
+      return Promise.resolve(Response.json([latest]));
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
   await act(async () => {
     editor.querySelector('p')!.textContent = 'Description draft';
     await Promise.resolve();
   });
-
-  const assigned = { ...original, assigneeUserIds: [], version: original.version + 1 };
-  fetchMock.mockResolvedValueOnce(Response.json(assigned));
-  await click(drawer.querySelector('[aria-label="Remove Rina"]'));
-  fetchMock.mockClear();
-  const latest = {
-    ...assigned,
-    descriptionHtml: '<p>Server revision</p>',
-    version: assigned.version + 1,
-  };
-  fetchMock.mockResolvedValueOnce(Response.json({ message: 'Version conflict' }, { status: 409 }));
-  fetchMock.mockResolvedValueOnce(Response.json([latest]));
-  await click(button('Save description', drawer));
-
+  await act(async () => {
+    editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await Promise.resolve();
+  });
   const descriptionHtml = '<p>Description draft</p>';
-  expect(jsonBody(fetchMock.mock.calls[0]![1])).toEqual({
-    descriptionHtml,
-    expectedVersion: original.version,
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toEqual({ expectedVersion: original.version, descriptionHtml });
+  await act(async () => {
+    pending.shift()!(Response.json({ error: { message: 'Version conflict' } }, { status: 409 }));
+    await Promise.resolve();
   });
-  expect(editor.textContent).toBe('Description draft');
-  expect(button('Save description', drawer).disabled).toBe(true);
-  await click(button('Keep edits against latest version', drawer));
-  fetchMock.mockClear();
-  fetchMock.mockResolvedValueOnce(
-    Response.json({ ...latest, descriptionHtml, version: latest.version + 1 }),
+  await vi.waitFor(() =>
+    expect(drawer.querySelector('[role="alert"]')?.textContent).toContain(
+      'This work item was updated elsewhere.',
+    ),
   );
-  await click(button('Save description', drawer));
-  expect(jsonBody(fetchMock.mock.calls[0]![1])).toEqual({
-    descriptionHtml,
-    expectedVersion: latest.version,
+  expect(editor.textContent).toBe('Description draft');
+  await click(button('Keep edits against latest version', drawer));
+  await vi.waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toEqual({ expectedVersion: latest.version, descriptionHtml });
+  await act(async () => {
+    pending.shift()!(Response.json({ ...latest, descriptionHtml, version: latest.version + 1 }));
+    await Promise.resolve();
   });
+});
+
+it('sends a revert PATCH when a field is changed back while the first PATCH is in flight', async () => {
+  const data = board();
+  const original = { ...data.workItems[0]!, priority: 'low' as const };
+  data.workItems[0] = original;
+  await mount(data);
+  const pending: ((response: Response) => void)[] = [];
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      bodies.push(jsonBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const drawer = await openDrawer();
+  await pickOption(drawer, 'Priority', 'High');
+  await pickOption(drawer, 'Priority', 'Low');
+  await act(async () => {
+    pending.shift()!(
+      Response.json({ ...original, priority: 'high', version: original.version + 1 }),
+    );
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies).toEqual([
+    { expectedVersion: original.version, priority: 'high' },
+    { expectedVersion: original.version + 1, priority: 'low' },
+  ]);
+  await act(async () => {
+    pending.shift()!(
+      Response.json({ ...original, priority: 'low', version: original.version + 2 }),
+    );
+    await Promise.resolve();
+  });
+  expect(drawer.textContent).toContain('Saved');
+});
+
+it('stops the autosave queue on a non-409 error so a later queued PATCH cannot mask it', async () => {
+  const data = board();
+  await mount(data);
+  const pending: ((response: Response) => void)[] = [];
+  const bodies: unknown[] = [];
+  fetchMock.mockImplementation((input, init) => {
+    const url = requestUrl(input);
+    if (init?.method === 'PATCH' && url === `${workPath}/draft`) {
+      bodies.push(jsonBody(init));
+      return new Promise<Response>((resolve) => pending.push(resolve));
+    }
+    if (url.endsWith('/comments') || url.endsWith('/documents') || url.endsWith('/relations'))
+      return Promise.resolve(Response.json([]));
+    return Promise.reject(new Error('Unexpected request: ' + url));
+  });
+  const drawer = await openDrawer();
+  await pickOption(drawer, 'Priority', 'High');
+  await pickOption(drawer, 'State', 'Review');
+  await act(async () => {
+    pending.shift()!(Response.json({ error: { message: 'Server exploded' } }, { status: 500 }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(drawer.textContent).toContain('Server exploded'));
+  expect(bodies).toHaveLength(1);
+  expect(drawer.textContent).not.toContain('Saved');
 });

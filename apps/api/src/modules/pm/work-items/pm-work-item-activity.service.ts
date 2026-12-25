@@ -16,6 +16,8 @@
 // - A view read returns the items in sort order like the list; the view's display filters are the client's.
 import type { PmRelationType, PmWorkItemDto } from '@bos/contracts';
 import {
+  documents,
+  documentVersions,
   pmSavedViews,
   pmWorkItemComments,
   pmWorkItemRelations,
@@ -24,11 +26,13 @@ import {
 } from '@bos/db';
 import { SORT_ORDER_STEP, sortOrderAfter, sortOrderBetween } from '@bos/pm-core';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
 
 import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { READ_ONLY, type TxScope, withTx } from '../../../platform/db/tx';
+import { type DocumentDto, toVersionDto } from '../../../platform/documents/documents.service';
+import { PM_WORK_ITEM_OWNER_TYPE } from '../milestones/shared-documents/pm-document-owner.policies';
 import {
   assertCanMoveWorkItem,
   assertProjectEditable,
@@ -113,6 +117,8 @@ function escapeHtml(text: string): string {
 
 type RelationRow = typeof pmWorkItemRelations.$inferSelect;
 type CommentRow = typeof pmWorkItemComments.$inferSelect;
+type DocumentRow = typeof documents.$inferSelect;
+type VersionRow = typeof documentVersions.$inferSelect;
 
 function relationDto(row: RelationRow): PmWorkItemRelationDto {
   return {
@@ -133,6 +139,17 @@ function commentDto(row: CommentRow): PmWorkItemCommentDto {
     commentHtml: row.commentHtml,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function documentDto(row: DocumentRow, versions: readonly VersionRow[]): DocumentDto {
+  return {
+    id: row.id,
+    ownerType: row.ownerType,
+    ownerId: row.ownerId,
+    currentVersionId: row.currentVersionId,
+    createdAt: row.createdAt.toISOString(),
+    versions: versions.map(toVersionDto),
   };
 }
 
@@ -412,6 +429,96 @@ export class PmWorkItemActivityService {
         .returning({ id: pmWorkItemRelations.id });
       if (deleted.length === 0) throw notFound('Relation');
     });
+  }
+
+  /** Relations of the item, oldest first, to whoever may read it (workItemReadFilter); 404 otherwise. */
+  async listRelations(projectId: string, workItemId: string): Promise<PmWorkItemRelationDto[]> {
+    const { scope, actor } = this.caller.tx();
+    const principal = this.caller.principal();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const project = await this.items.loadReachableProject(tx, scope, principal, projectId);
+        const item = await this.loadWorkItem(
+          tx,
+          scope,
+          projectId,
+          workItemId,
+          workItemReadFilter(principal, project),
+        );
+        const rows = await tx
+          .select()
+          .from(pmWorkItemRelations)
+          .where(
+            scoped(scope).where(pmWorkItemRelations, eq(pmWorkItemRelations.workItemId, item.id)),
+          )
+          .orderBy(asc(pmWorkItemRelations.createdAt), asc(pmWorkItemRelations.id));
+        return rows.map(relationDto);
+      },
+      READ_ONLY,
+    );
+  }
+
+  /**
+   * Live documents attached to the item with their versions, oldest first, to whoever may read the item
+   * (workItemReadFilter); 404 otherwise.
+   */
+  async listDocuments(projectId: string, workItemId: string): Promise<DocumentDto[]> {
+    const { scope, actor } = this.caller.tx();
+    const principal = this.caller.principal();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const project = await this.items.loadReachableProject(tx, scope, principal, projectId);
+        const item = await this.loadWorkItem(
+          tx,
+          scope,
+          projectId,
+          workItemId,
+          workItemReadFilter(principal, project),
+        );
+        const rows = await tx
+          .select()
+          .from(documents)
+          .where(
+            scoped(scope).where(
+              documents,
+              and(
+                eq(documents.ownerType, PM_WORK_ITEM_OWNER_TYPE),
+                eq(documents.ownerId, item.id),
+                isNull(documents.removedAt),
+              ),
+            ),
+          )
+          .orderBy(asc(documents.createdAt), asc(documents.id));
+        if (rows.length === 0) return [];
+        const versions = await tx
+          .select()
+          .from(documentVersions)
+          .where(
+            scoped(scope).where(
+              documentVersions,
+              inArray(
+                documentVersions.documentId,
+                rows.map((row) => row.id),
+              ),
+            ),
+          )
+          .orderBy(asc(documentVersions.version));
+        const byDocument = new Map<string, VersionRow[]>();
+        for (const version of versions) {
+          const list = byDocument.get(version.documentId) ?? [];
+          list.push(version);
+          byDocument.set(version.documentId, list);
+        }
+        return rows.map((row) => documentDto(row, byDocument.get(row.id) ?? []));
+      },
+      READ_ONLY,
+    );
   }
 
   /**

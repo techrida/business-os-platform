@@ -373,6 +373,14 @@ export function listWorkItemComments(session: Session, projectId: string, workIt
   );
 }
 
+export function listWorkItemRelations(session: Session, projectId: string, workItemId: string) {
+  return call(
+    session,
+    `${projectPath(projectId)}/work-items/${seg(workItemId)}/relations`,
+    z.array(PmWorkItemRelationDtoSchema),
+  );
+}
+
 export function addWorkItemComment(
   session: Session,
   projectId: string,
@@ -721,4 +729,20 @@ export async function hydrateSharedDocuments(
       }
     }),
   );
+}
+
+export async function listWorkItemDocuments(
+  session: Session,
+  projectId: string,
+  workItemId: string,
+) {
+  const documents = await call(
+    session,
+    `${projectPath(projectId)}/work-items/${seg(workItemId)}/documents`,
+    z.array(PmDocumentSchema),
+  );
+  return documents.flatMap((document) => {
+    const file = latestPmFile(document);
+    return file === null ? [] : [file];
+  });
 }
