@@ -64,8 +64,8 @@
 	import site_tls
 
 	# MCP OAuth discovery and streamable endpoint. MCP clients find metadata at the entry host's
-	# /.well-known/* and call /api/mcp; both rewrite to the API's /v1/mcp routes.
-	@mcp_well_known path /.well-known/*
+	# /.well-known/oauth-* and call /api/mcp; both rewrite to the API's /v1/mcp routes.
+	@mcp_well_known path /.well-known/oauth-protected-resource /.well-known/oauth-authorization-server
 	handle @mcp_well_known {
 		route {
 			uri strip_prefix /.well-known

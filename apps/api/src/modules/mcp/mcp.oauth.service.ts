@@ -302,36 +302,62 @@ export class McpOAuthService {
     };
   }
 
-  /** Validate the client's authorization request and redirect to ZITADEL. */
+  /** Validate the client's authorization request (or start browser-only sign-in) and redirect to ZITADEL. */
   async authorize(query: Record<string, unknown>): Promise<{ redirectUrl: string }> {
-    const clientId = nonEmptyString(query.client_id, 200);
-    if (clientId === undefined) throw invalidRequest('client_id is required');
-    const redirectUri = nonEmptyString(query.redirect_uri, 2048);
-    if (redirectUri === undefined) throw invalidRequest('redirect_uri is required');
-    const internal = this.isInternalCallback(redirectUri);
-    const client = await this.store.get<RegisteredClientRecord>(`${CLIENT_PREFIX}${clientId}`);
-    if (client === undefined) {
-      throw new McpOAuthError(400, 'invalid_client', 'Unknown client_id');
-    }
-    if (!internal && !client.redirectUris.includes(redirectUri)) {
-      throw new McpOAuthError(
-        400,
-        'invalid_request',
-        'redirect_uri is not registered for this client',
+    const isBrowserOnly =
+      Object.keys(query).length === 0 ||
+      (query.mode === 'browser' &&
+        query.client_id === undefined &&
+        query.redirect_uri === undefined &&
+        query.code_challenge === undefined);
+
+    let clientId: string;
+    let redirectUri: string;
+    let codeChallenge: string;
+    let state: string;
+
+    if (isBrowserOnly) {
+      clientId = 'browser-only';
+      redirectUri = this.internalCallback;
+      codeChallenge = createPkcePair().challenge;
+      state = randomToken(16);
+    } else {
+      const parsedClientId = nonEmptyString(query.client_id, 200);
+      if (parsedClientId === undefined) throw invalidRequest('client_id is required');
+      const parsedRedirectUri = nonEmptyString(query.redirect_uri, 2048);
+      if (parsedRedirectUri === undefined) throw invalidRequest('redirect_uri is required');
+      const internal = this.isInternalCallback(parsedRedirectUri);
+      const client = await this.store.get<RegisteredClientRecord>(
+        `${CLIENT_PREFIX}${parsedClientId}`,
       );
+      if (client === undefined) {
+        throw new McpOAuthError(400, 'invalid_client', 'Unknown client_id');
+      }
+      if (!internal && !client.redirectUris.includes(parsedRedirectUri)) {
+        throw new McpOAuthError(
+          400,
+          'invalid_request',
+          'redirect_uri is not registered for this client',
+        );
+      }
+      if (query.response_type !== 'code') {
+        throw invalidRequest('response_type must be code');
+      }
+      const parsedChallenge = query.code_challenge;
+      if (!isValidPkceChallenge(parsedChallenge)) {
+        throw invalidRequest('code_challenge must be a valid S256 PKCE challenge');
+      }
+      if (query.code_challenge_method !== 'S256') {
+        throw invalidRequest('code_challenge_method must be S256');
+      }
+      const parsedState = nonEmptyString(query.state, 1024);
+      if (parsedState === undefined) throw invalidRequest('state is required');
+
+      clientId = parsedClientId;
+      redirectUri = parsedRedirectUri;
+      codeChallenge = parsedChallenge;
+      state = parsedState;
     }
-    if (query.response_type !== 'code') {
-      throw invalidRequest('response_type must be code');
-    }
-    const codeChallenge = query.code_challenge;
-    if (!isValidPkceChallenge(codeChallenge)) {
-      throw invalidRequest('code_challenge must be a valid S256 PKCE challenge');
-    }
-    if (query.code_challenge_method !== 'S256') {
-      throw invalidRequest('code_challenge_method must be S256');
-    }
-    const state = nonEmptyString(query.state, 1024);
-    if (state === undefined) throw invalidRequest('state is required');
 
     const oidcClientId = this.oidcClientId();
     const upstreamPkce = createPkcePair();
