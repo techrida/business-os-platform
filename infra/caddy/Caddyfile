@@ -63,10 +63,41 @@
 {$ENTRY_HOST:bos.localhost} {
 	import site_tls
 
+	# MCP OAuth discovery and streamable endpoint. MCP clients find metadata at the entry host's
+	# /.well-known/* and call /api/mcp; both rewrite to the API's /v1/mcp routes.
+	@mcp_well_known path /.well-known/*
+	handle @mcp_well_known {
+		route {
+			uri strip_prefix /.well-known
+			rewrite * /v1/mcp/well-known{uri}
+			reverse_proxy {$API_UPSTREAM:api:3001} {
+				header_up X-Request-Id {http.request.uuid}
+				import node_upstream
+			}
+		}
+	}
+
+	handle /api/mcp {
+		rewrite * /v1/mcp
+		reverse_proxy {$API_UPSTREAM:api:3001} {
+			header_up X-Request-Id {http.request.uuid}
+			import node_upstream
+		}
+	}
+
+	handle_path /api/mcp/* {
+		rewrite * /v1/mcp{uri}
+		reverse_proxy {$API_UPSTREAM:api:3001} {
+			header_up X-Request-Id {http.request.uuid}
+			import node_upstream
+		}
+	}
+
 	# Documentation (apps/docs). It serves its own absolute routes (/docs and /api/docs-*), so paths pass through
 	# unchanged. /_next/*, /icon.svg and /demo-shots/* belong to docs on this host too: the workspace and the portal
-	# are served only on their own names, so no other app asks this host for a build asset or a screenshot.
-	@docs path /docs /docs/* /api/docs-search /api/docs-media/* /api/docs-cms/* /_next/* /icon.svg /demo-shots/*
+	# are served only on their own names, so no other app asks this host for a build asset or a screenshot. The
+	# MCP landing pages (/mcp, /mcp/* and /llms.txt) are documentation too.
+	@docs path /docs /docs/* /api/docs-search /api/docs-media/* /api/docs-cms/* /_next/* /icon.svg /demo-shots/* /mcp /mcp/* /llms.txt
 	handle @docs {
 		reverse_proxy {$DOCS_UPSTREAM:docs:3005} {
 			header_up X-Request-Id {http.request.uuid}
