@@ -116,12 +116,22 @@ function pickQuery(
   return query;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function normalizeQuery(value: unknown): Record<string, QueryValue> {
   if (value === undefined || value === null) return {};
   if (!isRecord(value)) throw new JsonRpcError(-32602, 'Argument "query" must be an object');
-  const query: Record<string, QueryValue> = {};
+  const entries: [string, QueryValue][] = [];
   for (const [key, raw] of Object.entries(value)) {
-    if (key.length === 0 || key.length > 200 || raw === undefined || raw === null) continue;
+    if (
+      key.length === 0 ||
+      key.length > 200 ||
+      FORBIDDEN_KEYS.has(key) ||
+      raw === undefined ||
+      raw === null
+    ) {
+      continue;
+    }
     if (Array.isArray(raw)) {
       if (
         raw.length > 100 ||
@@ -132,14 +142,14 @@ function normalizeQuery(value: unknown): Record<string, QueryValue> {
       ) {
         throw new JsonRpcError(-32602, `Query parameter "${key}" has an unsupported value`);
       }
-      query[key] = raw;
+      entries.push([key, raw]);
     } else if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
-      query[key] = raw;
+      entries.push([key, raw]);
     } else {
       throw new JsonRpcError(-32602, `Query parameter "${key}" has an unsupported value`);
     }
   }
-  return query;
+  return Object.fromEntries(entries);
 }
 
 type QueryScalar = string | number | boolean;
@@ -471,11 +481,11 @@ export class McpServerService {
         if (typeof args.name !== 'string' || args.name.trim() === '') {
           throw new JsonRpcError(-32602, 'Argument "name" must be a non-empty string');
         }
-        const body: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(args)) {
-          if (key === 'projectId' || key === 'confirm') continue;
-          body[key] = value;
-        }
+        const body = Object.fromEntries(
+          Object.entries(args).filter(
+            ([key]) => key !== 'projectId' && key !== 'confirm' && !FORBIDDEN_KEYS.has(key),
+          ),
+        );
         const path = `/v1/pm/projects/${encodeURIComponent(projectId)}/work-items`;
         if (args.confirm !== true) {
           return toolContent(
@@ -498,11 +508,12 @@ export class McpServerService {
         if (typeof args.expectedVersion !== 'number' || !Number.isInteger(args.expectedVersion)) {
           throw new JsonRpcError(-32602, 'Argument "expectedVersion" must be an integer');
         }
-        const body: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(args)) {
-          if (key === 'projectId' || key === 'id' || key === 'confirm') continue;
-          body[key] = value;
-        }
+        const body = Object.fromEntries(
+          Object.entries(args).filter(
+            ([key]) =>
+              key !== 'projectId' && key !== 'id' && key !== 'confirm' && !FORBIDDEN_KEYS.has(key),
+          ),
+        );
         const path = `/v1/pm/projects/${encodeURIComponent(projectId)}/work-items/${encodeURIComponent(id)}`;
         if (args.confirm !== true) {
           return toolContent(

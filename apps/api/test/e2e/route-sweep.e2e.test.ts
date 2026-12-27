@@ -38,11 +38,17 @@ const EXPECTED_PUBLIC = [
   'GET /health/live',
   'GET /health/ready',
   'GET /v1/files/:token',
+  'GET /v1/mcp/oauth/authorize',
+  'GET /v1/mcp/well-known/oauth-authorization-server',
+  'GET /v1/mcp/well-known/oauth-protected-resource',
   'GET /v1/openapi.json',
   'GET /v1/public/logo/:tenantId',
   'POST /v1/hooks/postal',
   'POST /v1/hooks/zitadel',
   'POST /v1/integrations/inbound/:adapterKey/:connectionId',
+  'POST /v1/mcp/oauth/complete',
+  'POST /v1/mcp/oauth/register',
+  'POST /v1/mcp/oauth/token',
 ];
 
 /** Staff role names (every ROLE_KEY except the portal roles). */

@@ -74,6 +74,11 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'single-session revocation marker keyed by the hash of its random session id',
   },
   {
+    prefix: 'bos:mcp:oauth:',
+    tenantScoped: false,
+    why: 'MCP OAuth 2.1 dynamic client registrations, pending sign-in sessions, and one-time PKCE codes keyed by random ids before any tenant is known',
+  },
+  {
     prefix: 'dl:',
     tenantScoped: false,
     why: 'single-use claim of a signed download link, keyed by its random token id',

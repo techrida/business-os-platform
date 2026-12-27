@@ -36,6 +36,7 @@ const KEY_FILES: Record<string, readonly string[]> = {
     'bos:sessions:',
     'bos:sess-revoked:',
   ],
+  'apps/api/src/modules/mcp/mcp.state-store.ts': ['bos:mcp:oauth:'],
   // OIDC facades pass the client to the shared implementation; they build no keys themselves.
   'apps/portal/src/lib/oidc.ts': [],
   'apps/portal/src/lib/valkey-instance.server.ts': ['bos:valkey-instance'],
