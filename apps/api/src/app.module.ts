@@ -15,6 +15,7 @@ import { LeadsModule } from './modules/leads/leads.module';
 import { PublicLeadsModule } from './modules/leads/public/public-leads.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { MeModule } from './modules/me/me.module';
+import { McpModule } from './modules/mcp/mcp.module';
 import { OpportunitiesModule } from './modules/opportunities/opportunities.module';
 import { PaymentProofsModule } from './modules/payment-proofs/payment-proofs.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -143,6 +144,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     HealthModule,
     OpenApiModule,
     MeModule,
+    McpModule,
     TelemetryModule,
     // P1 kernel (stubs until each unit fills its module in).
     AuthzModule,
