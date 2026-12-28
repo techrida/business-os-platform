@@ -115,6 +115,53 @@ it('passes directory filters to the API, preserves them across pages, and shows 
   }
 });
 
+it('offers Resend invitation email on an invited row only when the summary allows it', async () => {
+  const invited = {
+    id: '00000000-0000-4000-9000-0000000000a4',
+    displayName: 'Chandra',
+    email: 'chandra@example.test',
+    idpOrgId: IDP,
+    status: 'invited',
+    roles: [],
+    department: null,
+    createdAt: '2026-11-19T00:00:00.000Z',
+    lastActiveAt: null,
+  };
+  let canResend = true;
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    return Promise.resolve(
+      Response.json(
+        url.pathname.endsWith('/summary')
+          ? {
+              total: 1,
+              active: 0,
+              invited: 1,
+              deactivated: 0,
+              departments: [],
+              canSendPasswordReset: false,
+              canResendInvite: canResend,
+              canResetTwoStep: false,
+            }
+          : { items: [invited], nextPage: null, nextAfter: null },
+      ),
+    );
+  });
+  try {
+    const granted = renderToStaticMarkup(await UsersPage({ searchParams: Promise.resolve({}) }));
+    expect(granted).toContain(
+      'aria-label="Resend invitation email to Chandra · chandra@example.test"',
+    );
+    expect(granted).not.toContain('aria-disabled="true"');
+
+    canResend = false;
+    const denied = renderToStaticMarkup(await UsersPage({ searchParams: Promise.resolve({}) }));
+    expect(denied).not.toContain('Resend invitation email');
+  } finally {
+    request.mockRestore();
+  }
+});
+
 it('keeps search mounted and shows an empty search result without hiding tenant totals', async () => {
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
     const url = new URL(input instanceof Request ? input.url : input);

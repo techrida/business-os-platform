@@ -57,8 +57,8 @@ function canChangeStatus(): boolean {
 
 const INVITE_PERMISSION = 'admin.users.invite';
 
-// Cancelling an invite takes the grant that sends one, at any scope, as inviting does.
-function canCancelInvite(): boolean {
+// Cancelling or resending an invite takes the grant that sends one, at any scope, as inviting does.
+function canInvite(): boolean {
   const caller = principal();
   return caller.orgKind === 'staff' && caller.grants.has(INVITE_PERMISSION);
 }
@@ -146,8 +146,9 @@ export class AdminUsersController {
       ...(await this.users.summary(scope)),
       canSendPasswordReset: canSendPasswordReset(),
       canChangeStatus: canChangeStatus(),
-      canCancelInvite: canCancelInvite(),
-      canCancelInviteWithRoles: canCancelInvite() && principal().grants.has('admin.roles.write'),
+      canCancelInvite: canInvite(),
+      canCancelInviteWithRoles: canInvite() && principal().grants.has('admin.roles.write'),
+      canResendInvite: canInvite(),
       canResetTwoStep: canSendPasswordReset(),
     };
   }
@@ -233,7 +234,7 @@ export class AdminUsersController {
   @HttpCode(204)
   @Can(INVITE_PERMISSION)
   async cancelInvite(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
-    if (!canCancelInvite()) throw new ForbiddenException('Forbidden');
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
     const { scope, actor } = requestTx();
     await zitadelCall(() =>
       this.users.cancelInvite(scope, actor, id, async (tx, { carriesRoles }) => {
@@ -255,6 +256,25 @@ export class AdminUsersController {
     if (!canSendPasswordReset()) throw new ForbiddenException('Forbidden');
     const { scope, actor } = requestTx();
     await this.users.sendPasswordReset(scope, actor, id);
+  }
+
+  /**
+   * POST /v1/admin/users/:id/resend-invite: sends the invite email again to a staff user who has not accepted their
+   * invitation. 204 on success; 404 for anyone who is not a visible staff user of the tenant; 409 once the person
+   * accepted their invitation, was deactivated, or ZITADEL's state is unknown; 503 when ZITADEL cannot be read or
+   * send the email.
+   */
+  @Post(':id/resend-invite')
+  @HttpCode(204)
+  @Can(INVITE_PERMISSION)
+  async resendInvite(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
+    const { scope, actor } = requestTx();
+    await zitadelCall(() =>
+      this.users.resendInvite(scope, actor, id, async (tx) => {
+        await assertLiveGrant(tx, this.liveGrants, scope, actor, INVITE_PERMISSION);
+      }),
+    );
   }
 
   /**

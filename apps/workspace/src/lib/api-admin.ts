@@ -217,6 +217,11 @@ export async function sendPasswordReset(session: Session, userId: string): Promi
   await request(session, 'POST', `/v1/admin/users/${seg(userId)}/password-reset`);
 }
 
+/** Sends the invite email again: 204, or 409 with a message the page shows. */
+export async function resendUserInvite(session: Session, userId: string): Promise<void> {
+  await request(session, 'POST', `/v1/admin/users/${seg(userId)}/resend-invite`);
+}
+
 /** Removes the person's authenticators and signs them out: 204, or 409 with a message the page shows. */
 export async function resetTwoStep(session: Session, userId: string): Promise<void> {
   await request(session, 'POST', `/v1/admin/users/${seg(userId)}/reset-two-step`);

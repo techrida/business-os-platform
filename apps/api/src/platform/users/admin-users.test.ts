@@ -496,6 +496,179 @@ describe('POST /v1/admin/users/:id/password-reset', () => {
   });
 });
 
+describe('POST /v1/admin/users/:id/resend-invite', () => {
+  const invite = async () => {
+    const { userId } = await asAdmin(['admin.users.invite'], () =>
+      controller.invite({ ...NEW_USER, roles: [] }),
+    );
+    const zitadelUserId = store.users.find((u) => u.id === userId)!.zitadelUserId;
+    return { userId, zitadelUserId };
+  };
+  const resend = (id: string, permissions: Permission[] = ['admin.users.invite']) =>
+    asAdmin(permissions, () =>
+      controller.resendInvite(id).then(
+        () => null,
+        (e: unknown) => e,
+      ),
+    );
+
+  it('sends the invite email again for an invited user and audits the request first', async () => {
+    const { userId, zitadelUserId } = await invite();
+    zitadel.inviteCodes.length = 0;
+    const record = vi.spyOn(audit, 'record');
+    const send = vi.spyOn(zitadel, 'sendInviteCode');
+
+    expect(await resend(userId)).toBeNull();
+
+    expect(zitadel.inviteCodes).toEqual([zitadelUserId]);
+    expect(record).toHaveBeenCalledWith(expect.anything(), {
+      action: 'users.invite_resent',
+      entityType: 'users',
+      entityId: userId,
+    });
+    expect(record.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]!);
+    expect(store.users.find((u) => u.id === userId)?.status).toBe('invited');
+  });
+
+  it('accepts a LIVE active user with no sign-in method, as ZITADEL v4.20.8 reports a new invite', async () => {
+    const { userId, zitadelUserId } = await invite();
+    zitadel.users.get(zitadelUserId)!.status = 'active';
+    zitadel.inviteCodes.length = 0;
+
+    expect(await resend(userId)).toBeNull();
+    expect(zitadel.inviteCodes).toEqual([zitadelUserId]);
+  });
+
+  it('refuses 409 once the invitation was accepted, in the mirror or in ZITADEL', async () => {
+    const { userId, zitadelUserId } = await invite();
+    const target = store.users.find((u) => u.id === userId)!;
+    const live = zitadel.users.get(zitadelUserId)!;
+    const record = vi.spyOn(audit, 'record');
+
+    target.status = 'active';
+    const mirrorError = await resend(userId);
+    expect(mirrorError).toBeInstanceOf(ConflictException);
+    expect((mirrorError as ConflictException).getResponse()).toMatchObject({
+      code: 'invite_accepted',
+    });
+
+    target.status = 'invited';
+    live.status = 'active';
+    zitadel.enrolled.add(zitadelUserId);
+    const liveError = await resend(userId);
+    expect(liveError).toBeInstanceOf(ConflictException);
+    expect((liveError as ConflictException).getResponse()).toMatchObject({
+      code: 'invite_accepted',
+    });
+
+    expect(record).not.toHaveBeenCalled();
+    expect(zitadel.inviteCodes).toHaveLength(1);
+  });
+
+  it('refuses 409 a deactivated user in the mirror or in ZITADEL without sending', async () => {
+    const { userId, zitadelUserId } = await invite();
+    const target = store.users.find((u) => u.id === userId)!;
+    const live = zitadel.users.get(zitadelUserId)!;
+
+    target.status = 'inactive';
+    expect(await resend(userId)).toBeInstanceOf(ConflictException);
+
+    target.status = 'invited';
+    live.status = 'inactive';
+    expect(await resend(userId)).toBeInstanceOf(ConflictException);
+    expect(zitadel.inviteCodes).toHaveLength(1);
+  });
+
+  it('refuses an unknown, other-tenant, portal, hidden or machine user with 404', async () => {
+    const { userId, zitadelUserId } = await invite();
+    const target = store.users.find((u) => u.id === userId)!;
+    const live = zitadel.users.get(zitadelUserId)!;
+
+    expect(await resend(randomUUID())).toBeInstanceOf(NotFoundException);
+    target.tenantId = randomUUID();
+    expect(await resend(userId)).toBeInstanceOf(NotFoundException);
+    target.tenantId = TENANT;
+    target.idpOrgId = CUST_IDP;
+    expect(await resend(userId)).toBeInstanceOf(NotFoundException);
+    target.idpOrgId = STAFF_IDP;
+    target.hiddenReason = 'service_account';
+    expect(await resend(userId)).toBeInstanceOf(NotFoundException);
+    target.hiddenReason = null;
+    live.machine = true;
+    expect(await resend(userId)).toBeInstanceOf(NotFoundException);
+    delete live.machine;
+    live.orgId = 'some-other-org';
+    expect(await resend(userId)).toBeInstanceOf(NotFoundException);
+    expect(zitadel.inviteCodes).toHaveLength(1);
+  });
+
+  it('requires admin.users.invite before touching ZITADEL', async () => {
+    const { userId } = await invite();
+    zitadel.inviteCodes.length = 0;
+
+    expect(await resend(userId, ['admin.users.read'])).toBeInstanceOf(ForbiddenException);
+    expect(zitadel.inviteCodes).toEqual([]);
+  });
+
+  it('refuses 403 when the caller lost admin.users.invite since their token, before ZITADEL or audit', async () => {
+    const { userId } = await invite();
+    const record = vi.spyOn(audit, 'record');
+    const before = await asAdmin(['admin.users.invite'], () => {
+      liveAdminGrants = new Map();
+      return controller.resendInvite(userId);
+    }).catch((e: unknown) => e);
+    expect(before).toBeInstanceOf(ForbiddenException);
+
+    // Taken away while ZITADEL was being read: the check just before the audit and send refuses.
+    const getUser = zitadel.getUser.bind(zitadel);
+    vi.spyOn(zitadel, 'getUser').mockImplementation((id: string) => {
+      liveAdminGrants = new Map();
+      return getUser(id);
+    });
+    expect(await resend(userId)).toBeInstanceOf(ForbiddenException);
+    expect(record).not.toHaveBeenCalled();
+    expect(zitadel.inviteCodes).toHaveLength(1);
+  });
+
+  it('turns a ZITADEL read or send failure into a 503 without its detail, keeping the audit', async () => {
+    const { userId, zitadelUserId } = await invite();
+    const record = vi.spyOn(audit, 'record');
+
+    vi.spyOn(zitadel, 'getUser').mockRejectedValueOnce(new Error('provider failure detail'));
+    const readError = await resend(userId);
+    expect(readError).toBeInstanceOf(ServiceUnavailableException);
+    expect((readError as ServiceUnavailableException).message).not.toContain('provider failure');
+
+    vi.spyOn(zitadel, 'sendInviteCode').mockRejectedValueOnce(new Error('provider failure detail'));
+    const sendError = await resend(userId);
+    expect(sendError).toBeInstanceOf(ServiceUnavailableException);
+    expect((sendError as ServiceUnavailableException).message).toBe(
+      'Could not send an invitation email. Try again.',
+    );
+    expect(record).toHaveBeenCalledWith(expect.anything(), {
+      action: 'users.invite_resent',
+      entityType: 'users',
+      entityId: userId,
+    });
+
+    zitadel.users.get(zitadelUserId)!.status = 'active';
+    vi.spyOn(zitadel, 'hasSignInMethod').mockRejectedValueOnce(
+      new Error('provider failure detail'),
+    );
+    const methodError = await resend(userId);
+    expect(methodError).toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('reports canResendInvite in the summary to any holder of admin.users.invite', async () => {
+    const yes = await asAdmin(['admin.users.read', 'admin.users.invite'], () =>
+      controller.summary(),
+    );
+    expect(yes.canResendInvite).toBe(true);
+    const no = await asAdmin(['admin.users.read'], () => controller.summary());
+    expect(no.canResendInvite).toBe(false);
+  });
+});
+
 describe('POST /v1/admin/users/:id/reset-two-step (PROD-U36)', () => {
   const TARGET = '00000000-0000-4000-9000-000000000401';
   const PASSWORD = 'AUTHENTICATION_METHOD_TYPE_PASSWORD';

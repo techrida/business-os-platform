@@ -9,6 +9,7 @@ import { CancelInvite } from './cancel-invite';
 import { inviteAgainHref } from './invite-prefill';
 import { PasswordReset } from './password-reset';
 import { PictureEditor } from './picture-editor';
+import { ResendInvite } from './resend-invite';
 import { ResetTwoStep } from './reset-two-step';
 import { RolesEditor } from './roles-editor';
 import { StatusAction } from './status-actions';
@@ -43,6 +44,8 @@ export interface RowCapabilities {
   canCancelInvite: boolean;
   /** The summary's `canCancelInviteWithRoles`: may also cancel an invitation that gives roles. */
   canCancelInviteWithRoles: boolean;
+  /** The summary's `canResendInvite`: may resend an invitation email. */
+  canResendInvite: boolean;
   /** The caller's own user id, whose row takes no status action. */
   meId: string | null;
 }
@@ -111,6 +114,21 @@ export function RowActions({
   const locked = user.lockReason ?? null;
 
   const reset = (() => {
+    if (user.status === 'invited' && can.canResendInvite) {
+      return user.email ? (
+        <Slot id="reset">
+          <ResendInvite userId={user.id} label={label} email={user.email} />
+        </Slot>
+      ) : (
+        <Muted
+          id="reset"
+          name={`Resend invitation email to ${label}`}
+          reason="No email address set for this user"
+        >
+          <Icon name="mail" size={20} />
+        </Muted>
+      );
+    }
     if (!can.canSendPasswordReset) return <Slot id="reset" />;
     const name = `Send password reset email to ${label}`;
     const reason = !user.email

@@ -5,6 +5,7 @@ import {
   cancelInviteAction,
   changeUserStatusAction,
   inviteUserAction,
+  resendInviteAction,
   resetTwoStepAction,
   resolveIdentityAction,
   setRolesAction,
@@ -104,6 +105,35 @@ it('sends the chosen department and level with the invitation (F1-Q50)', async (
     departmentId,
     level: 'manager',
   });
+});
+
+it('resends an invitation through the resend-invite route without revalidating the list', async () => {
+  const userId = '00000000-0000-4000-8000-000000000001';
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+  expect(await resendInviteAction(userId)).toMatchObject({
+    status: 'ok',
+    message: 'Invitation email resent.',
+  });
+
+  const [url, init] = fetch.mock.calls[0] ?? [];
+  expect(url instanceof Request ? url.url : new URL(url ?? '').href).toBe(
+    `http://api.test/v1/admin/users/${userId}/resend-invite`,
+  );
+  expect(init?.method).toBe('POST');
+  expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-token');
+  expect(cache.revalidatePath).not.toHaveBeenCalled();
+});
+
+it('sends no invitation email for an id that is not a user id', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  expect(await resendInviteAction('not-a-uuid')).toMatchObject({
+    status: 'error',
+    message: 'Missing user.',
+  });
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('asks for a department before inviting a department head, keeping the chosen level', async () => {
@@ -281,3 +311,25 @@ it('sends no two-step reset for an id that is not a user id', async () => {
   expect(await resetTwoStepAction('not-a-uuid')).toMatchObject({ status: 'error' });
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it.each([
+  [
+    envelope(409, 'invite_accepted', 'This person has already accepted their invitation.'),
+    'This person has already accepted their invitation.',
+  ],
+  [envelope(409, 'conflict', 'This user is deactivated'), 'This user is deactivated'],
+  [envelope(404, 'not_found', 'User not found'), 'User not found'],
+  [
+    envelope(503, 'unavailable', 'Could not send an invitation email. Try again.'),
+    'Could not send an invitation email. Try again.',
+  ],
+])(
+  'a refused resend of an invitation comes back as words the admin can act on (%#)',
+  async (response, message) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+    expect(await resendInviteAction('00000000-0000-4000-8000-000000000001')).toMatchObject({
+      status: 'error',
+      message,
+    });
+  },
+);

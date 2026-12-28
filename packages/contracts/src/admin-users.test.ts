@@ -25,3 +25,18 @@ describe('AdminUsersSummarySchema canResetTwoStep (PROD-U36)', () => {
     );
   });
 });
+
+describe('AdminUsersSummarySchema canResendInvite', () => {
+  it('keeps canResendInvite, and accepts a summary from an older API without it', () => {
+    expect(AdminUsersSummarySchema.parse({ ...SUMMARY, canResendInvite: true })).toMatchObject({
+      canResendInvite: true,
+    });
+    expect(AdminUsersSummarySchema.parse(SUMMARY).canResendInvite).toBeUndefined();
+  });
+
+  it('refuses a canResendInvite that is not a boolean', () => {
+    expect(AdminUsersSummarySchema.safeParse({ ...SUMMARY, canResendInvite: 'yes' }).success).toBe(
+      false,
+    );
+  });
+});
