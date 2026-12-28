@@ -60,7 +60,7 @@ rights='nocommands +@all -@dangerous +info -script|flush -script|kill -script|de
 conf=$(
   printf '%s\n' "requirepass $pw"
   if [ "$role" = main ]; then
-    printf '%s\n' "user bos-api on resetpass >$api resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* $rights"
+    printf '%s\n' "user bos-api on resetpass >$api resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* $rights (+exists +ttl ~ws:sess:* ~pt:sess:*)"
     printf '%s\n' "user bos-worker on resetpass >$worker resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* $rights"
     printf '%s\n' "user bos-workspace on resetpass >$ws resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels $rights"
     printf '%s\n' "user bos-portal on resetpass >$pt resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels $rights"

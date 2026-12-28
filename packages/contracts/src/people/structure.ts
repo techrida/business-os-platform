@@ -44,7 +44,7 @@ export const ListPositionsQuerySchema = z.strictObject({
   q: searchParam.optional(),
   departmentId: peopleId.optional(),
   status: multi(PositionStatusSchema).optional(),
-  ...limitOffset(),
+  ...limitOffset({ max: 200 }),
 });
 export type ListPositionsQuery = z.infer<typeof ListPositionsQuerySchema>;
 
