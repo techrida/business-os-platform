@@ -45,7 +45,7 @@ function dryRun(role, overrides) {
 const v = VALUES;
 const MAIN_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
+  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub (+exists +ttl ~ws:sess:* ~pt:sess:*)`,
   `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
   `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
   `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub`,
@@ -221,6 +221,13 @@ describe(
       assert.match(dry(main, 'bos-portal', 'GET', 'ws:sess:a'), /no permissions/i);
       assert.match(dry(main, 'bos-workspace', 'GET', 'pt:sess:a'), /no permissions/i);
       assert.match(dry(main, 'bos-api', 'GET', 'ws:sess:a'), /no permissions/i);
+      assert.match(dry(main, 'bos-api', 'SET', 'ws:sess:a', 'v'), /no permissions/i);
+      assert.match(dry(main, 'bos-api', 'DEL', 'ws:sess:a'), /no permissions/i);
+      assert.match(dry(main, 'bos-api', 'GET', 'pt:sess:a'), /no permissions/i);
+      assert.equal(dry(main, 'bos-api', 'EXISTS', 'ws:sess:a'), 'OK');
+      assert.equal(dry(main, 'bos-api', 'TTL', 'ws:sess:a'), 'OK');
+      assert.equal(dry(main, 'bos-api', 'EXISTS', 'pt:sess:a'), 'OK');
+      assert.equal(dry(main, 'bos-api', 'TTL', 'pt:sess:a'), 'OK');
     });
 
     test('A4 no app user may run admin commands on either server, every app user may run INFO', () => {
