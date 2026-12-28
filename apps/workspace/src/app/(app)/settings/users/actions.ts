@@ -9,6 +9,7 @@ import {
   cancelUserInvite,
   changeUserStatus,
   inviteUser,
+  resendUserInvite,
   resetTwoStep,
   resolveUserIdentity,
   sendPasswordReset,
@@ -123,6 +124,19 @@ export async function sendPasswordResetAction(userId: string): Promise<ActionSta
     return ok('Password reset email sent.');
   } catch (error) {
     return fail(describeError(error, 'send password reset emails'));
+  }
+}
+
+export async function resendInviteAction(userId: string): Promise<ActionState> {
+  const session = await requireSection('users');
+  const parsed = z.uuid().safeParse(userId);
+  if (!parsed.success) return fail('Missing user.');
+
+  try {
+    await resendUserInvite(session, parsed.data);
+    return ok('Invitation email resent.');
+  } catch (error) {
+    return fail(describeError(error, 'resend invitation emails'));
   }
 }
 

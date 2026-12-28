@@ -12,6 +12,7 @@ vi.mock('server-only', () => ({}));
 const actions = vi.hoisted(() => ({
   cancelInviteAction: vi.fn(),
   changeUserStatusAction: vi.fn(),
+  resendInviteAction: vi.fn(),
   resetTwoStepAction: vi.fn(),
   sendPasswordResetAction: vi.fn(),
   setRolesAction: vi.fn(),
@@ -50,6 +51,7 @@ const ALL: RowCapabilities = {
   canChangeStatus: true,
   canCancelInvite: true,
   canCancelInviteWithRoles: true,
+  canResendInvite: true,
   meId: ME,
 };
 
@@ -170,11 +172,19 @@ const MUTED: {
     label: 'Send password reset email to',
   },
   {
-    name: 'an invited person cannot reset a password',
+    name: 'an invited person without the resend grant cannot reset a password',
     row: { status: 'invited' },
+    can: { canResendInvite: false },
     slot: 'reset',
     reason: 'This user hasn’t accepted their invitation yet',
     label: 'Send password reset email to',
+  },
+  {
+    name: 'an invited person with no email address cannot be sent an invitation email',
+    row: { status: 'invited', email: null },
+    slot: 'reset',
+    reason: 'No email address set for this user',
+    label: 'Resend invitation email to',
   },
   {
     name: 'a deactivated person cannot reset a password',
@@ -295,6 +305,7 @@ it.each(MUTED)('muted: $name', async ({ row, can, slot: id, reason, label }) => 
   // A click does nothing: no action runs and nothing navigates.
   await click(button);
   expect(actions.changeUserStatusAction).not.toHaveBeenCalled();
+  expect(actions.resendInviteAction).not.toHaveBeenCalled();
   expect(actions.sendPasswordResetAction).not.toHaveBeenCalled();
   expect(actions.resetTwoStepAction).not.toHaveBeenCalled();
   expect(actions.cancelInviteAction).not.toHaveBeenCalled();
@@ -402,6 +413,7 @@ it('a role without a permission sees no muted hint for it, but its slot stays re
     canChangeStatus: false,
     canCancelInvite: false,
     canCancelInviteWithRoles: false,
+    canResendInvite: false,
     meId: ME,
   });
   expect(ids(none)).toEqual([...ROW_SLOTS]);
@@ -474,6 +486,68 @@ it('a refused Cancel invitation toasts the API message and keeps the dialog open
   const dialog = await openCancel();
 
   await click(buttonNamed(dialog!, 'Cancel invitation'));
+
+  expect(toasts.error).toHaveBeenCalledWith('This person has already accepted their invitation.');
+  expect(toasts.success).not.toHaveBeenCalled();
+  expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull();
+});
+
+it('an invited person has Resend invitation email live in the reset slot; without the grant its slot stays empty', () => {
+  const invited = user({ id: '00000000-0000-4000-9000-0000000000d3', status: 'invited' });
+  const html = render(invited);
+  const cell = slot(html, 'reset');
+  expect(cell).toContain('aria-label="Resend invitation email to Asha · asha@example.test"');
+  expect(cell).not.toContain('aria-disabled');
+
+  const hidden = render(invited, {
+    ...ALL,
+    canSendPasswordReset: false,
+    canResendInvite: false,
+  });
+  expect(ids(hidden)).toEqual([...ROW_SLOTS]);
+  expect(slot(hidden, 'reset')).toMatch(/^reset"[^>]*><\/span>/);
+  expect(hidden).not.toContain('Resend invitation email');
+});
+
+async function openResend() {
+  const u = user({ id: '00000000-0000-4000-9000-0000000000d4', status: 'invited' });
+  const view = await mountRaw(
+    <RowActions user={u} name="Asha" label="Asha · asha@example.test" can={ALL} />,
+  );
+  views.push(view);
+  await click(view.container.querySelector('[data-slot="reset"] button'));
+  return document.body.querySelector('[role="alertdialog"], [role="dialog"]');
+}
+
+it('Resend invitation email asks first, then resends, toasts and closes', async () => {
+  actions.resendInviteAction.mockResolvedValue({
+    status: 'ok',
+    message: 'Invitation email resent.',
+  });
+  const dialog = await openResend();
+  expect(dialog).not.toBeNull();
+  expect(dialog!.textContent).toContain('Resend invitation email?');
+  expect(dialog!.textContent).toContain('An invitation email will be sent to asha@example.test.');
+  expect(actions.resendInviteAction).not.toHaveBeenCalled();
+  expect(buttonNamed(dialog!, 'Send email')).not.toBeNull();
+
+  await click(buttonNamed(dialog!, 'Send email'));
+
+  expect(actions.resendInviteAction).toHaveBeenCalledExactlyOnceWith(
+    '00000000-0000-4000-9000-0000000000d4',
+  );
+  expect(toasts.success).toHaveBeenCalledWith('Invitation email resent.');
+  expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+});
+
+it('a refused Resend invitation email toasts the API message and keeps the dialog open', async () => {
+  actions.resendInviteAction.mockResolvedValue({
+    status: 'error',
+    message: 'This person has already accepted their invitation.',
+  });
+  const dialog = await openResend();
+
+  await click(buttonNamed(dialog!, 'Send email'));
 
   expect(toasts.error).toHaveBeenCalledWith('This person has already accepted their invitation.');
   expect(toasts.success).not.toHaveBeenCalled();

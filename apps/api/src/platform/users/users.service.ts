@@ -122,6 +122,15 @@ function assertTwoStepResettable(
   assertSignedUpAndNotDeactivated(user.status, Boolean(user.lockReason));
 }
 
+/** The mirror row a resend may email: a visible staff user of the tenant still at `invited`. */
+function assertInvitable(user: UserRow | null, staffIdpOrgId: string): asserts user is UserRow {
+  if (!user || user.idpOrgId !== staffIdpOrgId || user.hiddenReason != null) {
+    throw new NotFoundException('User not found');
+  }
+  if (user.status === 'active') throw inviteAccepted();
+  if (user.status !== 'invited') throw new ConflictException('This user is deactivated');
+}
+
 @Injectable()
 export class UsersService extends UserDirectory {
   private readonly logger = new Logger(UsersService.name);
@@ -396,6 +405,76 @@ export class UsersService extends UserDirectory {
       throw new ServiceUnavailableException(
         'Their two-step sign-in was reset, but their open sessions could not be ended. Try again.',
       );
+    }
+  }
+
+  /**
+   * Sends the invite email again to a staff user who has not accepted their invitation yet. The mirror row must be
+   * `invited`; ZITADEL must hold an open invite too (a user v2 CreateUser makes reads `active` from the start, so an
+   * active user with no sign-in method is still an open invite). 404 for anyone who is not a visible staff user of the
+   * tenant, 409 for a person who accepted or was deactivated, or whose ZITADEL state is unknown. The request is audited
+   * before the provider call, like a password reset; the caller's live grant is re-checked before any ZITADEL call and
+   * again before the audit commits.
+   */
+  async resendInvite(
+    scope: TxScope,
+    actor: Actor,
+    userId: string,
+    assertAccess?: (tx: DbTransaction) => Promise<void>,
+  ): Promise<void> {
+    const { target, org } = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        if (assertAccess) await assertAccess(tx);
+        const org = await this.store.staffIdpOrgOf(scope.tenantId, tx);
+        const target = await this.store.findById(tx, scope, userId);
+        if (!org) throw new NotFoundException('User not found');
+        assertInvitable(target, org.idpOrgId);
+        return { target, org };
+      },
+      READ_ONLY,
+    );
+
+    const live = await this.inviteEmailProviderCall(() =>
+      this.zitadel.getUser(target.zitadelUserId),
+    );
+    if (!live || live.orgId !== org.zitadelOrgId || live.machine === true) {
+      throw new NotFoundException('User not found');
+    }
+    if (live.status === 'inactive') throw new ConflictException('This user is deactivated');
+    if (live.status === 'active') {
+      const hasSignInMethod = await this.inviteEmailProviderCall(() =>
+        this.zitadel.hasSignInMethod(target.zitadelUserId),
+      );
+      if (hasSignInMethod) throw inviteAccepted();
+    } else if (live.status !== 'invited') {
+      throw new ConflictException('This user cannot receive an invitation email');
+    }
+    if (!live.email) {
+      throw new ConflictException('This user cannot receive an invitation email');
+    }
+
+    await withTx(this.db, scope, actor, async (tx) => {
+      if (assertAccess) await assertAccess(tx);
+      const current = await this.store.findById(tx, scope, userId);
+      assertInvitable(current, org.idpOrgId);
+      await this.audit.record(tx, {
+        action: 'users.invite_resent',
+        entityType: 'users',
+        entityId: current.id,
+      });
+    });
+    await this.inviteEmailProviderCall(() => this.zitadel.sendInviteCode(target.zitadelUserId));
+  }
+
+  private async inviteEmailProviderCall<T>(call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch {
+      // Provider failure details can contain identity data. Keep them out of logs and responses.
+      throw new ServiceUnavailableException('Could not send an invitation email. Try again.');
     }
   }
 
