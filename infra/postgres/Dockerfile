@@ -1,6 +1,6 @@
 # Postgres 16 + pgBackRest (from the PGDG apt repository that the official image already configures).
 # Build context is infra/postgres. U2 owns pgbackrest.conf (mounted at run time, not baked in).
-FROM postgres:16-bookworm@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175
+FROM postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
 
 # Debian's own pgbackrest is old (2.44); PGDG carries 2.60. The glob pins the minor version.
 ARG PGBACKREST_VERSION=2.60
