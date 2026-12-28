@@ -39,10 +39,14 @@ test('the sidebar has collapsible groups with the new names', async ({ browser, 
       'System',
     ]);
 
-    // 2. A first visit opens only Work.
+    // 2. A first visit opens only the current page's group (Work on /inbox).
     await expect(nav.getByRole('button', { name: 'Work', exact: true })).toHaveAttribute(
       'aria-expanded',
       'true',
+    );
+    await expect(nav.getByRole('button', { name: 'Overview', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'false',
     );
     const crm = nav.getByRole('button', { name: 'CRM', exact: true });
     await expect(crm).toHaveAttribute('aria-expanded', 'false');

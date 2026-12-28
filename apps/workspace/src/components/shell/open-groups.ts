@@ -9,13 +9,14 @@ import type { NavGroupId } from '@/lib/registry/types';
 
 export const OPEN_GROUPS_KEY = 'bos.nav.open-groups';
 
-const DEFAULT_OPEN: readonly NavGroupId[] = ['work'];
+const STORAGE_VERSION = 2;
+const DEFAULT_OPEN: readonly NavGroupId[] = [];
 const GROUP_IDS: ReadonlySet<string> = new Set(NAV_GROUP_DEFS.map((def) => def.id));
 
 const isGroupId = (value: unknown): value is NavGroupId =>
   typeof value === 'string' && GROUP_IDS.has(value);
 
-/** `{ "v": 1, "open": NavGroupId[] }`, else the default. Unknown group ids are dropped. */
+/** `{ "v": 2, "open": NavGroupId[] }`, else the default (none). Unknown group ids are dropped. */
 function parseOpen(raw: string | null): readonly NavGroupId[] {
   if (raw === null) return DEFAULT_OPEN;
   try {
@@ -24,7 +25,7 @@ function parseOpen(raw: string | null): readonly NavGroupId[] {
       typeof value === 'object' &&
       value !== null &&
       'v' in value &&
-      value.v === 1 &&
+      value.v === STORAGE_VERSION &&
       'open' in value &&
       Array.isArray(value.open)
     ) {
@@ -93,7 +94,10 @@ export function useOpenGroups(): {
     }
     setChosen(next);
     try {
-      window.localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify({ v: 1, open: next }));
+      window.localStorage.setItem(
+        OPEN_GROUPS_KEY,
+        JSON.stringify({ v: STORAGE_VERSION, open: next }),
+      );
     } catch {
       // Storage can be blocked or full. Opening and closing still works for this page view.
     }

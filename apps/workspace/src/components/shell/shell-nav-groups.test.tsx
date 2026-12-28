@@ -15,6 +15,11 @@ import { ShellFrame } from './shell-state';
 
 const GROUPS = [
   {
+    id: 'overview',
+    label: 'Overview',
+    items: [{ label: 'Overview', href: '/', icon: 'home', phase: 'P0' }],
+  },
+  {
     id: 'work',
     label: 'Work',
     items: [{ label: 'Inbox', href: '/inbox', icon: 'inbox', phase: 'P1' }],
@@ -91,11 +96,12 @@ afterEach(async () => {
 });
 
 describe('ShellNav groups', () => {
-  it('opens only Work on a first visit', async () => {
+  it('opens only the current page group on a first visit (Overview on /)', async () => {
+    nav.pathname = '/';
     await render();
-    expect(expanded('Work')).toBe('true');
-    expect(listOpen('Work')).toBe('true');
-    for (const label of ['CRM', 'Finance']) {
+    expect(expanded('Overview')).toBe('true');
+    expect(listOpen('Overview')).toBe('true');
+    for (const label of ['Work', 'CRM', 'Finance']) {
       expect(expanded(label), label).toBe('false');
       expect(listOpen(label), label).toBe('false');
     }
@@ -105,16 +111,18 @@ describe('ShellNav groups', () => {
     await render();
     await click(heading('CRM'));
     expect(expanded('CRM')).toBe('true');
-    expect(localStorage.getItem(KEY)).toBe('{"v":1,"open":["work","crm"]}');
+    expect(localStorage.getItem(KEY)).toBe('{"v":2,"open":["crm"]}');
     await remount();
     expect(expanded('CRM')).toBe('true');
   });
 
-  it('opens the group that holds the current page', async () => {
+  it('opens only the group that holds the current page', async () => {
     nav.pathname = '/customers';
     await render();
     expect(expanded('CRM')).toBe('true');
-    expect(expanded('Finance')).toBe('false');
+    for (const label of ['Overview', 'Work', 'Finance']) {
+      expect(expanded(label), label).toBe('false');
+    }
   });
 
   it("lets the person close the current page's group until they move to another group", async () => {
@@ -138,12 +146,19 @@ describe('ShellNav groups', () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
-  it.each(['not json', '{"v":2,"open":["crm"]}', '{"v":1,"open":"crm"}'])(
-    'falls back to Work when the stored value cannot be read (%s)',
+  it.each([
+    'not json',
+    '{"v":1,"open":["work","crm"]}',
+    '{"v":3,"open":["crm"]}',
+    '{"v":2,"open":"crm"}',
+  ])(
+    'falls back to only the current page group when the stored value is stale or unreadable (%s)',
     async (stored) => {
+      nav.pathname = '/';
       localStorage.setItem(KEY, stored);
       await render();
-      expect(expanded('Work')).toBe('true');
+      expect(expanded('Overview')).toBe('true');
+      expect(expanded('Work')).toBe('false');
       expect(expanded('CRM')).toBe('false');
     },
   );
