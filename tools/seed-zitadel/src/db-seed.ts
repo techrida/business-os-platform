@@ -1056,6 +1056,15 @@ async function seedDevPeopleAndVendor(
   );
   changed += customerAccount.rowCount ?? 0;
 
+  // CUST-DEV is the active dev/QA customer used for portal payment flows, which require an approved KYB case.
+  const customerKyb = await client.query(
+    `INSERT INTO app.verification_cases (tenant_id, party_id, party_kind, status, checklist)
+     VALUES ($1::uuid, $2::uuid, 'customer', 'approved', '[]'::jsonb)
+     ON CONFLICT (tenant_id, party_id) DO NOTHING`,
+    [scope.tenantId, customerPartyId],
+  );
+  changed += customerKyb.rowCount ?? 0;
+
   changed += await seedForeignParties(client, scope, userIdOf);
   for (const extra of EXTRA_VENDORS) {
     changed += await seedExtraVendor(

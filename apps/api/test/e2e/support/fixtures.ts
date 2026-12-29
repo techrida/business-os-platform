@@ -10,6 +10,7 @@ import {
   userEntities,
   userRoles,
   users,
+  verificationCases,
 } from '@bos/db';
 import { TEST_OWNER_PASSWORD } from '@bos/db/testing';
 import { and, eq } from 'drizzle-orm';
@@ -229,6 +230,16 @@ export async function seedPortalLogin(
   try {
     const db = drizzle({ client: pool });
     const idp = await withTx(db, scope, systemActor('e2e-portal-login'), async (tx) => {
+      await tx
+        .insert(verificationCases)
+        .values({
+          tenantId: scope.tenantId,
+          partyId,
+          partyKind: 'customer',
+          status: 'approved',
+          checklist: [],
+        })
+        .onConflictDoNothing();
       const [existing] = await tx
         .select({ id: idpOrgs.id, zitadelOrgId: idpOrgs.zitadelOrgId })
         .from(idpOrgs)

@@ -1111,12 +1111,16 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
     }
   });
 
-  it('gives only the vendor awaiting KYC a draft KYB case with the vendor checklist, every item missing and the three owed documents required', async () => {
+  it('gives CUST-DEV an approved KYB case and the vendor awaiting KYC a draft KYB case with the vendor checklist', async () => {
     const { client, calls } = fakeClient(withLookups(firstRun));
     await seedKernelRows(client, scope, personas);
     const cases = writesTo(calls, 'verification_cases');
-    expect(cases).toHaveLength(1);
-    const kyb = cases[0];
+    expect(cases).toHaveLength(2);
+    const customerKyb = cases.find((c) => c.values[1] === 'party-CUST-DEV');
+    expect(customerKyb?.values[0]).toBe('tenant-1');
+    expect(customerKyb?.text).toContain("'customer', 'approved'");
+    expect(customerKyb?.text).toContain('ON CONFLICT (tenant_id, party_id) DO NOTHING');
+    const kyb = cases.find((c) => c.values[1] === 'party-VEND-DEVKYC');
     expect(kyb?.values[0]).toBe('tenant-1');
     expect(kyb?.values[1]).toBe('party-VEND-DEVKYC');
     expect(kyb?.text).toContain("'vendor', 'draft'");
