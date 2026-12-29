@@ -111,7 +111,7 @@ describe('sales orders list', () => {
   it('ends each row with the Status and a View action, both pinned at the end', async () => {
     const html = await render();
     const headers = [...html.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
-      (m[1] ?? '').replace(/<[^>]+>/g, ''),
+      [...(m[1] ?? '').matchAll(/(?:^|>)([^<]+)/g)].map((t) => t[1] ?? '').join(''),
     );
     expect(headers).toEqual([
       'Order',
