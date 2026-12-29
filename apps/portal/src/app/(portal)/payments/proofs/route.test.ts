@@ -92,6 +92,17 @@ describe('proof upload route', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('passes the KYB gate refusal through with its clear message', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ error: { code: 'kyb_not_verified', message: 'Complete KYB verification.' } }, 403),
+    );
+    const res = await upload();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: 'Complete KYB verification before submitting invoice payments.',
+    });
+  });
+
   it('turns an API refusal into plain words for the customer', async () => {
     fetchMock.mockResolvedValueOnce(
       json({ error: { code: 'x', message: 'quarantine node 7' } }, 415),

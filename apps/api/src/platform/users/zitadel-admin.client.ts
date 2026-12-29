@@ -212,6 +212,8 @@ export interface OrgLoginPolicyPatch {
   forceMfaLocalOnly?: boolean;
   /** A protobuf duration such as `0s`. */
   mfaInitSkipLifetime?: string;
+  /** `PASSWORDLESS_TYPE_ALLOWED` keeps passkeys and security keys available as an optional sign-in method. */
+  passwordlessType?: 'PASSWORDLESS_TYPE_ALLOWED' | 'PASSWORDLESS_TYPE_NOT_ALLOWED';
   /**
    * Where Login V2 sends a user who signed in without an app's auth request (an invite or password-reset email
    * link opens the login app directly). Empty means a dead end on its /signedin page.
@@ -221,19 +223,21 @@ export interface OrgLoginPolicyPatch {
 
 /**
  * A customer's or vendor's portal org (K8, K4): no self-registration, so nobody can sign themselves up into a
- * portal org, and MFA forced and never skippable for its users (D23 = C), the same MFA values the seed's
- * FORCE_MFA_POLICY sets on the instance. Pinned per org so a later change of the instance policy cannot open the
- * org. `defaultRedirectUri` is the portal root: Login V2 sends a sign-in that did not start from the portal (an invite
- * or reset email link) there, instead of to the instance default (the workspace). The URL is the portal origin and
- * path with exactly one trailing slash, the same form as the portal's post-logout redirect (apps/portal oidc.ts),
- * because ensureOrgLoginPolicy compares it byte for byte. tools/seed-zitadel keeps a copy for the seeded orgs.
+ * portal org, and no mandatory second factor (customers and vendors do not require MFA; staff orgs keep their
+ * own MFA policy untouched). Passkeys stay allowed as an optional sign-in method, so passkey-only or
+ * password-only both work and creating a passkey is optional. Pinned per org so a later change of the instance
+ * policy cannot open the org. `defaultRedirectUri` is the portal root: Login V2 sends a sign-in that did not start
+ * from the portal (an invite or reset email link) there, instead of to the instance default (the workspace). The
+ * URL is the portal origin and path with exactly one trailing slash, the same form as the portal's post-logout
+ * redirect (apps/portal oidc.ts), because ensureOrgLoginPolicy compares it byte for byte. tools/seed-zitadel keeps
+ * a copy for the seeded orgs.
  */
 export function portalLoginPolicy(portalPublicUrl: string): Readonly<OrgLoginPolicyPatch> {
   return {
     allowRegister: false,
-    forceMfa: true,
+    forceMfa: false,
     forceMfaLocalOnly: false,
-    mfaInitSkipLifetime: '0s',
+    passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
     defaultRedirectUri: portalPublicUrl.replace(/\/+$/, '') + '/',
   };
 }

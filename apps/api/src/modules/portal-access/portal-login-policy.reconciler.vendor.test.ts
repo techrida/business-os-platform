@@ -54,7 +54,12 @@ describe('PortalLoginPolicyReconciler with vendor orgs', () => {
 
     expect(result).toEqual({ changed: 2, unchanged: 0, skipped: 0, failed: 0 });
     expect(zitadel.ensureOrgLoginPolicy).toHaveBeenCalledWith('zorg-v', PORTAL_LOGIN_POLICY);
-    expect(PORTAL_LOGIN_POLICY).toMatchObject({ allowRegister: false });
+    expect(PORTAL_LOGIN_POLICY).toMatchObject({
+      allowRegister: false,
+      forceMfa: false,
+      forceMfaLocalOnly: false,
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+    });
     expect(audit.record.mock.calls.map(([, input]) => input)).toEqual([
       {
         action: 'portal_access.login_policy_pinned',

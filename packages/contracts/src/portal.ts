@@ -87,6 +87,13 @@ export function portalEnabledCurrencies(
   return [...(display.enabledCurrencies ?? SETTING_DEFAULTS['currency.enabled'])];
 }
 
+/**
+ * `GET /v1/portal/kyb`: whether the caller's company has an approved KYB case, for the payment pages. Only the
+ * flag leaves the API; the case itself is a staff resource read under verification.read.
+ */
+export const PortalKybStatusSchema = z.strictObject({ verified: z.boolean() });
+export type PortalKybStatus = z.infer<typeof PortalKybStatusSchema>;
+
 /** The display a company that never changed its settings gets. A fresh object each call, so no caller can edit it. */
 export function defaultPortalDisplay(): PortalDisplay {
   return { numberSystems: { ...DEFAULT_NUMBER_SYSTEMS }, dateFormat: DEFAULT_DATE_FORMAT };

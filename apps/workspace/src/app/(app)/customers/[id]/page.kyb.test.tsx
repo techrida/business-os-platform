@@ -117,7 +117,9 @@ describe('not-verified banner and card position', () => {
     const t = textOf(h);
     expect(t).toContain("This customer isn't verified yet");
     expect(t).toContain('No verification case has been started.');
-    expect(t).toContain('Portal invites stay closed until the KYB verification is approved.');
+    expect(t).toContain(
+      'The customer can use the portal, but cannot submit invoice payments until the KYB verification is approved.',
+    );
     expect(h).toContain('href="#verification"');
     expect(h).toContain('role="status"');
     expect(cardFirst(h)).toBe(true);
@@ -172,12 +174,11 @@ describe('not-verified banner and card position', () => {
     expect(textOf(await html())).not.toContain("isn't verified yet");
   });
 
-  it('without verification read: plain message and no action when KYB blocks the portal', async () => {
+  it('without verification read: plain message and no action when the record says not approved', async () => {
     api.getCustomerDetail.mockResolvedValue(
       customer({
         can: { write: true, readVerification: false, openVerification: false },
-        verification: { exists: true },
-        portalAccess: { hasUser: false, canInvite: false, blocked: 'kyb_not_verified' },
+        verification: { exists: true, approved: false },
       }),
     );
     const h = await html();
@@ -186,6 +187,18 @@ describe('not-verified banner and card position', () => {
     expect(h).not.toContain('Continue verification');
     expect(h).not.toContain('Review submission');
     expect(h).not.toContain('href="#verification"');
+    expect(api.listVerificationCases).not.toHaveBeenCalled();
+  });
+
+  it('without verification read: no banner when the record says it is approved', async () => {
+    api.getCustomerDetail.mockResolvedValue(
+      customer({
+        can: { write: true, readVerification: false, openVerification: false },
+        verification: { exists: true, approved: true },
+      }),
+    );
+    const h = await html();
+    expect(textOf(h)).not.toContain("This customer isn't verified yet");
     expect(api.listVerificationCases).not.toHaveBeenCalled();
   });
 

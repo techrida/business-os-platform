@@ -18,6 +18,11 @@ vi.mock('next/navigation', () => ({
   },
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/link', () => ({
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
 
 const { default: NewPaymentPage } = await import('./page');
 const { PaymentForm } = await import('../_components/payment-form');
@@ -95,5 +100,43 @@ describe('NewPaymentPage', () => {
     const out = await page();
     expect(formProps(out)).toBeUndefined();
     expect(renderToStaticMarkup(out as ReactElement)).toContain('cannot submit one');
+  });
+
+  const routeWithKyb = (kyb: unknown) =>
+    fetchMock.mockImplementation((url) => {
+      const href = url instanceof Request ? url.url : url.toString();
+      if (href.endsWith('/v1/portal/kyb')) return Promise.resolve(json(kyb));
+      if (href.endsWith('/v1/portal/display')) {
+        return Promise.resolve(
+          json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] }),
+        );
+      }
+      return Promise.resolve(json(defaultPortalDisplay()));
+    });
+
+  it('shows the KYB notice and no form for an unverified customer admin, linking to /kyb', async () => {
+    getSession.mockResolvedValue({ ...session, roles: ['customer_admin'] });
+    routeWithKyb({ verified: false });
+    const out = await page();
+    expect(formProps(out)).toBeUndefined();
+    const html = renderToStaticMarkup(out as ReactElement);
+    expect(html).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(html).toContain('href="/kyb"');
+  });
+
+  it('tells an unverified customer user to contact their company admin', async () => {
+    getSession.mockResolvedValue({ ...session, roles: ['customer_user'] });
+    routeWithKyb({ verified: false });
+    const out = await page();
+    expect(formProps(out)).toBeUndefined();
+    const html = renderToStaticMarkup(out as ReactElement);
+    expect(html).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(html).toContain('Contact your company admin');
+    expect(html).not.toContain('href="/kyb"');
+  });
+
+  it('shows the payment form when the company KYB case is approved', async () => {
+    routeWithKyb({ verified: true });
+    expect(formProps(await page())).toBeDefined();
   });
 });

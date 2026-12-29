@@ -6,6 +6,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import { todayInKathmandu } from '@/components/portal/quotation-status';
 import { Alert } from '@/components/portal/alert';
+import { KybPaymentNotice } from '@/components/portal/kyb-payment-notice';
 import styles from '@/components/portal/page.module.css';
 import { ApiError } from '@/lib/api';
 import {
@@ -14,6 +15,7 @@ import {
   listPortalInvoicesPage,
 } from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { readPortalKybVerified } from '@/lib/portal-kyb';
 import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
@@ -56,6 +58,32 @@ export default async function NewPaymentPage({
           Your account can view payments but cannot submit one. Ask your company&rsquo;s portal
           administrator if you need to.
         </Alert>
+      </main>
+    );
+  }
+  let kybVerified: boolean | null = null;
+  try {
+    kybVerified = await readPortalKybVerified(session);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) redirect(returnTo);
+    throw err;
+  }
+  if (kybVerified === false) {
+    return (
+      <main className={styles.main}>
+        <p className={styles.back}>
+          <Link href={invoiceId !== undefined ? `/invoices/${invoiceId}` : '/payments'}>
+            {invoiceId !== undefined ? '← Back to the invoice' : '← Your payments'}
+          </Link>
+        </p>
+        <div className={styles.head}>
+          <h1 className={styles.title}>Submit a payment</h1>
+          <p className={styles.lede}>
+            Tell us about a payment you have sent and attach the bank slip or receipt. We check it
+            before it counts against your invoices.
+          </p>
+        </div>
+        <KybPaymentNotice isAdmin={session.roles.includes('customer_admin')} />
       </main>
     );
   }

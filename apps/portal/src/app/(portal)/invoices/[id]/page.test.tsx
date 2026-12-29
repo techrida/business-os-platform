@@ -41,10 +41,12 @@ function api(
   invoice: () => Response,
   settlement: () => Response,
   display: () => Response = () => json({ error: { code: 'not_found' } }, 404),
+  kyb: () => Response = () => json({ verified: true }),
 ) {
   fetchMock.mockImplementation((url) => {
     const path = (url as URL | string).toString();
     if (path.endsWith('/v1/portal/display')) return Promise.resolve(display());
+    if (path.endsWith('/v1/portal/kyb')) return Promise.resolve(kyb());
     return Promise.resolve(path.endsWith('/settlement') ? settlement() : invoice());
   });
 }
@@ -156,6 +158,36 @@ describe('invoice page', () => {
     for (const run of outcomes) {
       await expect(run()).rejects.toBeInstanceOf(NotFound);
     }
+  });
+
+  it('shows the KYB notice instead of the pay button for an unverified customer admin', async () => {
+    getSession.mockResolvedValue({ ...session, roles: ['customer_admin'] });
+    api(
+      () => json(sampleInvoice()),
+      () => json(sampleSettlement({ settlement: 'partly_paid', openAmount: '1000000.00' })),
+      undefined,
+      () => json({ verified: false }),
+    );
+    const html = renderToStaticMarkup(await render());
+    expect(html).toContain('INV-2083/84-00001');
+    expect(html).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(html).toContain('href="/kyb"');
+    expect(html).not.toContain(`/payments/new?invoice=${ID}`);
+  });
+
+  it('tells an unverified customer user to contact their company admin, keeping the invoice', async () => {
+    api(
+      () => json(sampleInvoice()),
+      () => json(sampleSettlement({ settlement: 'partly_paid', openAmount: '1000000.00' })),
+      undefined,
+      () => json({ verified: false }),
+    );
+    const html = renderToStaticMarkup(await render());
+    expect(html).toContain('INV-2083/84-00001');
+    expect(html).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(html).toContain('Contact your company admin');
+    expect(html).not.toContain('href="/kyb"');
+    expect(html).not.toContain(`/payments/new?invoice=${ID}`);
   });
 
   it('keeps the invoice and says the status is unavailable when only the settlement fails', async () => {

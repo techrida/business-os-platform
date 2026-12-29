@@ -194,6 +194,23 @@ describe('submitPaymentAction submit', () => {
     expect(bad.error).toMatch(/Check the details/);
   });
 
+  it('words the KYB refusal clearly and rotates the key', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          error: {
+            code: 'kyb_not_verified',
+            message: 'Complete KYB verification before submitting invoice payments.',
+          },
+        },
+        403,
+      ),
+    );
+    const res = await submitPaymentAction({ key: IDEM }, form());
+    expect(res.key).not.toBe(IDEM);
+    expect(res.error).toBe('Complete KYB verification before submitting invoice payments.');
+  });
+
   it('sends a signed-out user, and a 401 from the API, to sign in and back to the form', async () => {
     const back = `/auth/login?returnTo=${encodeURIComponent(`/payments/new?invoice=${ID}`)}`;
     getSession.mockResolvedValue(null);

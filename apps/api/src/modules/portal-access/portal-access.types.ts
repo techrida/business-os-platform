@@ -57,8 +57,6 @@ export interface PortalTarget {
   customer: CustomerRow;
   /** Null when the contact does not exist, belongs to another customer or was removed. */
   contact: PortalContact | null;
-  /** The status of the customer's KYB verification case, or null when there is none. */
-  kybStatus: string | null;
   /** The customer's portal org (`idp_orgs` row of kind customer), or null before the first grant. */
   idpOrg: { idpOrgId: string; zitadelOrgId: string } | null;
   /** Whether that org already mirrors a portal user; false means this grant invites the first admin (F1-Q31). */

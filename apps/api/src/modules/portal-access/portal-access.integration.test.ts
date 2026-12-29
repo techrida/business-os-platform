@@ -351,16 +351,17 @@ describe('POST /v1/customers/:id/portal-access', () => {
     ]);
   });
 
-  it('answers 409 kyb_not_verified for a submitted case and for no case, writing nothing', async () => {
+  it('grants a portal admin before KYB approval, for a submitted case and for no case', async () => {
     for (const kyb of ['submitted', null] as const) {
       const { customerId, contactId } = await newCustomer(kyb);
       const res = await grant(customerId, contactId);
-      expect(res.status).toBe(409);
-      // ErrorBodyFilter keeps the code only because kyb_not_verified is in its CONFLICT_CODES.
-      expect((res.body as { error: { code: string } }).error.code).toBe('kyb_not_verified');
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
       expect(
-        await rows('SELECT 1 FROM app.idp_orgs WHERE party_id = $1', [customerId]),
-      ).toHaveLength(0);
+        await rows('SELECT 1 FROM app.idp_orgs WHERE party_id = $1 AND kind = $2', [
+          customerId,
+          'customer',
+        ]),
+      ).toHaveLength(1);
     }
   });
 

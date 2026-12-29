@@ -82,6 +82,7 @@ import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { assertCustomerKybVerified } from '../verification/kyb-gate';
 import { intendedInvoicesOf, saveIntendedInvoices } from './intended-invoices';
 import { notifyPaymentDecision, paymentNoticesOn } from './notify-decision';
 import { PAYMENT_INTAKE_OWNER_TYPE, paymentRef } from './payment-owner.policy';
@@ -506,9 +507,10 @@ export class PaymentsService {
   /**
    * Records a payment the customer says it sent (status submitted). Staff call it with `channel: 'staff'` and need
    * `payment.record`; the portal (U13) calls it with `channel: 'portal'` and `body.customerId` set to the
-   * principal's party, and needs `portal.payment.submit` on that customer. 422 for an unknown customer, withholding
-   * code or proof document. A currency the company switched off is still accepted (D56 U16-Q1): money that has
-   * arrived must always be recordable, so payments are exempt from the D44 rule that new documents follow.
+   * principal's party, and needs `portal.payment.submit` on that customer. A portal submit also needs an approved
+   * KYB case (403 `kyb_not_verified`). 422 for an unknown customer, withholding code or proof document. A currency
+   * the company switched off is still accepted (D56 U16-Q1): money that has arrived must always be recordable, so
+   * payments are exempt from the D44 rule that new documents follow.
    */
   async submit(
     scope: TxScope,
@@ -553,6 +555,9 @@ export class PaymentsService {
       )
       .limit(1);
     if (customer === undefined) throw unprocessable('unknown_customer', 'No such customer');
+    if (channel === 'portal') {
+      await assertCustomerKybVerified(tx, scope.tenantId, body.customerId);
+    }
 
     const now = this.clock();
     const withholdingCodeId =

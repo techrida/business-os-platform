@@ -12,6 +12,7 @@ import { PaymentsModule } from '../payments/payments.module';
 import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
 import { PortalBillingController } from './portal-billing.controller';
 import { PortalBillingService } from './portal-billing.service';
+import { PortalKybController, PortalKybService } from './portal-kyb.controller';
 import { PortalMilestonesController } from './portal-milestones.controller';
 import { PortalMilestonesService } from './portal-milestones.service';
 import { PortalPaymentsController } from './portal-payments.controller';
@@ -19,11 +20,17 @@ import { PortalPaymentsService } from './portal-payments.service';
 
 @Module({
   imports: [DocumentsModule, PaymentsModule, SettingsModule],
-  controllers: [PortalBillingController, PortalPaymentsController, PortalMilestonesController],
+  controllers: [
+    PortalBillingController,
+    PortalPaymentsController,
+    PortalMilestonesController,
+    PortalKybController,
+  ],
   providers: [
     PortalBillingService,
     PortalPaymentsService,
     PortalMilestonesService,
+    PortalKybService,
     PortalCaller,
     PortalTxActor,
   ],

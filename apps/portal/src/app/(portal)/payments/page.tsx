@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { Alert } from '@/components/portal/alert';
 import { billingTabs } from '@/components/portal/billing-tabs';
+import { KybPaymentNotice } from '@/components/portal/kyb-payment-notice';
 import styles from '@/components/portal/page.module.css';
 import { PortalTabs } from '@/components/portal/portal-tabs';
 import { LinkButton } from '@/components/ui/button';
@@ -26,6 +27,7 @@ import {
   type RawParams,
 } from '@/lib/list-params';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { readPortalKybVerified } from '@/lib/portal-kyb';
 import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
@@ -50,7 +52,15 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const session = await getSession();
   if (!session) redirect(LOGIN);
   const check = await portalGrantCheck(session);
-  const maySubmit = check === null || check('portal.payment.submit');
+  let kybVerified: boolean | null = null;
+  try {
+    kybVerified = await readPortalKybVerified(session);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) redirect(LOGIN);
+    throw err;
+  }
+  const kybBlocked = kybVerified === false;
+  const maySubmit = (check === null || check('portal.payment.submit')) && !kybBlocked;
 
   const statement = await getPortalStatementStatus(session).catch(() => ({ enabled: false }));
   const display = getPortalDisplay(session);
@@ -110,6 +120,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         ) : null}
       </div>
       <PortalTabs label="Billing" tabs={billingTabs(statement.enabled)} />
+      {kybBlocked ? <KybPaymentNotice isAdmin={session.roles.includes('customer_admin')} /> : null}
       {submitted === '1' ? (
         <Alert tone="success" role="status" className={styles.confirmation}>
           Thank you. We have your payment and proof. Our finance team will check it, and its status
