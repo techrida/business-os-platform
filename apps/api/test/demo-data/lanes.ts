@@ -99,7 +99,15 @@ export async function seedDemoMilestones(handle: DbHandle, target: DemoTarget): 
       [target.tenantId, target.organizationId, projectId, title],
     );
     if ((existing.rowCount ?? 0) > 0) continue;
-    const dueDate = historyDate(target.anchor, n, 6).toISOString().slice(0, 10);
+    const dueDate = new Date(
+      Date.UTC(
+        target.anchor.getUTCFullYear(),
+        target.anchor.getUTCMonth() - (5 - n),
+        Math.min(target.anchor.getUTCDate(), 28),
+      ),
+    )
+      .toISOString()
+      .slice(0, 10);
     await services.as('founder', 'demo-milestone-' + n, () =>
       milestones.create(projectId, {
         title,
