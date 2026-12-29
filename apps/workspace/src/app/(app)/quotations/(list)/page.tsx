@@ -51,6 +51,7 @@ import {
 } from '@/lib/list-params';
 
 import { QuotationFilters } from '../quotation-filters';
+import { RequestedQuotesSection } from '../_components/requested-quotes-section';
 
 export const metadata: Metadata = { title: 'Quotations · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -190,6 +191,8 @@ export default async function QuotationsPage({
   const pageHref = (page: number) => hrefWith(PATH, params, { page: page > 1 ? page : undefined });
   const here = pageHref(state.page);
   const session = await requireStaffSession(here);
+  // Loads on its own and never throws: a failed read leaves the quotations list as usual.
+  const requestedQuotesSectionPromise = RequestedQuotesSection({ session });
   const numberSystemsRead = getNumberSystems();
   const scope = {
     customerId: customerIds,
@@ -282,6 +285,8 @@ export default async function QuotationsPage({
           ) : null
         }
       />
+
+      {await requestedQuotesSectionPromise}
 
       {items !== null && summary !== null ? (
         <QuotationStats summary={summary} filtered={filtered} numberSystems={numberSystems} />

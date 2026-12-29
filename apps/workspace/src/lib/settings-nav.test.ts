@@ -25,7 +25,7 @@ const labels = (can: ((p: string) => boolean) | undefined) =>
   visibleSettingsGroups(can).flatMap((g) => g.sections.map((s) => s.label));
 
 describe('SETTINGS_GROUPS', () => {
-  it('lists the seven left-hand sections and the seventeen core sub-tabs in order', () => {
+  it('lists the seven left-hand sections and the eighteen core sub-tabs in order', () => {
     expect(SETTINGS_GROUPS.map((g) => [g.id, g.label, g.href])).toEqual([
       ['company-setup', 'Company', '/settings/company-setup'],
       ['organisation', 'Organisation', '/settings/organisation'],
@@ -55,6 +55,7 @@ describe('SETTINGS_GROUPS', () => {
       '/settings/cost-rates',
       '/settings/sales',
       '/settings/purchasing',
+      '/settings/client-access-items',
     ]);
   });
 

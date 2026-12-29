@@ -150,6 +150,7 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
         'app.tax_codes',
         'app.hs_codes',
         'app.payment_terms',
+        'app.quote_request_lines',
         'app.sales_units',
         'app.sales_line_titles',
         'app.sales_line_defaults',
@@ -177,6 +178,8 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
         'app.catalog_categories',
         'app.catalog_items',
         'app.catalog_item_prices',
+        'app.client_catalog_items',
+        'app.client_catalog_settings',
       ].sort(),
     );
   });

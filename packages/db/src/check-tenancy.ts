@@ -91,6 +91,10 @@ export const TENANT_SCOPED: readonly string[] = [
   'app.catalog_categories',
   'app.catalog_items',
   'app.catalog_item_prices',
+  // Client portal catalog visibility and quote request lines (migration 0984).
+  'app.client_catalog_settings',
+  'app.client_catalog_items',
+  'app.quote_request_lines',
   // P7 C08 (migration 0955): the sign-in log, one row per sign-in of a person.
   'app.user_sign_ins',
 ];

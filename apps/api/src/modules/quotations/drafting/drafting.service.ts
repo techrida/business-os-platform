@@ -48,6 +48,7 @@ import {
   partyContacts,
   partyRoles,
   paymentTerms,
+  quoteRequests,
   quotationLines,
   quotations,
   quotationStatusHistory,
@@ -82,6 +83,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { RecordEditors } from '../../../platform/sod/record-editors';
 import { assertQuotationTemplateUsable } from '../../document-templates/template-read';
 import { draftReachPrincipal } from '../../opportunities/quotation-draft-reach';
+import { OPPORTUNITY_SERIES } from '../../leads/convert/lead-convert.service';
 import { contentSha256, materialFieldsOf } from '../approval/quotation-approval-snapshot';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { personNames } from '../../../platform/users/person-names';
@@ -373,7 +375,60 @@ export class DraftingService {
   ): Promise<QuotationDto> {
     assertNonStandardNote(body.nonStandardTerms ?? false, body.nonStandardTermsNote);
     const ownerUserId = principal.userId;
-    const opportunity = await this.findOpportunity(tx, scope, principal, body.opportunityId);
+    if ((body.opportunityId === undefined) === (body.quoteRequestId === undefined)) {
+      throw badRequest('Provide exactly one of opportunityId or quoteRequestId');
+    }
+    let quoteRequestId: string | null = null;
+    let opportunity: { id: string; customerId: string; stage: string };
+    if (body.quoteRequestId !== undefined) {
+      const [request] = await tx
+        .select()
+        .from(quoteRequests)
+        .where(
+          and(
+            eq(quoteRequests.tenantId, scope.tenantId),
+            eq(quoteRequests.organizationId, scope.organizationId),
+            eq(quoteRequests.id, body.quoteRequestId),
+          ),
+        )
+        .for('update');
+      if (request === undefined) {
+        throw new NotFoundException({ code: 'not_found', message: 'Quote request not found' });
+      }
+      if (request.status !== 'requested') {
+        throw new ConflictException({
+          code: 'quote_request_not_open',
+          message: 'This quote request is no longer open',
+        });
+      }
+      const { number: dealNumber } = await this.numbering.issue(tx, OPPORTUNITY_SERIES, now);
+      const [created] = await tx
+        .insert(opportunities)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          number: dealNumber,
+          name: `Quote request ${request.requestNumber}`,
+          customerId: request.customerId,
+          contactId: null,
+          leadId: null,
+          ownerUserId,
+          stage: 'qualified',
+          currency: request.currencyCode as 'NPR' | 'INR' | 'USD',
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({
+          id: opportunities.id,
+          customerId: opportunities.customerId,
+          stage: opportunities.stage,
+        });
+      opportunity = created!;
+      quoteRequestId = request.id;
+    } else {
+      opportunity = await this.findOpportunity(tx, scope, principal, body.opportunityId!);
+    }
     const customerPartyId = opportunity.customerId;
     await this.assertCustomer(tx, scope.tenantId, customerPartyId);
     if (body.contactId !== undefined) {
@@ -514,6 +569,25 @@ export class DraftingService {
         total: priced.columns.total,
       },
     });
+    if (quoteRequestId !== null) {
+      await tx
+        .update(quoteRequests)
+        .set({ status: 'converted', convertedQuotationId: quotationId, updatedAt: now })
+        .where(
+          and(
+            eq(quoteRequests.tenantId, scope.tenantId),
+            eq(quoteRequests.organizationId, scope.organizationId),
+            eq(quoteRequests.id, quoteRequestId),
+          ),
+        );
+      await this.audit.record(tx, {
+        action: 'quote_request.converted',
+        entityType: 'quote_requests',
+        entityId: quoteRequestId,
+        before: { status: 'requested' },
+        after: { status: 'converted', quotationId },
+      });
+    }
     return toQuotationDto(row!, 'draft');
   }
 

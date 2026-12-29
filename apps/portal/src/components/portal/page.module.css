@@ -12,6 +12,27 @@
   margin-bottom: 32px;
 }
 
+.headRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.requests {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: var(--letter-spacing-tight);
+}
+
 .title {
   font-size: 24px;
   letter-spacing: var(--letter-spacing-tight);

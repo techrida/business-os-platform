@@ -552,6 +552,17 @@ export const CORE_SETTINGS: readonly SettingsEntry[] = [
     permission: 'admin.settings.write',
     ready: true,
   },
+  {
+    id: 'client-access-items',
+    group: 'sales-and-purchasing',
+    order: 30,
+    label: 'Client access items',
+    href: '/settings/client-access-items',
+    icon: 'layers',
+    description: 'The catalogue items each client can see and request in the portal.',
+    permission: 'catalogue.write',
+    ready: true,
+  },
 ];
 
 // There is no Opportunity tile: an opportunity is created by converting a lead, so it has no form.
