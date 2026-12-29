@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { CustomerDto, OpportunityDto } from '@bos/contracts';
+import type { CustomerDto, OpportunityDto, QuoteRequestDetail } from '@bos/contracts';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
@@ -9,7 +9,7 @@ import { ContextCard } from '@/components/p2/quote-builder/context-card';
 import { LoadFailure } from '@/components/p2/quote-builder/load-failure';
 import { loadLookups } from '@/components/p2/quote-builder/lookups';
 import { withDefaultTerms } from '@/components/p2/quote-builder/saved-options';
-import { defaultDates, emptyValues } from '@/components/p2/quote-builder/model';
+import { defaultDates, emptyValues, type LineValues } from '@/components/p2/quote-builder/model';
 import { QuoteBuilder } from '@/components/p2/quote-builder/quote-builder';
 import * as api from '@/components/p2/quote-builder/api';
 import { describeQuoteFailure } from '@/components/p2/quote-builder/failure';
@@ -27,6 +27,7 @@ import { LinkButton } from '@/components/ui/button';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
+import { getQuoteRequest } from '@/lib/api-quote-requests';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
 
 export const metadata: Metadata = { title: 'New quotation · Business OS' };
@@ -40,16 +41,130 @@ const first = (v: string | string[] | undefined): string | undefined =>
 export default async function NewQuotationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ opportunityId?: string | string[]; another?: string | string[] }>;
+  searchParams: Promise<{
+    opportunityId?: string | string[];
+    quoteRequestId?: string | string[];
+    another?: string | string[];
+  }>;
 }) {
   const query = await searchParams;
   const raw = first(query.opportunityId);
   const opportunityId = raw !== undefined && UUID.test(raw) ? raw : null;
+  const rawRequest = first(query.quoteRequestId);
+  const quoteRequestId = rawRequest !== undefined && UUID.test(rawRequest) ? rawRequest : null;
   // "Start another quotation", chosen on the opportunity's list: the person has seen the drafts.
   const another = first(query.another) === '1';
-  const path =
-    opportunityId !== null ? newQuotationHref(opportunityId, { another }) : '/quotations/new';
+  const fromRequest = quoteRequestId !== null && opportunityId === null;
+  const path = fromRequest
+    ? `/quotations/new?quoteRequestId=${encodeURIComponent(quoteRequestId)}`
+    : opportunityId !== null
+      ? newQuotationHref(opportunityId, { another })
+      : '/quotations/new';
   const session = await requireStaffSession(path);
+
+  if (fromRequest) {
+    let request: QuoteRequestDetail;
+    try {
+      request = await getQuoteRequest(session, quoteRequestId);
+    } catch (err) {
+      if (describeQuoteFailure(err, 'load').kind === 'not_found') notFound();
+      return <LoadFailure err={err} title="New quotation" retryHref={path} />;
+    }
+    if (request.status !== 'requested') {
+      return (
+        <Page width="narrow">
+          <Breadcrumb
+            items={[{ label: 'Quotations', href: '/quotations' }, { label: 'New quotation' }]}
+          />
+          <PageHeader title="New quotation" />
+          <EmptyState
+            title="This quote request is no longer open"
+            icon="file-text"
+            action={<LinkButton href="/quotations">Back to quotations</LinkButton>}
+          >
+            {request.status === 'converted' && request.convertedQuotationId !== null
+              ? `Quote request ${request.requestNumber} was already turned into a quotation.`
+              : `Quote request ${request.requestNumber} was dismissed.`}
+          </EmptyState>
+        </Page>
+      );
+    }
+
+    const mayAddContact = (await getPermissionCheck(session))('customer.write');
+    const [customerResult, lookups, enabledCurrencies] = await Promise.all([
+      api.getCustomer(session, request.customerId).then(
+        (c): CustomerDto | null => c,
+        (): CustomerDto | null => null,
+      ),
+      loadLookups(session, request.customerId),
+      loadEnabledCurrencies(session),
+    ]);
+    const currency = customerResult?.defaultCurrency ?? request.currencyCode;
+    const fromItems = await Promise.all(
+      request.lines.map((line) =>
+        line.catalogItemId === null
+          ? Promise.resolve(null)
+          : api.lineFromItem(session, line.catalogItemId, currency).catch(() => null),
+      ),
+    );
+    const initial = emptyValues({ currency, ...defaultDates() });
+    initial.contactId = '';
+    initial.lines = request.lines.map((line, index): LineValues => {
+      const from = fromItems[index] ?? null;
+      return {
+        key: line.id,
+        description: line.itemName,
+        uom: from?.uom ?? '',
+        quantity: line.quantity,
+        unitPrice: line.unitPrice ?? from?.unitPrice ?? '',
+        taxCodeId: from?.taxCodeId ?? '',
+        hsCode: from?.hsCode ?? null,
+        kind: from?.supplyKind ?? null,
+        unitCost: from?.unitCost ?? null,
+        catalogItemId: from === null ? null : line.catalogItemId,
+      };
+    });
+    const startValues = withDefaultTerms(initial, lookups.termPresets);
+
+    return (
+      <Page>
+        <Breadcrumb
+          items={[{ label: 'Quotations', href: '/quotations' }, { label: 'New quotation' }]}
+        />
+        <QuoteBuilder
+          target={{ mode: 'create', quoteRequestId }}
+          title="New quotation"
+          description={`From quote request ${request.requestNumber}. Saving the draft marks the request converted.`}
+          cancelHref="/quotations"
+          initial={startValues}
+          context={
+            <ContextCard
+              customer={customerResult}
+              opportunity={null}
+              quoteRequestNumber={request.requestNumber}
+            />
+          }
+          contacts={lookups.contacts}
+          createContact={
+            mayAddContact
+              ? {
+                  action: addContactAction,
+                  customerId: request.customerId,
+                  ...(customerResult ? { customerCountry: customerResult.country } : {}),
+                }
+              : null
+          }
+          options={lookups.options}
+          taxCodes={lookups.taxCodes}
+          paymentTerms={lookups.paymentTerms}
+          termPresets={lookups.termPresets}
+          canAddTerms={lookups.canAddTerms}
+          enabledCurrencies={enabledCurrencies}
+          idempotencyKey={randomUUID()}
+        />
+      </Page>
+    );
+  }
 
   if (opportunityId === null) {
     return (

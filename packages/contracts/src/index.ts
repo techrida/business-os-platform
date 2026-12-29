@@ -83,3 +83,5 @@ export * from './api-clients.js';
 export * from './integrations.js';
 export * from './public/index.js';
 export * from './setup.js';
+export * from './client-catalog.js';
+export * from './quote-requests.js';

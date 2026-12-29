@@ -182,3 +182,4 @@ export * from './schema/report-views.js';
 export * from './schema/webhooks.js';
 export * from './schema/api-clients.js';
 export * from './schema/integrations.js';
+export * from './schema/client-quote-requests.js';

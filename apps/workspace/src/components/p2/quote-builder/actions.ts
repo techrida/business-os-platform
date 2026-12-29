@@ -136,6 +136,7 @@ export async function previewQuoteAction(input: {
 
 export type SaveInput = (
   | { mode: 'create'; opportunityId: string; idempotencyKey: string; values: BuilderValues }
+  | { mode: 'create'; quoteRequestId: string; idempotencyKey: string; values: BuilderValues }
   | (Ref & { mode: 'update'; expectedVersion: number; values: BuilderValues })
 ) & { hsMode?: 'off' | 'optional' | 'required' | undefined };
 
@@ -149,9 +150,17 @@ export type SaveResult = { ok: true; version: number; createdId?: string | undef
 export async function saveDraftAction(input: SaveInput): Promise<SaveResult | ActionFailure> {
   const returnTo =
     input.mode === 'create'
-      ? `/quotations/new?opportunityId=${encodeURIComponent(input.opportunityId)}`
+      ? 'opportunityId' in input
+        ? `/quotations/new?opportunityId=${encodeURIComponent(input.opportunityId)}`
+        : `/quotations/new?quoteRequestId=${encodeURIComponent(input.quoteRequestId)}`
       : `/quotations/${input.quotationId}/edit`;
-  if (input.mode === 'create' ? !UUID.test(input.opportunityId) : !refOk(input)) {
+  const createRefOk =
+    input.mode === 'create'
+      ? 'opportunityId' in input
+        ? UUID.test(input.opportunityId)
+        : UUID.test(input.quoteRequestId)
+      : refOk(input);
+  if (!createRefOk) {
     return invalid(INCOMPLETE);
   }
   const session = await requireStaffSession(returnTo);
@@ -167,7 +176,9 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
   if (input.mode === 'create') {
     const parsed = CreateQuotationBodySchema.safeParse({
       ...content,
-      opportunityId: input.opportunityId,
+      ...('opportunityId' in input
+        ? { opportunityId: input.opportunityId }
+        : { quoteRequestId: input.quoteRequestId }),
     });
     if (!parsed.success) {
       return withKey(

@@ -53,6 +53,7 @@ import { Table, Td, Th } from '@/components/ui/table';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { getParty, getPartyReadiness } from '@/lib/api-parties';
+import { getClientCatalog } from '@/lib/api-client-catalog';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
@@ -470,8 +471,8 @@ export default async function CustomerPage({
   const merged = customer.mergedIntoId !== null;
   // The people list is asked for only when this person may change the owner (it is a 403 otherwise).
   const mayChangeOwner = can.owner === true && !merged;
-  const [readiness, contactsResult, cases, people, paymentTerms, owners] = await Promise.allSettled(
-    [
+  const [readiness, contactsResult, cases, people, paymentTerms, owners, clientCatalog] =
+    await Promise.allSettled([
       party !== null ? getPartyReadiness(session, id) : Promise.resolve<PartyReadinessDto[]>([]),
       party === null
         ? listContacts(session, id)
@@ -482,8 +483,8 @@ export default async function CustomerPage({
       userNames(session),
       listCustomerPaymentTerms(session),
       mayChangeOwner ? listCustomerOwners(session) : Promise.resolve([]),
-    ],
-  );
+      !merged ? getClientCatalog(session, customer.id) : Promise.resolve(null),
+    ]);
 
   const contacts: PartyContactDto[] =
     party !== null
@@ -631,6 +632,24 @@ export default async function CustomerPage({
       // One key per render, so retrying names the same request.
       open={can.openVerification ? { customerId: customer.id, idempotencyKey: randomUUID() } : null}
     />
+  );
+
+  const catalog = clientCatalog.status === 'fulfilled' ? clientCatalog.value : null;
+  const portalCatalogCard = (
+    <Panel title="Portal catalog" headingLevel={3}>
+      <p className={styles.note}>
+        {catalog === null
+          ? 'Open settings to choose which catalogue items this client can see and request in the portal.'
+          : `${catalog.visible.length} of ${catalog.visible.length + catalog.available.length} catalogue items visible${catalog.useCustomItems ? ' (custom list)' : ' (organisation default)'}.`}
+      </p>
+      <LinkButton
+        size="small"
+        variant="secondary"
+        href={`/settings/client-access-items?${new URLSearchParams({ customerId: customer.id }).toString()}`}
+      >
+        Manage portal catalog
+      </LinkButton>
+    </Panel>
   );
 
   const numberSystems = await numberSystemsRead;
@@ -788,6 +807,7 @@ export default async function CustomerPage({
                 noContact: mayInvite && inviteOptions.length === 0,
               }}
             />
+            {!merged ? portalCatalogCard : null}
             {unverified === null ? verificationCard : null}
           </div>
         </div>

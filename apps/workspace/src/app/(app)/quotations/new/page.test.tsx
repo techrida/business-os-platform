@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
   getOpportunity: vi.fn(),
   getCustomer: vi.fn(),
+  lineFromItem: vi.fn(),
+  getQuoteRequest: vi.fn(),
   listEditableQuotations: vi.fn(),
   builderProps: vi.fn(),
   // The display-settings read behind the real `loadEnabledCurrencies`.
@@ -31,7 +33,9 @@ vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }))
 vi.mock('@/components/p2/quote-builder/api', () => ({
   getOpportunity: mocks.getOpportunity,
   getCustomer: mocks.getCustomer,
+  lineFromItem: mocks.lineFromItem,
 }));
+vi.mock('@/lib/api-quote-requests', () => ({ getQuoteRequest: mocks.getQuoteRequest }));
 vi.mock('@/components/p2/quotations/api', () => ({
   listEditableQuotations: mocks.listEditableQuotations,
 }));
@@ -77,6 +81,8 @@ beforeEach(() => {
     currency: 'NPR',
   });
   mocks.getCustomer.mockReset().mockResolvedValue(null);
+  mocks.lineFromItem.mockReset();
+  mocks.getQuoteRequest.mockReset();
   mocks.listEditableQuotations.mockReset().mockResolvedValue({ items: [], total: 0 });
   mocks.builderProps.mockReset();
   lookups.loadLookups
@@ -159,6 +165,114 @@ describe('new quotation currencies (D44: only what the company switched on)', ()
     await render();
     expect(builder().enabledCurrencies).toEqual(['NPR', 'USD']);
     expect(builder().initial.currency).toBe('INR');
+  });
+});
+
+describe('new quotation from a portal quote request', () => {
+  const RQ = '10000000-0000-4000-8000-000000000001';
+  const ITEM = '1b000000-0000-4000-8000-000000000001';
+
+  const requested = {
+    id: RQ,
+    requestNumber: 'RQ-2082/83-00001',
+    customerId: CUSTOMER,
+    customerName: 'Acme Traders',
+    status: 'requested',
+    notes: null,
+    currencyCode: 'NPR',
+    convertedQuotationId: null,
+    lineCount: 2,
+    createdAt: '2026-12-29T10:00:00.000Z',
+    lines: [
+      {
+        id: '20000000-0000-4000-8000-000000000001',
+        lineOrder: 1,
+        catalogItemId: ITEM,
+        itemName: 'Steel pipe',
+        quantity: '2',
+        unitPrice: '120.50',
+        notes: null,
+      },
+      {
+        id: '20000000-0000-4000-8000-000000000002',
+        lineOrder: 2,
+        catalogItemId: null,
+        itemName: 'Installation',
+        quantity: '1',
+        unitPrice: null,
+        notes: null,
+      },
+    ],
+  };
+
+  it('pre-fills the matched catalogue line and the editable custom line, and marks the request on save', async () => {
+    mocks.getQuoteRequest.mockResolvedValue(requested);
+    mocks.getCustomer.mockResolvedValue({
+      id: CUSTOMER,
+      defaultCurrency: 'NPR',
+      country: 'NP',
+    });
+    mocks.lineFromItem.mockResolvedValue({
+      catalogItemId: ITEM,
+      description: 'Steel pipe',
+      uom: 'm',
+      unitPrice: '120.50',
+      taxCodeId: '2c000000-0000-4000-8000-000000000001',
+      hsCode: '7306',
+      supplyKind: 'goods',
+      unitCost: null,
+    });
+    lookups.loadLookups.mockResolvedValue({
+      contacts: [],
+      taxCodes: [],
+      paymentTerms: [],
+      termPresets: [],
+    });
+    const html = renderToStaticMarkup(
+      await NewQuotationPage({ searchParams: Promise.resolve({ quoteRequestId: RQ }) }),
+    );
+    expect(html).toContain('builder');
+    const props = mocks.builderProps.mock.calls[0]?.[0] as {
+      target: { mode: string; quoteRequestId: string };
+      initial: { lines: Record<string, unknown>[] };
+    };
+    expect(props.target).toEqual({ mode: 'create', quoteRequestId: RQ });
+    expect(props.initial.lines).toEqual([
+      expect.objectContaining({
+        description: 'Steel pipe',
+        catalogItemId: ITEM,
+        uom: 'm',
+        quantity: '2',
+        unitPrice: '120.50',
+        taxCodeId: '2c000000-0000-4000-8000-000000000001',
+        hsCode: '7306',
+        kind: 'goods',
+      }),
+      expect.objectContaining({
+        description: 'Installation',
+        catalogItemId: null,
+        uom: '',
+        quantity: '1',
+        unitPrice: '',
+        taxCodeId: '',
+        hsCode: null,
+        kind: null,
+      }),
+    ]);
+    expect(mocks.getOpportunity).not.toHaveBeenCalled();
+  });
+
+  it('does not open the builder for a request that is no longer open', async () => {
+    mocks.getQuoteRequest.mockResolvedValue({
+      ...requested,
+      status: 'converted',
+      convertedQuotationId: '4e000000-0000-4000-8000-000000000001',
+    });
+    const html = renderToStaticMarkup(
+      await NewQuotationPage({ searchParams: Promise.resolve({ quoteRequestId: RQ }) }),
+    );
+    expect(html).toContain('This quote request is no longer open');
+    expect(mocks.builderProps).not.toHaveBeenCalled();
   });
 });
 

@@ -59,6 +59,7 @@ import { TotalsPanel, type PreviewState } from './totals-panel';
 
 export type BuilderTarget =
   | { mode: 'create'; opportunityId: string }
+  | { mode: 'create'; quoteRequestId: string }
   | {
       mode: 'edit';
       quotationId: string;
@@ -568,7 +569,9 @@ export function QuoteBuilder({
         target.mode === 'create'
           ? {
               mode: 'create',
-              opportunityId: target.opportunityId,
+              ...('opportunityId' in target
+                ? { opportunityId: target.opportunityId }
+                : { quoteRequestId: target.quoteRequestId }),
               idempotencyKey: key,
               values,
               hsMode: options?.hsMode,

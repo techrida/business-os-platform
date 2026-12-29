@@ -385,10 +385,26 @@ function contentChecks(c: ContentChecks, ctx: z.RefinementCtx): void {
 export const QuotationVersionContentSchema = contentObject.superRefine(contentChecks);
 export type QuotationVersionContent = z.infer<typeof QuotationVersionContentSchema>;
 
-/** A new quotation starts as Draft revision 1 on an opportunity; the customer comes from it. */
+/**
+ * A new quotation starts as Draft revision 1 on an opportunity; the customer comes from it. When quoteRequestId is
+ * given instead, the server opens an opportunity for the request's customer and marks the request converted.
+ */
 export const CreateQuotationBodySchema = contentObject
-  .extend({ supplyType: SupplyTypeSchema.optional(), opportunityId: z.guid() })
-  .superRefine(contentChecks);
+  .extend({
+    supplyType: SupplyTypeSchema.optional(),
+    opportunityId: z.guid().optional(),
+    quoteRequestId: z.guid().optional(),
+  })
+  .superRefine((c, ctx) => {
+    contentChecks(c, ctx);
+    if ((c.opportunityId === undefined) === (c.quoteRequestId === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['opportunityId'],
+        message: 'Provide exactly one of opportunityId or quoteRequestId',
+      });
+    }
+  });
 export type CreateQuotationBody = Omit<z.infer<typeof CreateQuotationBodySchema>, 'supplyType'> & {
   supplyType?: z.infer<typeof SupplyTypeSchema> | undefined;
 };
