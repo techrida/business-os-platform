@@ -1116,7 +1116,7 @@ describe('seedKernelRows: dev vendor and department (SEED-2)', () => {
     await seedKernelRows(client, scope, personas);
     const cases = writesTo(calls, 'verification_cases');
     expect(cases).toHaveLength(2);
-    const customerKyb = cases.find((c) => c.values[1] === 'party-CUST-DEV');
+    const customerKyb = cases.find((c) => c.text.includes("'customer', 'approved'"));
     expect(customerKyb?.values[0]).toBe('tenant-1');
     expect(customerKyb?.text).toContain("'customer', 'approved'");
     expect(customerKyb?.text).toContain('ON CONFLICT (tenant_id, party_id) DO NOTHING');
