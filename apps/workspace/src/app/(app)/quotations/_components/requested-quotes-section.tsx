@@ -57,7 +57,7 @@ export async function RequestedQuotesSection({ session }: { session: Session }) 
                   >
                     Create quotation
                   </LinkButton>
-                  <form action={dismissQuoteRequestAction}>
+                  <form noValidate action={dismissQuoteRequestAction}>
                     <input type="hidden" name="id" value={request.id} />
                     <Button type="submit" size="small" variant="secondary">
                       Dismiss
