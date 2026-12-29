@@ -408,9 +408,11 @@ describe('cross-tenant suite', () => {
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
         const body = bodyOf(builder, route, params);
-        const authorization = route.template.startsWith('/v1/portal/contracts/')
-          ? portalBearerB
-          : bearerB;
+        const authorization =
+          route.template.startsWith('/v1/portal/contracts/') ||
+          route.template.startsWith('/v1/portal/kyb/')
+            ? portalBearerB
+            : bearerB;
         const res = await sendAs(
           route,
           path,
@@ -451,9 +453,11 @@ describe('cross-tenant suite', () => {
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
       const body = bodyOf(builder, control, params);
-      const authorization = control.template.startsWith('/v1/portal/contracts/')
-        ? portalBearerA
-        : bearerA;
+      const authorization =
+        control.template.startsWith('/v1/portal/contracts/') ||
+        control.template.startsWith('/v1/portal/kyb/')
+          ? portalBearerA
+          : bearerA;
       const res = await sendAs(
         control,
         path,
