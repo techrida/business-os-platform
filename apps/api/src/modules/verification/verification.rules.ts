@@ -63,6 +63,13 @@ export function isEditable(status: VerificationStatus): boolean {
   return status === 'draft' || status === 'rejected';
 }
 
+/** A customer admin uploads or replaces a document in any open or decided case except an expired or withdrawn one. */
+export function isPortalUploadable(status: VerificationStatus): boolean {
+  return (
+    status === 'draft' || status === 'submitted' || status === 'approved' || status === 'rejected'
+  );
+}
+
 /** The checklist with `documentId` on the item `key` (which becomes `provided`). The input is not changed. */
 export function attachDocument(
   items: readonly ChecklistItem[],

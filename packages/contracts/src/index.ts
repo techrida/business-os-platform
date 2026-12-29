@@ -30,6 +30,7 @@ export * from './number-limits.js';
 export * from './notify.js';
 export * from './payables.js';
 export * from './portal.js';
+export * from './portal-kyb.js';
 export * from './portal-vendor.js';
 export * from './procurement.js';
 export * from './quotations.js';

@@ -245,6 +245,8 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
   { file: 'modules/attendance/periods/periods-admin.service.ts', fn: 'ensure' },
   // Runs whatever statement the structure tests hand it, often an UPDATE or INSERT (H03 test harness).
   { file: 'modules/employees/structure/test/harness.ts', fn: 'exec' },
+  // PortalKybService.upload writes through ensureCase and attachToCase (insert/update verification_cases and audit).
+  { file: 'modules/verification/portal-kyb.service.ts', fn: 'upload' },
   // SettingsService.set appends a versioned setting row.
   { file: 'modules/people-retention/test/harness.ts', fn: 'setRetention' },
   // Executes fixture SQL, including INSERT and UPDATE statements.
