@@ -50,11 +50,11 @@ import type { Session } from './session';
  *   GET  /v1/portal/sales-orders/:id               -> PortalSalesOrder
  */
 
-/** `GET /v1/portal/kyb`: whether the caller's company KYB case is approved. */
+/** `GET /v1/portal/kyb-status`: whether the caller's company KYB case is approved. */
 export function getPortalKybStatus(
   session: Pick<Session, 'accessToken'>,
 ): Promise<PortalKybStatus> {
-  return call(session, '/v1/portal/kyb', PortalKybStatusSchema);
+  return call(session, '/v1/portal/kyb-status', PortalKybStatusSchema);
 }
 
 /**

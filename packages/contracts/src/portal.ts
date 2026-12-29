@@ -88,7 +88,7 @@ export function portalEnabledCurrencies(
 }
 
 /**
- * `GET /v1/portal/kyb`: whether the caller's company has an approved KYB case, for the payment pages. Only the
+ * `GET /v1/portal/kyb-status`: whether the caller's company has an approved KYB case, for the payment pages. Only the
  * flag leaves the API; the case itself is a staff resource read under verification.read.
  */
 export const PortalKybStatusSchema = z.strictObject({ verified: z.boolean() });

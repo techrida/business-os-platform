@@ -46,7 +46,7 @@ function api(
   fetchMock.mockImplementation((url) => {
     const path = (url as URL | string).toString();
     if (path.endsWith('/v1/portal/display')) return Promise.resolve(display());
-    if (path.endsWith('/v1/portal/kyb')) return Promise.resolve(kyb());
+    if (path.endsWith('/v1/portal/kyb-status')) return Promise.resolve(kyb());
     return Promise.resolve(path.endsWith('/settlement') ? settlement() : invoice());
   });
 }

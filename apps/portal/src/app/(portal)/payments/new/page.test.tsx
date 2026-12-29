@@ -105,7 +105,7 @@ describe('NewPaymentPage', () => {
   const routeWithKyb = (kyb: unknown) =>
     fetchMock.mockImplementation((url) => {
       const href = url instanceof Request ? url.url : url.toString();
-      if (href.endsWith('/v1/portal/kyb')) return Promise.resolve(json(kyb));
+      if (href.endsWith('/v1/portal/kyb-status')) return Promise.resolve(json(kyb));
       if (href.endsWith('/v1/portal/display')) {
         return Promise.resolve(
           json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] }),

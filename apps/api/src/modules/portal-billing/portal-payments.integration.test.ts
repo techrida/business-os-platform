@@ -677,7 +677,7 @@ describe('POST /v1/portal/payments', () => {
   });
 });
 
-describe('GET /v1/portal/kyb', () => {
+describe('GET /v1/portal/kyb-status', () => {
   const statusAs = (p: Principal) => asCaller(p, () => kyb.status());
 
   it('reports verified only for an approved KYB case, and false for missing or pending cases', async () => {

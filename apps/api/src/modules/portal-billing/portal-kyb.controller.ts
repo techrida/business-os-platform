@@ -25,7 +25,7 @@ export class PortalKybService {
   }
 }
 
-@Controller('v1/portal/kyb')
+@Controller('v1/portal/kyb-status')
 export class PortalKybController {
   constructor(private readonly kyb: PortalKybService) {}
 
