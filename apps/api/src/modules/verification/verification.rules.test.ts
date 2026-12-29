@@ -20,6 +20,7 @@ import {
   documentProblems,
   isEditable,
   isOpenCase,
+  isPortalUploadable,
   missingRequired,
   reopenChecklist,
 } from './verification.rules';
@@ -63,6 +64,17 @@ describe('isEditable', () => {
     expect(isEditable('rejected')).toBe(true);
     for (const status of ['submitted', 'approved', 'expired', 'withdrawn'] as const) {
       expect(isEditable(status)).toBe(false);
+    }
+  });
+});
+
+describe('isPortalUploadable', () => {
+  it('lets a customer admin upload in draft, submitted, approved and rejected, not expired or withdrawn', () => {
+    for (const status of ['draft', 'submitted', 'approved', 'rejected'] as const) {
+      expect(isPortalUploadable(status)).toBe(true);
+    }
+    for (const status of ['expired', 'withdrawn'] as const) {
+      expect(isPortalUploadable(status)).toBe(false);
     }
   });
 });

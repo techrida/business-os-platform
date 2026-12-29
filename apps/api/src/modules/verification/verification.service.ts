@@ -59,6 +59,7 @@ import {
 } from '../../platform/documents/documents.ports';
 import { assertNotInfected, DocumentsService } from '../../platform/documents/documents.service';
 import { searchPage } from '../../platform/list';
+import { currentPrincipal } from '../../platform/tenancy/request-context';
 import { SELECTABLE_U } from '../../platform/users/selectable';
 import { PartyReadinessService } from '../parties/party-readiness.service';
 import { CustomerPartyOwner } from './customer-party-owner';
@@ -79,6 +80,7 @@ import {
   FILE_BEFORE_CHANGE_MESSAGE,
   isEditable,
   isOpenCase,
+  isPortalUploadable,
   missingRequired,
   reopenChecklist,
 } from './verification.rules';
@@ -244,15 +246,49 @@ export class VerificationService implements OnModuleInit {
         }
         return grants;
       },
-      // A submitted or decided case is frozen: the reviewer decides on exactly the files that were there.
+      // A submitted or decided case is frozen for staff: the reviewer decides on exactly the files that were there.
+      // A customer admin may upload or replace a document on the company's own case in every state except an
+      // expired or withdrawn one, so a verified case goes back through review.
       // FOR SHARE on the case row when a transaction is given, so an upload and a submit cannot interleave.
       canAttach: async (scope, ownerId, tx) => {
         const l = await this.load(tx ?? this.db, scope.tenantId, ownerId, tx ? 'share' : undefined);
-        return l !== undefined && isEditable(l.row.status);
+        if (l === undefined) return false;
+        const p = currentPrincipal();
+        const portalAdmin =
+          l.row.partyKind === 'customer' &&
+          p?.orgKind === 'customer' &&
+          p.partyId === l.row.partyId &&
+          p.roles.includes('customer_admin') &&
+          decide(p, 'portal.users.manage').allowed;
+        return portalAdmin ? isPortalUploadable(l.row.status) : isEditable(l.row.status);
       },
       // P4 PV2: a vendor portal caller uploads KYC files to its own vendor case only. The case row is read in the
       // upload transaction; canAttach (draft or rejected) and the type, size and scan rules still apply after it.
+      // A customer portal admin uploads to its own customer case for the same re-verification flow.
       allowsCounterparty: async (who, ownerId, tx) => {
+        if (who.kind === 'customer') {
+          const p = currentPrincipal();
+          if (
+            p?.orgKind !== 'customer' ||
+            p.partyId !== who.partyId ||
+            !p.roles.includes('customer_admin') ||
+            !decide(p, 'portal.users.manage').allowed
+          ) {
+            return false;
+          }
+          const [row] = await tx
+            .select({ id: verificationCases.id })
+            .from(verificationCases)
+            .where(
+              and(
+                eq(verificationCases.tenantId, who.tenantId),
+                eq(verificationCases.id, ownerId),
+                eq(verificationCases.partyId, who.partyId),
+                eq(verificationCases.partyKind, 'customer'),
+              ),
+            );
+          return row !== undefined;
+        }
         if (who.kind !== 'vendor') return false;
         const [row] = await tx
           .select({ id: verificationCases.id })
