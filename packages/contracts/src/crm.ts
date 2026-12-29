@@ -1515,3 +1515,45 @@ export const LeadIngestBodySchema = z
     message: 'an email or a phone number is required',
   });
 export type LeadIngestBody = z.infer<typeof LeadIngestBodySchema>;
+
+/** Allowlisted sort keys of `GET /v1/customers`, mapped to Drizzle columns in the API. */
+export const CUSTOMER_SORT_KEYS = [
+  'name',
+  'kind',
+  'relationship',
+  'status',
+  'industry',
+  'panVatNo',
+  'updated',
+  'created',
+] as const;
+export type CustomerSortKey = (typeof CUSTOMER_SORT_KEYS)[number];
+
+/** Allowlisted sort keys of `GET /v1/leads`, mapped to Drizzle columns in the API. */
+export const LEAD_SORT_KEYS = [
+  'title',
+  'company',
+  'contact',
+  'source',
+  'owner',
+  'stage',
+  'status',
+  'nextFollowUp',
+  'created',
+] as const;
+export type LeadSortKey = (typeof LEAD_SORT_KEYS)[number];
+
+/** Allowlisted sort keys of `GET /v1/opportunities`, mapped to Drizzle columns in the API. */
+export const OPPORTUNITY_SORT_KEYS = [
+  'name',
+  'number',
+  'customer',
+  'stage',
+  'status',
+  'value',
+  'probability',
+  'expectedClose',
+  'created',
+  'updated',
+] as const;
+export type OpportunitySortKey = (typeof OPPORTUNITY_SORT_KEYS)[number];

@@ -25,13 +25,15 @@ it('sends repeated filters with paging and reads the total from the header', asy
     source: ['web'],
     ownerUserId: [OWNER],
     q: 'North & West',
+    sort: 'title',
+    dir: 'asc',
     limit: 20,
     offset: 40,
   });
   expect(page).toEqual({ items: [], total: 42 });
   expect(apiFetch).toHaveBeenLastCalledWith(
     session,
-    `/v1/leads?q=North+%26+West&source=web&ownerUserId=${OWNER}&stage=new&stage=contacted&limit=20&offset=40`,
+    `/v1/leads?q=North+%26+West&source=web&ownerUserId=${OWNER}&stage=new&stage=contacted&sort=title&dir=asc&limit=20&offset=40`,
   );
 });
 

@@ -19,6 +19,7 @@ import {
   type LeadLostReasonRef,
   type LeadCreateOwners,
   type LeadOwnerOption,
+  type LeadSortKey,
   type LeadStage,
   type LeadStageChangeBody,
   type Permission,
@@ -45,6 +46,7 @@ import {
   isNull,
   lte,
   or,
+  sql,
   type SQL,
 } from 'drizzle-orm';
 
@@ -58,7 +60,7 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { withTx, type DbTransaction, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
-import { searchPage } from '../../platform/list';
+import { searchPage, sortOrder, type SortColumns } from '../../platform/list';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { readSetting } from '../../platform/settings/settings.service';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
@@ -121,6 +123,19 @@ const KIND_LABEL: Record<SchedulableActivityKind, string> = {
  * (no longer used) `nextFollowUpAt` column, and a same-named key would silently shadow one of the two.
  */
 const leadWithNextFollowUp = () => ({ ...getTableColumns(leads), nextFollowUp: nextFollowUpSql() });
+const LEAD_SORT_COLUMNS = {
+  title: leads.title,
+  company: leads.companyName,
+  contact: leads.contactName,
+  source: leads.source,
+  owner: sql<
+    string | null
+  >`(select ${users.displayName} from ${users} where ${users.tenantId} = ${leads.tenantId} and ${users.id} = ${leads.ownerUserId})`,
+  stage: leads.stage,
+  status: leads.stage,
+  nextFollowUp: nextFollowUpSql(),
+  created: leads.createdAt,
+} satisfies SortColumns<LeadSortKey>;
 
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Lead not found' });
 
@@ -195,7 +210,10 @@ export class LeadsService {
       q: q.q,
       columns: SEARCH_COLUMNS,
       where: scoped(scope).where(leads, where),
-      orderBy: [desc(leads.createdAt), desc(leads.id)],
+      orderBy: sortOrder(q.sort, q.dir, LEAD_SORT_COLUMNS, leads.id, [
+        desc(leads.createdAt),
+        desc(leads.id),
+      ]),
       limit: q.limit,
       offset: q.offset,
       // `nextFollowUp` is a correlated subquery on each lead row, so it can also be a sort key (nulls last) or a

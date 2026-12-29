@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { pageWindow, type SalesOrderListItem } from '@bos/contracts';
+import {
+  pageWindow,
+  type SalesOrderListItem,
+  type SalesOrderSortKey,
+  type SortDirection,
+} from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { NumberSystems } from '@bos/locale';
@@ -15,6 +20,7 @@ import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
 import { Page, PageHeader } from '@/components/ui/page';
 import { StatCard } from '@/components/ui/stat-card';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { Table, Td, Th } from '@/components/ui/table';
 import { getSalesOrdersSummary, listSalesOrdersPage } from '@/lib/api-billing';
 import { getGrants, hasGrant } from '@/lib/grants';
@@ -111,13 +117,20 @@ export default async function SalesOrdersPage({
   const { q, rows } = state;
   const statuses = state.multi.status;
   const customerIds = state.multi.customerId;
+  const sort = state.single.sort as SalesOrderSortKey | undefined;
+  const dir: SortDirection = state.single.dir === 'desc' ? 'desc' : 'asc';
   const filtered = q !== undefined || statuses.length > 0 || customerIds.length > 0;
   const pageHref = (page: number) => hrefWith(PATH, params, { page: page > 1 ? page : undefined });
   const here = pageHref(state.page);
   const session = await requireStaffSession(here);
   const [numberSystems, grants] = await Promise.all([getNumberSystems(), getGrants(session)]);
   const canConfirm = hasGrant(grants, 'sales_order.confirm');
-  const filter = { status: statuses, customerId: customerIds, ...(q !== undefined ? { q } : {}) };
+  const filter = {
+    status: statuses,
+    customerId: customerIds,
+    ...(q !== undefined ? { q } : {}),
+    ...(sort !== undefined ? { sort, dir } : {}),
+  };
   const readOrders = (page: number) =>
     listSalesOrdersPage(session, { ...filter, limit: rows, offset: pageWindow(page, rows).offset });
 
@@ -283,12 +296,56 @@ export default async function SalesOrdersPage({
           <Table caption="Sales orders" minWidth={940} className={local.orders ?? ''}>
             <thead>
               <tr>
-                <Th>Order</Th>
-                <Th>Customer</Th>
-                <Th>Quotation</Th>
-                <Th align="end">Total</Th>
-                <Th>Confirmed on</Th>
-                <Th pinned>Status</Th>
+                <SortableHeader
+                  label="Order"
+                  sortKey="number"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Customer"
+                  sortKey="customer"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Quotation"
+                  sortKey="quotation"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Total"
+                  sortKey="total"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                  align="end"
+                />
+                <SortableHeader
+                  label="Confirmed on"
+                  sortKey="confirmedAt"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Status"
+                  sortKey="status"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                  pinned
+                />
                 <Th pinned>Action</Th>
               </tr>
             </thead>

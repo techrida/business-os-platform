@@ -507,6 +507,49 @@ it('quick-create refuses half an address and a bad website, and names the field 
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('forwards an allowlisted sort, keeps the filters in the header link and ignores a bad one', async () => {
+  vi.mocked(listProjects).mockClear();
+  vi.mocked(listProjects).mockResolvedValueOnce({ items: [project], total: 1 });
+  mounted = await mountForm(
+    await ProjectsPage({
+      searchParams: Promise.resolve({
+        sort: 'plannedStart',
+        dir: 'desc',
+        status: 'draft',
+        page: '2',
+      }),
+    }),
+  );
+  expect(listProjects).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      status: 'draft',
+      sort: 'plannedStart',
+      dir: 'desc',
+      limit: 25,
+      offset: 25,
+    }),
+  );
+  expect(mounted.container.querySelector('th[aria-sort="descending"]')).not.toBeNull();
+  const links = [...mounted.container.querySelectorAll('thead a')].map(
+    (a) => a.getAttribute('href') ?? '',
+  );
+  const sortLink = links.find((href) => href.includes('sort=code&dir=asc'));
+  expect(sortLink).toBeDefined();
+  expect(sortLink).toContain('status=draft');
+  expect(sortLink).not.toContain('page=2');
+  await mounted.unmount();
+
+  vi.mocked(listProjects).mockClear();
+  vi.mocked(listProjects).mockResolvedValueOnce({ items: [project], total: 1 });
+  mounted = await mountForm(
+    await ProjectsPage({ searchParams: Promise.resolve({ sort: 'bogus', dir: 'up' }) }),
+  );
+  const query = vi.mocked(listProjects).mock.calls[0]?.[1] as Record<string, unknown>;
+  expect(query).not.toHaveProperty('sort');
+  expect(query).not.toHaveProperty('dir');
+});
+
 it('labels internal projects on the list and detail header', async () => {
   vi.mocked(listProjects).mockResolvedValueOnce({
     items: [{ ...project, customerPartyId: null }],

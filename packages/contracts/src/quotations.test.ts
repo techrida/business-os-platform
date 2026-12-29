@@ -802,7 +802,12 @@ describe('ListQuotationsQuerySchema', () => {
     expect(ListQuotationsQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
     expect(ListQuotationsQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
     expect(ListQuotationsQuerySchema.safeParse({ offset: '-1' }).success).toBe(false);
-    expect(ListQuotationsQuerySchema.safeParse({ sort: 'total' }).success).toBe(false);
+    expect(ListQuotationsQuerySchema.parse({ sort: 'total', dir: 'desc' })).toMatchObject({
+      sort: 'total',
+      dir: 'desc',
+    });
+    expect(ListQuotationsQuerySchema.safeParse({ sort: 'bogus' }).success).toBe(false);
+    expect(ListQuotationsQuerySchema.safeParse({ dir: 'up' }).success).toBe(false);
   });
 });
 

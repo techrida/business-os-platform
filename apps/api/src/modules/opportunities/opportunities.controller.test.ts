@@ -88,6 +88,15 @@ describe('OpportunitiesController', () => {
     await expect(list({ limit: '5000' })).rejects.toThrow(BadRequestException);
     await expect(list({ offset: '-1' })).rejects.toThrow(BadRequestException);
     await expect(list({ color: 'red' })).rejects.toThrow(BadRequestException);
+    await expect(list({ sort: 'bogus' })).rejects.toThrow(BadRequestException);
+    await expect(list({ dir: 'up' })).rejects.toThrow(BadRequestException);
+    await list({ sort: 'value', dir: 'desc' });
+    expect(service.list).toHaveBeenLastCalledWith({
+      sort: 'value',
+      dir: 'desc',
+      limit: 50,
+      offset: 0,
+    });
   });
 
   it('treats a one-character search as no search and refuses a repeated q', async () => {

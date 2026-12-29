@@ -15,7 +15,7 @@ import { PersonNameSchema, RoutePlanSchema } from './approvals.js';
 import { RoleKeySchema } from './authz.js';
 import { TemplateSnapshotSchema } from './document-templates.js';
 import { DocumentVersionStatusSchema } from './documents.js';
-import { limitOffset, multi, searchParam } from './list-query.js';
+import { limitOffset, multi, searchParam, sortParams } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './money.js';
 import { decimalPattern, PERCENT_LIMITS, QUANTITY_LIMITS } from './number-limits.js';
 import { RecurrenceInputSchema, type RecurrenceInput } from './recurrence.js';
@@ -715,6 +715,18 @@ export type QuotationListItem = z.infer<typeof QuotationListItemSchema>;
 /** The most rows one `GET /v1/quotations` returns; the pickers ask for this many. */
 export const MAX_QUOTATION_ROWS = 200;
 
+export const QUOTATION_SORT_KEYS = [
+  'number',
+  'customer',
+  'owner',
+  'status',
+  'issueDate',
+  'created',
+  'validUntil',
+  'total',
+] as const;
+export type QuotationSortKey = (typeof QUOTATION_SORT_KEYS)[number];
+
 /**
  * `GET /v1/quotations` query (strict: an unknown key is a 400). `status` and `customerId` repeat
  * (`?status=draft&status=sent`) and match any of the values; `status` is the current version's. `q`
@@ -739,6 +751,7 @@ export const ListQuotationsQuerySchema = z.strictObject({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+  ...sortParams(QUOTATION_SORT_KEYS),
   ...limitOffset({ max: MAX_QUOTATION_ROWS }),
 });
 export type ListQuotationsQuery = z.infer<typeof ListQuotationsQuerySchema>;

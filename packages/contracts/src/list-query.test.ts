@@ -5,10 +5,12 @@ import {
   FUZZY_THRESHOLD,
   MIN_SEARCH_LENGTH,
   MULTI_MAX,
+  SORT_DIRECTIONS,
   limitOffset,
   multi,
   pageWindow,
   searchParam,
+  sortParams,
 } from './list-query.js';
 
 const Status = z.enum(['new', 'contacted', 'won']);
@@ -54,6 +56,28 @@ describe('multi', () => {
     // The key itself is optional: this assignment would not compile with a required key.
     const partial: Omit<Out, 'limit' | 'offset' | 'q'> = {};
     expect(partial).toEqual({});
+  });
+});
+
+describe('sortParams', () => {
+  const QueryWithSort = z.strictObject({ ...sortParams(['name', 'created'] as const) });
+
+  it('accepts the allowlisted keys and both directions, and leaves missing ones out', () => {
+    expect(SORT_DIRECTIONS).toEqual(['asc', 'desc']);
+    expect(QueryWithSort.parse({})).toEqual({});
+    expect(QueryWithSort.parse({ sort: 'name', dir: 'desc' })).toEqual({
+      sort: 'name',
+      dir: 'desc',
+    });
+    expect(QueryWithSort.parse({ sort: 'created' }).dir).toBeUndefined();
+  });
+
+  it('refuses an unknown key, an unknown direction and a repeated key', () => {
+    for (const query of [{ sort: 'total' }, { sort: ['name'] }, { dir: 'up' }, { dir: ['asc'] }]) {
+      expect(QueryWithSort.safeParse(query), JSON.stringify(query)).toMatchObject({
+        success: false,
+      });
+    }
   });
 });
 
