@@ -7,6 +7,7 @@ import {
   CUSTOMER_VISIBLE_STATUSES,
   CustomerQuotationViewSchema,
   PortalDisplaySchema,
+  PortalKybStatusSchema,
   PortalQuotationListItemSchema,
   QUOTATION_STATUSES,
   QuotationVersionDtoSchema,
@@ -280,6 +281,17 @@ describe('PortalDisplaySchema.enabledCurrencies', () => {
   it('adds no internal word to the display keys', () => {
     expect(leaks(schemaKeys(PortalDisplaySchema))).toEqual([]);
     expect(schemaKeys(PortalDisplaySchema)).toContain('enabledCurrencies');
+  });
+});
+
+describe('PortalKybStatusSchema', () => {
+  it('accepts only the verified flag and no case details', () => {
+    expect(PortalKybStatusSchema.parse({ verified: true })).toEqual({ verified: true });
+    expect(PortalKybStatusSchema.safeParse({ verified: false }).success).toBe(true);
+    expect(PortalKybStatusSchema.safeParse({ verified: true, status: 'approved' }).success).toBe(
+      false,
+    );
+    expect(PortalKybStatusSchema.safeParse({}).success).toBe(false);
   });
 });
 

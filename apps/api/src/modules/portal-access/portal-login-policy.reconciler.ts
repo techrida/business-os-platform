@@ -1,6 +1,7 @@
 // Portal login policy reconcile (worker only): once, when the worker boots, it pins the portal login policy
-// (registration off, MFA forced and never skippable, defaultRedirectUri = PORTAL_PUBLIC_URL) on the ZITADEL org of
-// every existing customer and vendor (K4). Serves D23 = C and D11 (closed registration). The grant path
+// (registration off, no mandatory MFA, passkeys allowed, defaultRedirectUri = PORTAL_PUBLIC_URL) on the ZITADEL org
+// of every existing customer and vendor (K4). Serves D11 (closed registration) and the portal's optional-2FA
+// policy. The grant path
 // (PortalAccessService) pins the policy on every grant, so orgs granted after that change are fine, but an org created
 // before it only gets fixed on its next grant, which may never come. This closes that gap without waiting for a grant,
 // and it is how a policy setting added later (defaultRedirectUri, PROD-U28) reaches existing orgs on upgrade.

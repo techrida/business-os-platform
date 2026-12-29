@@ -13,7 +13,6 @@ import {
   partyContactEmails,
   users,
   vendors,
-  verificationCases,
 } from '@bos/db';
 import {
   ConflictException,
@@ -125,16 +124,9 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
       )
       .where(and(eq(customers.tenantId, tenantId), eq(customers.id, customerId)));
     if (!customer) return null;
-    const [kyb] = await this.db
-      .select({ status: verificationCases.status })
-      .from(verificationCases)
-      .where(
-        and(eq(verificationCases.tenantId, tenantId), eq(verificationCases.partyId, customerId)),
-      );
     return {
       customer,
       contact: await this.contactOf(tenantId, customerId, contactId),
-      kybStatus: kyb?.status ?? null,
       idpOrg: await this.portalOrgOf(tenantId, customerId, 'customer'),
       hasPortalUser: await customerHasPortalUser(this.db, tenantId, customerId),
     };

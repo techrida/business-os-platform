@@ -1406,12 +1406,12 @@ describe('detail can and verification presence (audit #6)', () => {
       paymentTerms: true,
       optOutReminders: false,
     });
-    expect(body.verification).toEqual({ exists: false });
-    // F1-Q31: the owner may invite the first portal admin once the customer's KYB case is approved.
+    expect(body.verification).toEqual({ exists: false, approved: false });
+    // F1-Q31: the owner may invite the first portal admin before the customer's KYB case is approved.
     expect(body.portalAccess).toEqual({
       hasUser: false,
-      canInvite: false,
-      blocked: 'kyb_not_verified',
+      canInvite: true,
+      blocked: null,
     });
   });
 
@@ -1462,7 +1462,7 @@ describe('detail can and verification presence (audit #6)', () => {
     });
     // F1-Q31: only the account owner invites the first portal admin.
     expect(body.portalAccess).toEqual({ hasUser: false, canInvite: false, blocked: 'owner_only' });
-    expect(body.verification).toEqual({ exists: true });
+    expect(body.verification).toEqual({ exists: true, approved: false });
     // Existence only: nothing of the case itself (id, status, reviewer note) comes with the customer.
     const text = JSON.stringify(body);
     expect(text).not.toContain(caseId);
@@ -1477,7 +1477,7 @@ describe('detail can and verification presence (audit #6)', () => {
     const theirs = await createCustomer({ ownerUserId: b.userId });
     await addCase(theirs.id, b);
     asStaff(a);
-    expect((await detail(mine.id)).verification).toEqual({ exists: false });
+    expect((await detail(mine.id)).verification).toEqual({ exists: false, approved: false });
   });
 
   it('is left out for a portal caller', async () => {

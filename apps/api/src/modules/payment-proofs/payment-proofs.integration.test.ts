@@ -28,6 +28,7 @@ import {
 import { createParty, createPortalUser, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { HttpException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Request } from 'express';
 import { Pool } from 'pg';
@@ -38,7 +39,7 @@ import { AuthzService } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { RoleCache } from '../../platform/authz/role-cache';
 import type { Db } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
+import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { ClamdClient } from '../../platform/documents/clamd.client';
 import type { ScanJobData } from '../../platform/documents/documents.ports';
 import { DocumentsService } from '../../platform/documents/documents.service';
@@ -71,6 +72,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 const SECRET = 'an-integration-test-secret-of-32-plus-chars';
 const NOW = new Date('2026-11-09T06:00:00Z');
+const seedActor = systemActor('payment-proofs-test-seed');
 
 const PDF = () => Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
 
@@ -126,13 +128,32 @@ function customerPrincipal(
   };
 }
 
-async function newWorld(): Promise<World> {
+async function newWorld(kyb: string | null = 'approved'): Promise<World> {
   const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(pool);
   const scope = { tenantId, organizationId };
   const mine = await createParty(pool, { tenantId, kind: 'customer' });
   const theirs = await createParty(pool, { tenantId, kind: 'customer' });
   const meUser = await createPortalUser(pool, { tenantId, idpOrgId: mine.idpOrgId });
   const strangerUser = await createPortalUser(pool, { tenantId, idpOrgId: theirs.idpOrgId });
+  if (kyb !== null) {
+    const submitted = kyb === 'submitted' || kyb === 'approved' || kyb === 'rejected';
+    const decided = kyb === 'approved' || kyb === 'rejected';
+    await withTx(db, scope, seedActor, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.verification_cases
+          (tenant_id, party_id, party_kind, status, submitted_by_user_id, submitted_at,
+           reviewer_user_id, decided_at, reason)
+        VALUES
+          (${tenantId}, ${mine.partyId}, 'customer', ${kyb},
+           ${submitted ? meUser.userId : null}, ${submitted ? NOW : null},
+           ${decided ? strangerUser.userId : null}, ${decided ? NOW : null},
+           ${kyb === 'rejected' ? 'Documents incomplete' : null}),
+          (${tenantId}, ${theirs.partyId}, 'customer', ${kyb},
+           ${submitted ? strangerUser.userId : null}, ${submitted ? NOW : null},
+           ${decided ? meUser.userId : null}, ${decided ? NOW : null},
+           ${kyb === 'rejected' ? 'Documents incomplete' : null})`),
+    );
+  }
   return {
     scope,
     me: customerPrincipal(scope, meUser.userId, mine.partyId, mine.idpOrgId),
@@ -141,6 +162,16 @@ async function newWorld(): Promise<World> {
     strangerParty: theirs.partyId,
     staffIdpOrgId: idpOrgId,
   };
+}
+
+async function setKyb(w: World, partyId: string, status: string): Promise<void> {
+  await withTx(db, w.scope, seedActor, (tx) =>
+    tx.execute(sql`
+      UPDATE app.verification_cases
+         SET status = ${status},
+             reason = ${status === 'rejected' ? 'Documents incomplete' : null}
+       WHERE tenant_id = ${w.scope.tenantId} AND party_id = ${partyId}`),
+  );
 }
 
 /** Runs `fn` as the HTTP request of `p`, as the tenancy interceptor binds it. */
@@ -342,6 +373,22 @@ describe('POST /v1/portal/payment-proofs', () => {
       status: 413,
     });
   });
+
+  it.each([null, 'draft', 'submitted', 'rejected', 'expired'] as const)(
+    'refuses an unverified customer (KYB %s) with 403 kyb_not_verified and writes no document',
+    async (kyb) => {
+      const w = await newWorld(kyb);
+
+      const body = await refusal(createAs(w.me, declare(PDF())));
+
+      expect(body).toMatch(/^403 .*"code":"kyb_not_verified"/);
+      expect(body).toContain('Complete KYB verification before submitting invoice payments.');
+      const { rows } = await pool.query('SELECT 1 FROM app.documents WHERE tenant_id = $1', [
+        w.scope.tenantId,
+      ]);
+      expect(rows).toHaveLength(0);
+    },
+  );
 });
 
 describe('PUT /v1/portal/payment-proofs/:docId/versions/:verId/content', () => {
@@ -388,6 +435,20 @@ describe('PUT /v1/portal/payment-proofs/:docId/versions/:verId/content', () => {
     );
 
     expect(crossEntity).toBe(foreign);
+    expect(await statusOf(created.versionId)).toBe('awaiting_content');
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('refuses the bytes upload with 403 kyb_not_verified when KYB is no longer approved', async () => {
+    const w = await newWorld();
+    const bytes = PDF();
+    const created = await createAs(w.me, declare(bytes));
+    await setKyb(w, w.party, 'draft');
+
+    const body = await refusal(putAs(w.me, created.documentId, created.versionId, bytes));
+
+    expect(body).toMatch(/^403 .*"code":"kyb_not_verified"/);
+    expect(body).toContain('Complete KYB verification before submitting invoice payments.');
     expect(await statusOf(created.versionId)).toBe('awaiting_content');
     expect(queue.add).not.toHaveBeenCalled();
   });

@@ -53,6 +53,14 @@ export function checklistKeysFor(kind: VerificationPartyKind): readonly ItemKey[
   return kind === 'vendor' ? VENDOR_CHECKLIST_ITEM_KEYS : CHECKLIST_ITEM_KEYS;
 }
 
+/** The one case status that counts as verified (KYB approved). */
+export const VERIFIED_STATUS = 'approved' satisfies VerificationStatus;
+
+/** Whether a KYB case status is the approved (verified) one. */
+export function isKybVerified(status: string | null | undefined): boolean {
+  return status === VERIFIED_STATUS;
+}
+
 /** A case still in progress: what discarding its party withdraws. An approved or expired case is already closed. */
 export function isOpenCase(status: VerificationStatus): boolean {
   return status === 'draft' || status === 'submitted' || status === 'rejected';

@@ -155,6 +155,27 @@ describe('InvoiceView', () => {
     expect(canPay('tax_invoice', 'credited')).toBe(false);
   });
 
+  it('hides Submit a payment and explains KYB when the company is not verified', () => {
+    const admin = renderToStaticMarkup(
+      <InvoiceView
+        view={sampleInvoice()}
+        settlement={sampleSettlement()}
+        kybVerified={false}
+        isKybAdmin
+      />,
+    );
+    expect(admin).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(admin).toContain('href="/kyb"');
+    expect(admin).not.toContain('Submit a payment');
+    const user = renderToStaticMarkup(
+      <InvoiceView view={sampleInvoice()} settlement={sampleSettlement()} kybVerified={false} />,
+    );
+    expect(user).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(user).toContain('Contact your company admin');
+    expect(user).not.toContain('href="/kyb"');
+    expect(user).not.toContain('Submit a payment');
+  });
+
   it('names an overdue invoice and the days late, from the server figures', () => {
     const html = renderToStaticMarkup(
       <InvoiceView
