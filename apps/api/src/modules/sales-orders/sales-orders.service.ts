@@ -39,8 +39,10 @@ import {
   type SalesOrderBillingMode,
   type SalesOrderListItem,
   SALES_ORDER_STATUSES,
+  type SalesOrderSortKey,
   type SalesOrderStatus,
   type ScheduleLineInvoice,
+  type SortDirection,
 } from '@bos/contracts';
 import {
   billingScheduleLines,
@@ -92,7 +94,7 @@ import {
   assertEvidenceDocument,
   EVIDENCE_OWNER_TYPE,
 } from '../../platform/documents/evidence-document';
-import { searchPage, type SearchColumn } from '../../platform/list';
+import { searchPage, sortOrder, type SearchColumn, type SortColumns } from '../../platform/list';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { deliveryHoldThresholdNpr } from '../../platform/settings/delivery-hold';
 import { NumberingService } from '../../platform/settings/numbering.service';
@@ -130,6 +132,15 @@ const SEARCH_COLUMNS: readonly SearchColumn[] = [
   parties.legalName,
   quotations.number,
 ];
+const SALES_ORDER_SORT_COLUMNS = {
+  number: salesOrders.number,
+  customer: parties.legalName,
+  quotation: quotations.number,
+  total: salesOrders.total,
+  confirmedAt: salesOrders.confirmedAt,
+  created: salesOrders.createdAt,
+  status: salesOrders.status,
+} satisfies SortColumns<SalesOrderSortKey>;
 
 const customerOn = and(
   eq(parties.tenantId, salesOrders.tenantId),
@@ -147,6 +158,8 @@ export interface SalesOrderListFilter {
   quotationVersionId?: string | undefined;
   billingMode?: SalesOrderBillingMode | undefined;
   q?: string | undefined;
+  sort?: SalesOrderSortKey | undefined;
+  dir?: SortDirection | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -260,7 +273,10 @@ export class SalesOrdersService {
           q: filter.q,
           columns: SEARCH_COLUMNS,
           where: this.listWhere(tx, scope, principal, filter),
-          orderBy: [desc(salesOrders.createdAt), desc(salesOrders.id)],
+          orderBy: sortOrder(filter.sort, filter.dir, SALES_ORDER_SORT_COLUMNS, salesOrders.id, [
+            desc(salesOrders.createdAt),
+            desc(salesOrders.id),
+          ]),
           limit: filter.limit ?? DEFAULT_ROWS,
           offset: filter.offset ?? 0,
           rows: (r, p) =>

@@ -311,7 +311,7 @@ const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> =
   purchase_order_pdf_unavailable: 'This PDF is not available',
   purchase_order_pdf_scan_refused: 'The virus scan refused this PDF, so it cannot be served',
   purchase_order_pdf_retry_not_needed: 'The PDF has not failed, so there is nothing to retry',
-  kyb_not_verified: 'Portal access needs an approved KYB verification case',
+  kyb_not_verified: 'Complete KYB verification before this action',
   customer_merged: 'This customer was merged into another',
   idp_org_taken: 'The portal organization is already used by another party',
   first_admin_owner_only: "Only the customer's account owner can invite its first portal admin",
@@ -720,6 +720,19 @@ function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
 }
 
 /**
+ * A 403 may name its cause with a code a client can switch on. Only these pass: any other string a thrown object
+ * carries still reads as plain `forbidden`, so the body stays within what clients know.
+ */
+const FORBIDDEN_CODES: readonly ErrorCode[] = ['kyb_not_verified'];
+
+function forbiddenCodeOf(exception: HttpException): ErrorCode | undefined {
+  if (exception.getStatus() !== 403) return undefined;
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  return FORBIDDEN_CODES.find((code) => code === response.code);
+}
+
+/**
  * A 422 may name its cause the same way. `NO_ELIGIBLE_APPROVER` (P2 M4, upper case as the plan names it): a
  * quotation submit found an approval step nobody may decide, so nothing was submitted and admins were told.
  * `evidence_policy_unmet` and `decided_on_in_future` (Q3b/PA-3): an acceptance without the evidence the entity's
@@ -1030,6 +1043,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
       stepUp = isStepUp(exception);
       conflictCode =
         conflictCodeOf(exception) ??
+        forbiddenCodeOf(exception) ??
         unprocessableCodeOf(exception) ??
         pdfStateCodeOf(exception) ??
         myProfileCodeOf(exception) ??

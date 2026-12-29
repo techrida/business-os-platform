@@ -512,7 +512,7 @@ export default async function CustomerPage({
     mayRead: can.readVerification,
     cases: cases.status === 'fulfilled' ? cases.value.items : null,
     caseExists: customer.verification === undefined ? null : customer.verification.exists,
-    portalBlock: customer.portalAccess?.blocked ?? null,
+    approved: customer.verification?.approved ?? null,
   });
   // A not-verified customer puts the Verification card first and says so at the top of the page.
   const unverified = standing.kind === 'unverified' && !merged ? standing : null;

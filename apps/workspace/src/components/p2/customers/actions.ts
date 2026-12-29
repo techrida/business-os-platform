@@ -507,8 +507,6 @@ const PORTAL_REFUSAL: Record<string, string> = {
   first_admin_owner_only: "Only this customer's account owner can invite its first portal admin.",
   account_owner_missing:
     'This customer has no account owner, and only the account owner can invite its first portal admin.',
-  kyb_not_verified:
-    "Portal access needs an approved KYB verification. Finish this customer's verification first.",
   customer_merged:
     'This customer was merged into another. Invite from the customer it was merged into.',
 };

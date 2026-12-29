@@ -1,4 +1,4 @@
-// PortalAccessService (K8): gives a KYB-verified customer a portal admin. VendorPortalAccessService (K4) does the
+// PortalAccessService (K8): gives a customer a portal admin. VendorPortalAccessService (K4) does the
 // same for a vendor that is approved, or pending_kyc with onboarding-only access. Serves the NFRs:
 // - "authorization is deny-by-default": staff only (a portal caller holding customer.write or vendor.write is still
 //   refused), and the record-level customer.write / vendor.write check answers 404 outside the caller's scope;
@@ -12,7 +12,7 @@
 //
 // ZITADEL is external, so no transaction is held open across its calls. K8 holds the shared tenant identity
 // lease throughout, checking for an idempotent reply before any provider calls. The order is:
-//   1. preflight read (party, contact, KYB case or vendor status, existing portal org) and a "requested" audit row;
+//   1. preflight read (party, contact, existing portal org or vendor status) and a "requested" audit row;
 //   2. org: reuse idp_orgs, else find the ZITADEL org by its deterministic name, else create it; then link it
 //      in idp_orgs with the party's kind (its own transaction, insert-or-reuse);
 //   3. the org's login policy pinned, project grant to the org, user find-or-create by email, role grant,
@@ -25,10 +25,11 @@
 // lookup. The invite is mailed when the user was created now, or when an earlier attempt created the user but
 // died before mirroring it (the user is still invited in ZITADEL and has no app.users row).
 //
-// Login policy (D23 = C, D11 closed registration): a new org inherits the instance login policy, which may allow
-// self-registration, so every grant pins the portal login policy on the org (registration off, MFA forced and never
-// skippable, the portal as where a sign-in without an app request lands) before any user exists in it. It runs on a
-// reused org too, so orgs made before this call get fixed on their next grant. If it fails, no user is created.
+// Login policy (D11 closed registration): a new org inherits the instance login policy, which may allow
+// self-registration, so every grant pins the portal login policy on the org (registration off, no mandatory MFA,
+// passkeys allowed, the portal as where a sign-in without an app request lands) before any user exists in it. It
+// runs on a reused org too, so orgs made before this call get fixed on their next grant. If it fails, no user is
+// created.
 import {
   CUSTOMER_PORTAL_ROLE_KEYS,
   type RoleKey,
@@ -122,9 +123,8 @@ const contactNotOnCustomer = () =>
   });
 
 /**
- * F1-Q31: the first portal admin is invited by the customer's account owner only. Both refusals are 409s, like
- * kyb_not_verified: they depend on the customer's state (no portal user yet), and another caller or a set owner
- * clears them.
+ * F1-Q31: the first portal admin is invited by the customer's account owner only. Both refusals are 409s: they
+ * depend on the customer's state (no portal user yet), and another caller or a set owner clears them.
  */
 function assertFirstAdminRule(rule: FirstAdminRule): void {
   if (rule === 'owner_only') {
@@ -365,12 +365,6 @@ export class PortalAccessService {
       }
       assertFirstAdminRule(firstAdminRule(target.customer, principal.userId, target.hasPortalUser));
       if (!target.contact) throw contactNotOnCustomer();
-      if (target.kybStatus !== 'approved') {
-        throw new ConflictException({
-          code: 'kyb_not_verified',
-          message: 'Portal access needs an approved KYB verification case',
-        });
-      }
       const email = target.contact.emailNorm;
       if (email === null || email === '') throw emailMissing();
       const { fullName } = target.contact;

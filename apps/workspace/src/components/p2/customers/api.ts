@@ -15,6 +15,7 @@ import {
   type CustomerCan,
   type CustomerOwnerOption,
   type CustomerPortalAccess,
+  type CustomerSortKey,
   type CustomerVerificationPresence,
   type PersonName,
   PersonNameSchema,
@@ -29,6 +30,7 @@ import {
   type RemoveContactBody,
   type ReviewVerificationBody,
   type SetRemindersOptOutBody,
+  type SortDirection,
   type UpdateContactBody,
   type UpdateCustomerBody,
   type UpdateCustomerTermsBody,
@@ -129,6 +131,8 @@ export function listCustomers(
     q?: string;
     relationship?: readonly CustomerDto['relationship'][];
     industry?: readonly string[];
+    sort?: CustomerSortKey;
+    dir?: SortDirection;
     limit?: number;
     offset?: number;
   },
@@ -139,6 +143,8 @@ export function listCustomers(
       q: query.q,
       relationship: query.relationship,
       industry: query.industry,
+      sort: query.sort,
+      dir: query.dir,
       limit: query.limit,
       offset: query.offset,
     }),

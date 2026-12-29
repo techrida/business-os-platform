@@ -1,9 +1,13 @@
 import {
   DEFAULT_ROWS,
+  OPPORTUNITY_SORT_KEYS,
   OPPORTUNITY_STAGES,
   type OpportunityDto,
+  type OpportunitySortKey,
   pageWindow,
   ROWS_OPTIONS,
+  SORT_DIRECTIONS,
+  type SortDirection,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -25,6 +29,7 @@ import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
 import { Page, PageHeader } from '@/components/ui/page';
 import { StatCard } from '@/components/ui/stat-card';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -136,6 +141,7 @@ export default async function OpportunitiesPage({
   // Without the user directory there is no owner control, so an owner param is not applied either.
   const spec = {
     multi: { stage: OPPORTUNITY_STAGES, owner: ownerOptions.length > 0 ? UUID : [] },
+    single: { sort: OPPORTUNITY_SORT_KEYS, dir: SORT_DIRECTIONS },
     rows: ROWS,
   } as const;
   const state = readList(sp, spec);
@@ -143,8 +149,15 @@ export default async function OpportunitiesPage({
   const stages = board ? [] : state.multi.stage;
   const owners = state.multi.owner;
   const { q } = state;
+  const sort = state.single.sort as OpportunitySortKey | undefined;
+  const dir: SortDirection = state.single.dir === 'desc' ? 'desc' : 'asc';
   const filtered = q !== undefined || stages.length > 0 || owners.length > 0;
-  const filters = { ...(q !== undefined ? { q } : {}), stage: stages, owner: owners };
+  const filters = {
+    ...(q !== undefined ? { q } : {}),
+    stage: stages,
+    owner: owners,
+    ...(sort !== undefined ? { sort, dir } : {}),
+  };
 
   let result: OpportunitiesPage | null = null;
   let pageInfo = pageWindow(board ? 1 : state.page, board ? BOARD_LIMIT : state.rows);
@@ -251,11 +264,48 @@ export default async function OpportunitiesPage({
         <Table caption="Opportunities" minWidth={740} className={styles.listTable ?? ''}>
           <thead>
             <tr>
-              <Th>Opportunity</Th>
-              <Th>Stage</Th>
-              <Th align="end">Value</Th>
-              <Th align="end">Probability</Th>
-              <Th>Expected close</Th>
+              <SortableHeader
+                label="Opportunity"
+                sortKey="name"
+                sort={sort}
+                dir={dir}
+                pathname={PATH}
+                params={sp}
+              />
+              <SortableHeader
+                label="Stage"
+                sortKey="stage"
+                sort={sort}
+                dir={dir}
+                pathname={PATH}
+                params={sp}
+              />
+              <SortableHeader
+                label="Value"
+                sortKey="value"
+                sort={sort}
+                dir={dir}
+                pathname={PATH}
+                params={sp}
+                align="end"
+              />
+              <SortableHeader
+                label="Probability"
+                sortKey="probability"
+                sort={sort}
+                dir={dir}
+                pathname={PATH}
+                params={sp}
+                align="end"
+              />
+              <SortableHeader
+                label="Expected close"
+                sortKey="expectedClose"
+                sort={sort}
+                dir={dir}
+                pathname={PATH}
+                params={sp}
+              />
               <Th>Quick action</Th>
             </tr>
           </thead>

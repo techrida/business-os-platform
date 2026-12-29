@@ -24,6 +24,15 @@ describe('project list search', () => {
     expect(projects.ListProjectsQuerySchema.parse({ q: ' ab ' }).q).toBe('ab');
     expect(() => projects.ListProjectsQuerySchema.parse({ q: 'x'.repeat(101) })).toThrow();
   });
+
+  it('accepts an allowlisted sort key and direction, and refuses unknown ones', () => {
+    expect(
+      projects.ListProjectsQuerySchema.parse({ sort: 'plannedStart', dir: 'desc' }),
+    ).toMatchObject({ sort: 'plannedStart', dir: 'desc' });
+    expect(projects.ListProjectsQuerySchema.safeParse({ sort: 'customer' }).success).toBe(true);
+    expect(projects.ListProjectsQuerySchema.safeParse({ sort: 'bogus' }).success).toBe(false);
+    expect(projects.ListProjectsQuerySchema.safeParse({ dir: 'up' }).success).toBe(false);
+  });
 });
 
 describe('barrel (carry-forward 9)', () => {

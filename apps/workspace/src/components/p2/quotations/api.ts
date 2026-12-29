@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   MAX_QUOTATION_ROWS,
+  QUOTATION_SORT_KEYS,
   type QuotationCompareDto,
   QuotationCompareDtoSchema,
   QUOTATION_STATUSES,
@@ -11,8 +12,11 @@ import {
   QuotationEvidenceDtoSchema,
   type QuotationListItem,
   QuotationListItemSchema,
+  type QuotationSortKey,
   type QuotationSummary,
   QuotationSummarySchema,
+  SORT_DIRECTIONS,
+  type SortDirection,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -82,6 +86,8 @@ export interface QuotationListFilter {
   withoutConfirmedOrder?: boolean | undefined;
   /** Only quotations the caller may edit now (the rows whose `canEdit` would be true). */
   editable?: boolean | undefined;
+  sort?: QuotationSortKey | undefined;
+  dir?: SortDirection | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -128,6 +134,18 @@ function listPairs(filter: QuotationListFilter): [string, string][] {
   ];
   if (filter.withoutConfirmedOrder) pairs.push(['withoutConfirmedOrder', 'true']);
   if (filter.editable) pairs.push(['editable', 'true']);
+  const sort =
+    filter.sort !== undefined && (QUOTATION_SORT_KEYS as readonly string[]).includes(filter.sort)
+      ? filter.sort
+      : undefined;
+  if (sort !== undefined) {
+    pairs.push(['sort', sort]);
+    const dir =
+      filter.dir !== undefined && (SORT_DIRECTIONS as readonly string[]).includes(filter.dir)
+        ? filter.dir
+        : undefined;
+    if (dir !== undefined) pairs.push(['dir', dir]);
+  }
   if (filter.limit !== undefined)
     pairs.push(['limit', String(Math.max(1, Math.floor(filter.limit)))]);
   if (filter.offset !== undefined) {

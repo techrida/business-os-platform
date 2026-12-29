@@ -1,0 +1,43 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover,
+.button:focus-visible {
+  color: var(--text-primary);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.icon {
+  flex: none;
+  opacity: 0.4;
+  transition: opacity 0.14s ease;
+}
+
+.button:hover .icon,
+.button:focus-visible .icon {
+  opacity: 0.75;
+}
+
+.iconActive,
+.button:hover .iconActive,
+.button:focus-visible .iconActive {
+  opacity: 1;
+  color: var(--text-primary);
+}

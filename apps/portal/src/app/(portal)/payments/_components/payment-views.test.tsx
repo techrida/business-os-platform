@@ -24,9 +24,11 @@ vi.mock('next/link', () => ({
 }));
 const listPortalPaymentsPage = vi.fn<(...args: unknown[]) => unknown>();
 const listPortalPayments = vi.fn<(...args: unknown[]) => unknown>();
+const getPortalKybStatus = vi.fn<(...args: unknown[]) => unknown>();
 vi.mock('@/lib/api.billing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api.billing')>()),
   getPortalStatementStatus: () => Promise.resolve({ enabled: false }),
+  getPortalKybStatus: (...args: unknown[]) => getPortalKybStatus(...args),
   listPortalPaymentsPage: (...args: unknown[]) => listPortalPaymentsPage(...args),
   listPortalPayments: (...args: unknown[]) => listPortalPayments(...args),
 }));
@@ -194,6 +196,8 @@ describe('PaymentsPage', () => {
     vi.mocked(getSession).mockResolvedValue(session);
     listPortalPaymentsPage.mockReset();
     listPortalPayments.mockReset();
+    getPortalKybStatus.mockReset();
+    getPortalKybStatus.mockResolvedValue({ verified: true });
   });
 
   it('pages the unfiltered list', async () => {
@@ -212,5 +216,27 @@ describe('PaymentsPage', () => {
     expect(listPortalPayments).toHaveBeenCalled();
     expect(listPortalPaymentsPage).not.toHaveBeenCalled();
     expect(html).not.toContain('Payment pages');
+  });
+
+  it('hides the pay CTA and shows the KYB notice for an unverified customer admin', async () => {
+    vi.mocked(getSession).mockResolvedValue({ ...session, roles: ['customer_admin'] });
+    getPortalKybStatus.mockResolvedValue({ verified: false });
+    listPortalPaymentsPage.mockResolvedValue({ items: [row()], total: 1 });
+    const html = renderToStaticMarkup(await PaymentsPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(html).toContain('href="/kyb"');
+    expect(html).not.toContain('href="/payments/new"');
+    expect(html).toContain('1 payment');
+  });
+
+  it('tells an unverified customer user to contact their company admin', async () => {
+    vi.mocked(getSession).mockResolvedValue({ ...session, roles: ['customer_user'] });
+    getPortalKybStatus.mockResolvedValue({ verified: false });
+    listPortalPaymentsPage.mockResolvedValue({ items: [], total: 0 });
+    const html = renderToStaticMarkup(await PaymentsPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('Complete KYB verification before submitting invoice payments.');
+    expect(html).toContain('Contact your company admin');
+    expect(html).not.toContain('href="/kyb"');
+    expect(html).not.toContain('href="/payments/new"');
   });
 });

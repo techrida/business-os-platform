@@ -7,9 +7,11 @@ import {
   limitOffset,
   multi,
   ReleaseDeliveryBodySchema,
+  SALES_ORDER_SORT_KEYS,
   searchParam,
   SalesOrderBillingModeSchema,
   SalesOrderStatusSchema,
+  sortParams,
   type SalesOrderDetail,
   type SalesOrderListItem,
 } from '@bos/contracts';
@@ -43,6 +45,7 @@ export const ListSalesOrdersQuerySchema = z.strictObject({
   quotationVersionId: z.guid().optional(),
   billingMode: SalesOrderBillingModeSchema.optional(),
   q: searchParam,
+  ...sortParams(SALES_ORDER_SORT_KEYS),
   ...limitOffset(),
 });
 

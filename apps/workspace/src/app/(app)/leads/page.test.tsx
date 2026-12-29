@@ -95,6 +95,38 @@ beforeEach(() => {
   mocks.ownerFilterNames.mockReset().mockResolvedValue(new Map());
 });
 
+describe('sorting', () => {
+  it('sends a valid sort to the list only, marks the active header and resets the page', async () => {
+    grants('crm.lead.read');
+    const doc = await render({ sort: 'title', dir: 'desc', stage: 'new', page: '2' });
+    expect(mocks.listLeadsPage.mock.calls[0]?.[1]).toMatchObject({
+      stage: ['new'],
+      sort: 'title',
+      dir: 'desc',
+      limit: 5,
+      offset: 5,
+    });
+    expect(mocks.getLeadSummary).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.not.objectContaining({ sort: 'title' }),
+    );
+    expect(doc.querySelector('th[aria-sort="descending"]')).not.toBeNull();
+    const link = [...doc.querySelectorAll('thead a')].find((a) =>
+      a.getAttribute('href')?.includes('sort=company&dir=asc'),
+    );
+    expect(link?.getAttribute('href')).toContain('stage=new');
+    expect(link?.getAttribute('href')).not.toContain('page=2');
+  });
+
+  it('ignores a bad sort or direction', async () => {
+    grants('crm.lead.read');
+    await render({ sort: 'bogus', dir: 'up' });
+    const filter = mocks.listLeadsPage.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(filter).not.toHaveProperty('sort');
+    expect(filter).not.toHaveProperty('dir');
+  });
+});
+
 describe('Add lead (TR-Q3)', () => {
   it('is offered to people who may create leads', async () => {
     grants('crm.lead.read', 'crm.lead.write');

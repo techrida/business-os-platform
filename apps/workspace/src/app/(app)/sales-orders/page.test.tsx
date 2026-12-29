@@ -110,7 +110,9 @@ describe('sales orders list', () => {
 
   it('ends each row with the Status and a View action, both pinned at the end', async () => {
     const html = await render();
-    const headers = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    const headers = [...html.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
+      [...(m[1] ?? '').matchAll(/(?:^|>)([^<]+)/g)].map((t) => t[1] ?? '').join(''),
+    );
     expect(headers).toEqual([
       'Order',
       'Customer',
@@ -158,6 +160,30 @@ describe('sales orders list', () => {
       limit: 25,
       offset: 0,
     });
+  });
+
+  it('sends an allowlisted sort and direction to the API and marks the active header', async () => {
+    const html = await render({ sort: 'total', dir: 'desc', status: 'confirmed', page: '2' });
+    expect(mocks.listSalesOrdersPage.mock.calls[0]?.[1]).toEqual({
+      status: ['confirmed'],
+      customerId: [],
+      sort: 'total',
+      dir: 'desc',
+      limit: 25,
+      offset: 25,
+    });
+    expect(html).toContain('aria-sort="descending"');
+    // Clicking another column sorts it ascending and drops the old page.
+    const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
+      (m[1] ?? '').replace(/&amp;/g, '&'),
+    );
+    const sortLink = links.find((href) => href.includes('sort=number&dir=asc')) ?? '';
+    expect(sortLink).toContain('status=confirmed');
+    expect(sortLink).not.toContain('page=2');
+    mocks.listSalesOrdersPage.mockClear();
+    await render({ sort: 'bogus', dir: 'up', status: 'confirmed' });
+    expect(mocks.listSalesOrdersPage.mock.calls[0]?.[1]).not.toHaveProperty('sort');
+    expect(mocks.listSalesOrdersPage.mock.calls[0]?.[1]).not.toHaveProperty('dir');
   });
 
   it('counts the cards on the server and never passes the status to the summary', async () => {

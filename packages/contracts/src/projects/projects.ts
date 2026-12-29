@@ -3,7 +3,7 @@
 // to another Project Manager (D-P5-15).
 import { z } from 'zod';
 
-import { limitOffset, multi, searchParam } from '../list-query.js';
+import { limitOffset, multi, searchParam, sortParams } from '../list-query.js';
 import { CurrencySchema, DecimalString } from '../money.js';
 import type { SupplyType } from '../sales-classification.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
@@ -193,6 +193,20 @@ export const ProjectDtoSchema = z.strictObject({
 });
 export type ProjectDto = z.infer<typeof ProjectDtoSchema>;
 
+export const PROJECT_SORT_KEYS = [
+  'code',
+  'name',
+  'status',
+  'type',
+  'customer',
+  'plannedStart',
+  'plannedEnd',
+  'contractValue',
+  'created',
+  'updated',
+] as const;
+export type ProjectSortKey = (typeof PROJECT_SORT_KEYS)[number];
+
 /** GET /v1/projects. Status accepts a single, repeated, or comma-separated list. */
 export const ListProjectsQuerySchema = z.strictObject({
   status: z
@@ -209,6 +223,7 @@ export const ListProjectsQuerySchema = z.strictObject({
   projectManagerUserId: p5Id.optional(),
   customerPartyId: p5Id.optional(),
   q: searchParam,
+  ...sortParams(PROJECT_SORT_KEYS),
   ...limitOffset(),
 });
 export type ListProjectsQuery = z.infer<typeof ListProjectsQuerySchema>;

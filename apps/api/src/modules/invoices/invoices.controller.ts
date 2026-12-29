@@ -12,6 +12,7 @@ import {
   EditInvoiceDueDateBodySchema,
   InvoiceKindSchema,
   InvoiceStatusSchema,
+  INVOICE_SORT_KEYS,
   IssueInvoiceBodySchema,
   limitOffset,
   multi,
@@ -19,6 +20,7 @@ import {
   SalesVatRegisterQuerySchema,
   searchParam,
   SettlementStatusSchema,
+  sortParams,
   SubmitInvoiceBodySchema,
   type InvoiceDetail,
   type InvoiceListItem,
@@ -77,6 +79,7 @@ export const ListInvoicesQuerySchema = z
     ...filters,
     status: multi(InvoiceStatusSchema),
     settlement: multi(SettlementStatusSchema),
+    ...sortParams(INVOICE_SORT_KEYS),
     ...limitOffset(),
   })
   .refine(rangeOrdered, rangeIssue);

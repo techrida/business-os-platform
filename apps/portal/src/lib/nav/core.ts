@@ -28,6 +28,15 @@ export const CORE_PORTAL_LINKS: readonly PortalNavLink[] = [
     ready: true,
   },
   {
+    id: 'core.kyb',
+    label: 'KYB',
+    href: '/kyb',
+    owns: ['/kyb'],
+    order: 85,
+    ready: true,
+    adminOnly: true,
+  },
+  {
     id: 'core.users',
     label: 'Users',
     href: '/users',

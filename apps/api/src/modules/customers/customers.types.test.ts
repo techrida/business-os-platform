@@ -34,6 +34,14 @@ describe('ListCustomersQuerySchema', () => {
     expect(parsed.industry).toEqual(['Retail', 'Hydropower']);
   });
 
+  it('accepts an allowlisted sort key and direction', () => {
+    expect(ListCustomersQuerySchema.parse({ sort: 'name', dir: 'desc' })).toMatchObject({
+      sort: 'name',
+      dir: 'desc',
+    });
+    expect(ListCustomersQuerySchema.parse({ sort: 'created' }).dir).toBeUndefined();
+  });
+
   it.each([
     { limit: '0' },
     { limit: '101' },
@@ -43,6 +51,9 @@ describe('ListCustomersQuerySchema', () => {
     { x: '1' },
     { relationship: 'vip' },
     { relationship: ['active', 'vip'] },
+    { sort: 'bogus' },
+    { sort: ['name'] },
+    { dir: 'up' },
   ])('refuses %o', (query) => {
     expect(ListCustomersQuerySchema.safeParse(query).success).toBe(false);
   });

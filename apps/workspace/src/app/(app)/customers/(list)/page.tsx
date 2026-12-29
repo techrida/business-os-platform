@@ -1,10 +1,14 @@
 import {
   CUSTOMER_RELATIONSHIPS,
+  CUSTOMER_SORT_KEYS,
   countryName,
   formatPartyPhoneForPrint,
   pageWindow,
+  SORT_DIRECTIONS,
   type CustomerDto,
+  type CustomerSortKey,
   type Permission,
+  type SortDirection,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -26,6 +30,7 @@ import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { Pagination } from '@/components/ui/pagination';
 import { RowMenu } from '@/components/ui/row-menu';
 import { StatCard } from '@/components/ui/stat-card';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { Table, Td, Th } from '@/components/ui/table';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -53,6 +58,7 @@ const PAGE_SIZES = [10, DEFAULT_PAGE_SIZE, 50, 100];
 /** The URL is the state: repeated `relationship` and `industry`, `q`, `page` and `rows`. */
 const LIST = {
   multi: { relationship: CUSTOMER_RELATIONSHIPS, industry: /^.{1,100}$/ },
+  single: { sort: CUSTOMER_SORT_KEYS, dir: SORT_DIRECTIONS },
   rows: { allowed: PAGE_SIZES, default: DEFAULT_PAGE_SIZE },
 } as const;
 const FILTER_LABELS = {
@@ -186,6 +192,8 @@ export default async function CustomersPage({
   const { q, page, rows: pageSize } = state;
   const relationship = state.multi.relationship as CustomerDto['relationship'][];
   const industry = state.multi.industry;
+  const sort = state.single.sort as CustomerSortKey | undefined;
+  const dir: SortDirection = state.single.dir === 'desc' ? 'desc' : 'asc';
   const at = (patch: Parameters<typeof hrefWith>[2]) => hrefWith('/customers', params, patch);
 
   let customers: CustomerDto[] | null = null;
@@ -200,6 +208,7 @@ export default async function CustomersPage({
         ...(q !== undefined ? { q } : {}),
         ...(relationship.length > 0 ? { relationship } : {}),
         ...(industry.length > 0 ? { industry } : {}),
+        ...(sort !== undefined ? { sort, dir } : {}),
         limit: window.limit,
         offset: window.offset,
       }),
@@ -331,14 +340,50 @@ export default async function CustomersPage({
             <Table caption="Organizations" minWidth={1020} className={styles.table ?? ''}>
               <thead>
                 <tr>
-                  <Th className={styles.organizationColumn}>Organization</Th>
+                  <SortableHeader
+                    label="Organization"
+                    sortKey="name"
+                    sort={sort}
+                    dir={dir}
+                    pathname="/customers"
+                    params={params}
+                    className={styles.organizationColumn}
+                  />
                   <Th>Location</Th>
                   <Th className={styles.phoneColumn ?? ''}>Phone</Th>
-                  <Th>Industry</Th>
-                  <Th>PAN/VAT</Th>
+                  <SortableHeader
+                    label="Industry"
+                    sortKey="industry"
+                    sort={sort}
+                    dir={dir}
+                    pathname="/customers"
+                    params={params}
+                  />
+                  <SortableHeader
+                    label="PAN/VAT"
+                    sortKey="panVatNo"
+                    sort={sort}
+                    dir={dir}
+                    pathname="/customers"
+                    params={params}
+                  />
                   <Th>Owner</Th>
-                  <Th>Updated</Th>
-                  <Th>Relationship</Th>
+                  <SortableHeader
+                    label="Updated"
+                    sortKey="updated"
+                    sort={sort}
+                    dir={dir}
+                    pathname="/customers"
+                    params={params}
+                  />
+                  <SortableHeader
+                    label="Relationship"
+                    sortKey="relationship"
+                    sort={sort}
+                    dir={dir}
+                    pathname="/customers"
+                    params={params}
+                  />
                   {mayWrite ? (
                     <Th align="end">
                       <span className="sr-only">Actions</span>

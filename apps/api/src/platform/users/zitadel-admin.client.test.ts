@@ -433,13 +433,21 @@ describe('portal login policy (sign-in without an app request lands on the porta
       ...extra,
     },
   });
+  const matching = (extra: Record<string, unknown> = {}) => ({
+    policy: {
+      isDefault: false,
+      allowUsernamePassword: true,
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+      ...extra,
+    },
+  });
 
   it('builds the portal policy with the portal root, one trailing slash, from PORTAL_PUBLIC_URL', () => {
     const expected = {
       allowRegister: false,
-      forceMfa: true,
+      forceMfa: false,
       forceMfaLocalOnly: false,
-      mfaInitSkipLifetime: '0s',
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
       defaultRedirectUri: 'https://portal.example.test/',
     };
     expect(portalClient('https://portal.example.test').portalLoginPolicy()).toEqual(expected);
@@ -447,7 +455,7 @@ describe('portal login policy (sign-in without an app request lands on the porta
     expect(portalClient('https://portal.example.test//').portalLoginPolicy()).toEqual(expected);
   });
 
-  it('writes defaultRedirectUri when the custom policy has none (protobuf JSON omits the empty string)', async () => {
+  it('writes defaultRedirectUri and turns off mandatory MFA when the custom policy has neither', async () => {
     answers.push({ status: 200, body: custom() }, { status: 200, body: {} });
     const c = portalClient('https://portal.example.test');
     await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('updated');
@@ -457,6 +465,10 @@ describe('portal login policy (sign-in without an app request lands on the porta
     ]);
     expect(calls[1]?.body).toMatchObject({
       allowUsernamePassword: true,
+      allowRegister: false,
+      forceMfa: false,
+      forceMfaLocalOnly: false,
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
       defaultRedirectUri: 'https://portal.example.test/',
     });
   });
@@ -471,14 +483,41 @@ describe('portal login policy (sign-in without an app request lands on the porta
     expect(calls[1]?.body.defaultRedirectUri).toBe('https://portal.example.test/');
   });
 
-  it('writes nothing when defaultRedirectUri already names the portal', async () => {
+  it('writes nothing when defaultRedirectUri already names the portal and MFA is not forced', async () => {
     answers.push({
       status: 200,
-      body: custom({ defaultRedirectUri: 'https://portal.example.test/' }),
+      body: matching({ defaultRedirectUri: 'https://portal.example.test/' }),
     });
     const c = portalClient('https://portal.example.test');
     await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('unchanged');
     expect(sent).toEqual([{ method: 'GET', orgId: 'o-1' }]);
+  });
+
+  it('turns off mandatory MFA on an existing portal org policy that had it forced', async () => {
+    answers.push(
+      {
+        status: 200,
+        body: custom({
+          forceMfa: true,
+          forceMfaLocalOnly: false,
+          mfaInitSkipLifetime: '0s',
+          defaultRedirectUri: 'https://portal.example.test/',
+        }),
+      },
+      { status: 200, body: {} },
+    );
+    const c = portalClient('https://portal.example.test');
+    await expect(c.ensureOrgLoginPolicy('o-1', c.portalLoginPolicy())).resolves.toBe('updated');
+    expect(sent).toEqual([
+      { method: 'GET', orgId: 'o-1' },
+      { method: 'PUT', orgId: 'o-1' },
+    ]);
+    expect(calls[1]?.body).toMatchObject({
+      allowRegister: false,
+      forceMfa: false,
+      forceMfaLocalOnly: false,
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+    });
   });
 
   it('creates the custom policy with the portal URL even when the inherited one names the workspace', async () => {

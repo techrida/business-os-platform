@@ -221,15 +221,7 @@ describe('portal access', () => {
     expect(render(as('reader'))).toContain('Not invited');
   });
 
-  it('says KYB comes first, and who invites the first admin', () => {
-    expect(
-      render(
-        as(
-          'sales',
-          portal({ access: { hasUser: false, canInvite: false, blocked: 'kyb_not_verified' } }),
-        ),
-      ),
-    ).toContain("Portal access opens once this customer's KYB verification is approved.");
+  it('says who invites the first admin', () => {
     expect(
       render(
         as(

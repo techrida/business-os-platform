@@ -89,6 +89,12 @@ function failed(err: unknown, key: string, returnTo: string): PaymentFormState {
       error: 'One of the invoices you ticked is no longer open. Reload the page and try again.',
     };
   }
+  if (codeOf(err) === 'kyb_not_verified') {
+    return {
+      key: randomUUID(),
+      error: 'Complete KYB verification before submitting invoice payments.',
+    };
+  }
   if (status >= 400 && status < 500) {
     return {
       key: randomUUID(),

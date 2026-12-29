@@ -4,6 +4,7 @@ import {
   type AddressLines,
   type LeadDto,
   type LeadLostReasonRef,
+  LEAD_SORT_KEYS,
   limitOffset,
   LeadSourceSchema,
   type LeadStage,
@@ -11,6 +12,7 @@ import {
   multi,
   type PartyPhone,
   searchParam,
+  sortParams,
   type UpdateLeadBody,
 } from '@bos/contracts';
 import { type leads } from '@bos/db';
@@ -28,6 +30,7 @@ export const ListLeadsQuerySchema = z.strictObject({
   stage: multi(LeadStageSchema),
   source: multi(LeadSourceSchema),
   ownerUserId: multi(z.guid()),
+  ...sortParams(LEAD_SORT_KEYS),
   ...limitOffset({ max: 200, fallback: 50 }),
 });
 export type ListLeadsQuery = z.infer<typeof ListLeadsQuerySchema>;

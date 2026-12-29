@@ -5,8 +5,10 @@ import {
   limitOffset,
   multi,
   type OpportunityDto,
+  OPPORTUNITY_SORT_KEYS,
   OpportunityStageSchema,
   searchParam,
+  sortParams,
 } from '@bos/contracts';
 import { type opportunities, type opportunityStageHistory } from '@bos/db';
 import { z } from 'zod';
@@ -24,6 +26,7 @@ export const ListOpportunitiesQuerySchema = z.strictObject({
   q: searchParam,
   stage: multi(OpportunityStageSchema),
   owner: multi(z.guid()),
+  ...sortParams(OPPORTUNITY_SORT_KEYS),
   ...limitOffset({ max: 200, fallback: 50 }),
 });
 export type ListOpportunitiesQuery = z.infer<typeof ListOpportunitiesQuerySchema>;

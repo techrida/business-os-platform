@@ -23,6 +23,7 @@ import {
   type CustomerDto,
   type CountryCode,
   type CustomerFields,
+  type CustomerSortKey,
   nepalPanProblem,
   type PartyContactDto,
   type PartyAccountDto,
@@ -56,7 +57,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import Decimal from 'decimal.js';
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can as decide, type Principal, type ResourceRef } from '../../platform/authz/can';
@@ -66,7 +67,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import { searchPage } from '../../platform/list';
+import { searchPage, sortOrder, type SortColumns } from '../../platform/list';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { nameIn, personLabel, personNameMap, personNames } from '../../platform/users/person-names';
 import { roleLines } from '../../platform/users/person-role';
@@ -104,6 +105,17 @@ export const CUSTOMERS_CLOCK = Symbol('CUSTOMERS_CLOCK');
 
 const PAN_INDEX = 'parties_tenant_pan_vat_no_unique';
 const PARTY_ACCOUNT_INDEX = 'party_accounts_tenant_org_party_unique';
+
+const CUSTOMER_SORT_COLUMNS = {
+  name: parties.legalName,
+  kind: parties.kind,
+  relationship: customers.relationship,
+  status: customers.relationship,
+  industry: parties.industry,
+  panVatNo: parties.panVatNo,
+  updated: customers.updatedAt,
+  created: customers.createdAt,
+} satisfies SortColumns<CustomerSortKey>;
 
 const iso = (d: Date): string => d.toISOString();
 
@@ -238,22 +250,21 @@ export function customerCapabilities(
 /**
  * The portal access block of the detail read (F1-Q31): may `p` invite a portal admin now? The same checks, in the
  * same order, as PortalAccessService.grant before it reads the contact: customer.write on the record (staff only),
- * not merged away, the first-admin rule, then an approved KYB case. `blocked` is told only to a caller who may change
- * the customer, who would get the same answer from the grant route.
+ * not merged away, and the first-admin rule. An unverified customer can still be invited; KYB approval is required
+ * only when submitting portal invoice payments. `blocked` is told only to a caller who may change the customer, who
+ * would get the same answer from the grant route.
  */
 export function customerPortalAccess(
   row: Pick<CustomerRow, 'ownerUserId' | 'mergedIntoId'>,
   p: Principal,
   can: CustomerCan,
   hasPortalUser: boolean,
-  kybStatus: string | null,
 ): CustomerPortalAccess {
   if (!can.write || row.mergedIntoId !== null) {
     return { hasUser: hasPortalUser, canInvite: false, blocked: null };
   }
   const rule = firstAdminRule(row, p.userId, hasPortalUser);
-  const blocked =
-    rule !== 'ok' ? rule : kybStatus === 'approved' ? null : ('kyb_not_verified' as const);
+  const blocked = rule !== 'ok' ? rule : null;
   return { hasUser: hasPortalUser, canInvite: blocked === null, blocked };
 }
 
@@ -334,7 +345,10 @@ export class CustomersService {
         : inArray(customers.relationship, query.relationship),
       query.industry === undefined ? undefined : inArray(parties.industry, query.industry),
     );
-    const order: SQL[] = [asc(parties.legalName), asc(customers.id)];
+    const order = sortOrder(query.sort, query.dir, CUSTOMER_SORT_COLUMNS, customers.id, [
+      asc(parties.legalName),
+      asc(customers.id),
+    ]);
     if (query.q !== undefined) {
       // Names that start with the text come before names that only contain it.
       const prefix = `${escapeLike(query.q)}%`;
@@ -563,20 +577,21 @@ export class CustomersService {
       actingEntity,
       people,
       can,
-      // Only a caller who may change the customer learns it is verified (the edit form locks the identity fields; the
-      // API refuses that edit for them anyway), so a reader without write sees no more than the case's existence.
+      // Only a caller who may change the customer learns whether it is approved (the edit form locks the identity
+      // fields; the API refuses that edit for them anyway), so a reader without write sees no more than the case's
+      // existence.
       verification: {
         exists: caseStatus !== null,
-        ...(can.write && caseStatus === 'approved' && { approved: true }),
+        ...(can.write ? { approved: caseStatus === 'approved' } : {}),
       },
-      portalAccess: customerPortalAccess(row, principal, can, hasPortalUser, caseStatus),
+      portalAccess: customerPortalAccess(row, principal, can, hasPortalUser),
     };
   }
 
   /**
-   * The status of the customer's verification case, or null when it has none. Only its existence reaches the page
-   * (`verification`), and whether it is approved only through `portalAccess.blocked`, for a caller who may change the
-   * customer; the case itself is read under verification.read.
+   * The status of the customer's verification case, or null when it has none. Only its existence and, for a caller
+   * who may change the customer, whether it is approved reaches the page (`verification`); the case itself is read
+   * under verification.read.
    */
   private async verificationStatus(tenantId: string, partyId: string): Promise<string | null> {
     const [row] = await this.db

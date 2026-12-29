@@ -15,6 +15,21 @@ export const MULTI_MAX = 20;
 
 export const MAX_ROWS = 100;
 
+export const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+export const SortDirectionSchema = z.enum(SORT_DIRECTIONS);
+export type SortDirection = z.infer<typeof SortDirectionSchema>;
+
+/**
+ * The allowlisted `sort` and `dir` query params of a list endpoint. `sort` names a column the service maps to a
+ * Drizzle expression; `dir` is asc or desc (asc when omitted). Both are strict: anything else is a 400.
+ */
+export function sortParams<const Keys extends readonly [string, ...string[]]>(keys: Keys) {
+  return {
+    sort: z.enum(keys).optional(),
+    dir: SortDirectionSchema.optional(),
+  };
+}
+
 /**
  * A filter that may repeat in the query string: `?status=new&status=contacted`. A single value arrives as a
  * string, repeats as an array. Empty values are dropped (`?status=` is "no filter"), duplicates are removed

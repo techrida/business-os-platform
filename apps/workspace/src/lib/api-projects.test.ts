@@ -85,13 +85,15 @@ describe('project API client', () => {
         projectManagerUserId: ID,
         customerPartyId: ID,
         q: 'A & B',
+        sort: 'created',
+        dir: 'desc',
         limit: 10,
         offset: 20,
       }),
     ).toEqual({ items: [project], total: 31 });
     expect(fetchMock).toHaveBeenCalledWith(
       session,
-      `/v1/projects?status=draft&projectManagerUserId=${ID}&customerPartyId=${ID}&q=A+%26+B&limit=10&offset=20`,
+      `/v1/projects?status=draft&projectManagerUserId=${ID}&customerPartyId=${ID}&q=A+%26+B&sort=created&dir=desc&limit=10&offset=20`,
       { method: 'GET' },
     );
   });

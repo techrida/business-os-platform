@@ -32,6 +32,7 @@ import {
   type QuotationLead,
   type QuotationListItem,
   QUOTATION_STATUSES,
+  type QuotationSortKey,
   type QuotationStatus,
   type QuotationSummary,
   type QuotationSummaryQuery,
@@ -74,7 +75,7 @@ import { AuthzService, scopeWhereFor } from '../../../platform/authz/authz.servi
 import { can, type Principal, type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import { type Reader, searchPage } from '../../../platform/list';
+import { type Reader, searchPage, sortOrder, type SortColumns } from '../../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../../platform/db/tx';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import { readSetting } from '../../../platform/settings/settings.service';
@@ -135,6 +136,16 @@ const onCustomer = and(
 );
 const onOwner = and(eq(users.tenantId, quotations.tenantId), eq(users.id, quotations.ownerUserId));
 const LIST_SEARCH_COLUMNS = [quotations.number, parties.legalName, users.displayName];
+const QUOTATION_SORT_COLUMNS = {
+  number: quotations.number,
+  customer: parties.legalName,
+  owner: users.displayName,
+  status: quotationVersions.status,
+  issueDate: quotationVersions.issueDate,
+  created: quotations.createdAt,
+  validUntil: quotationVersions.validUntil,
+  total: quotationVersions.total,
+} satisfies SortColumns<QuotationSortKey>;
 
 async function countMatching(r: Reader, where: SQL | undefined): Promise<number> {
   const [row] = await r
@@ -616,7 +627,10 @@ export class DraftingService {
           q: query.q,
           columns: LIST_SEARCH_COLUMNS,
           where,
-          orderBy: [desc(quotations.createdAt), desc(quotations.id)],
+          orderBy: sortOrder(query.sort, query.dir, QUOTATION_SORT_COLUMNS, quotations.id, [
+            desc(quotations.createdAt),
+            desc(quotations.id),
+          ]),
           limit,
           offset,
           rows: (r, p) =>

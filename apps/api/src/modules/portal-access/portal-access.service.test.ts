@@ -1,4 +1,4 @@
-// Unit tests of PortalAccessService with a fake store and a fake ZITADEL client: the refusals (staff only, KYB,
+// Unit tests of PortalAccessService with a fake store and a fake ZITADEL client: the refusals (staff only,
 // email), the order of the ZITADEL calls on a first grant, and that a retry reuses the org and the user instead
 // of creating duplicates. The SQL side is covered by portal-access.integration.test.ts.
 import type { Permission, Scope } from '@bos/contracts';
@@ -40,9 +40,9 @@ const KEY = 'key-1';
 
 const PORTAL_POLICY: Readonly<OrgLoginPolicyPatch> = {
   allowRegister: false,
-  forceMfa: true,
+  forceMfa: false,
   forceMfaLocalOnly: false,
-  mfaInitSkipLifetime: '0s',
+  passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
   defaultRedirectUri: 'https://portal.example.test/',
 };
 
@@ -123,7 +123,6 @@ class FakeZitadel {
 }
 
 class FakeStore extends PortalAccessStore {
-  kybStatus: string | null = 'approved';
   /** The customer's account owner: the default caller (staff-1), so a first grant passes F1-Q31. */
   ownerUserId: string | null = 'staff-1';
   contact: PortalTarget['contact'] = {
@@ -163,7 +162,6 @@ class FakeStore extends PortalAccessStore {
         mergedIntoId: null,
       } satisfies CustomerRow,
       contact: this.contact,
-      kybStatus: this.kybStatus,
       idpOrg: org ? { idpOrgId: org.idpOrgId, zitadelOrgId: org.zitadelOrgId } : null,
       hasPortalUser:
         org !== undefined && [...this.users.values()].some((u) => u.idpOrgId === org.idpOrgId),
@@ -304,19 +302,6 @@ describe('refusals (nothing reaches ZITADEL)', () => {
     expect(store.audit).toEqual([]);
   });
 
-  it.each([null, 'draft', 'submitted', 'rejected', 'expired'])(
-    'answers 409 kyb_not_verified when the KYB case is %s',
-    async (status) => {
-      store.kybStatus = status;
-      const error = await grant().catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(ConflictException);
-      expect((error as ConflictException).getResponse()).toMatchObject({
-        code: 'kyb_not_verified',
-      });
-      expect(zitadel.calls).toEqual([]);
-    },
-  );
-
   it('answers 400 when the contact has no email', async () => {
     store.contact = { id: CONTACT, fullName: 'Ana', emailNorm: null };
     const error = await grant().catch((e: unknown) => e);
@@ -396,7 +381,9 @@ describe('first grant', () => {
     expect(zitadel.policies).toHaveLength(1);
     expect(zitadel.policies[0]?.patch).toMatchObject({
       allowRegister: false,
-      forceMfa: true,
+      forceMfa: false,
+      forceMfaLocalOnly: false,
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
       defaultRedirectUri: 'https://portal.example.test/',
     });
   });
@@ -416,9 +403,13 @@ describe('first grant', () => {
     ]);
     expect(zitadel.orgs.get(portalOrgName('Acme Traders', CUSTOMER))).toBe('z-org-1');
     // A new org inherits the instance login policy, which may allow self-registration: it is pinned before any
-    // user exists in it, with registration off and MFA forced (D23 = C).
+    // user exists in it, with registration off and no mandatory MFA, passkeys allowed.
     expect(zitadel.policies).toEqual([{ orgId: 'z-org-1', patch: PORTAL_POLICY }]);
-    expect(PORTAL_POLICY).toMatchObject({ allowRegister: false, forceMfa: true });
+    expect(PORTAL_POLICY).toMatchObject({
+      allowRegister: false,
+      forceMfa: false,
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+    });
     expect(zitadel.users[0]).toMatchObject({
       email: 'ana@acme.test',
       displayName: 'Ana Maria Bista',

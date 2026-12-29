@@ -121,12 +121,13 @@ describe('(portal) layout', () => {
     const html = renderToStaticMarkup(await PortalLayout({ children: <main /> }));
     expect(html).toContain('href="/projects"');
     expect(html.includes('href="/users"')).toBe(role === 'customer_admin');
+    expect(html.includes('href="/kyb"')).toBe(role === 'customer_admin');
     expect(html).toContain('Source code (AGPL-3.0)');
     expect(html.indexOf('<footer')).toBeGreaterThan(html.indexOf('<main'));
   });
 
-  // X-C01: Users needs the customer_admin role and, when /v1/me sends grants, portal.users.manage.
-  it('shows Users only to a customer admin who holds portal.users.manage', async () => {
+  // X-C01: KYB and Users need the customer_admin role and, when /v1/me sends grants, portal.users.manage.
+  it('shows KYB and Users only to a customer admin who holds portal.users.manage', async () => {
     const withGrants = (roles: string[], permissions: string[]) => {
       m.getSession.mockResolvedValue({ ...session('customer'), roles });
       m.getMe.mockResolvedValue({
@@ -135,15 +136,18 @@ describe('(portal) layout', () => {
         permissions: permissions.map((permission) => ({ permission, scope: 'customer_org' })),
       });
     };
-    const users = async () =>
-      renderToStaticMarkup(await PortalLayout({ children: <main /> })).includes('href="/users"');
+    const link = async (href: string) =>
+      renderToStaticMarkup(await PortalLayout({ children: <main /> })).includes(`href="${href}"`);
 
     withGrants(['customer_admin'], ['portal.users.manage']);
-    expect(await users()).toBe(true);
+    expect(await link('/kyb')).toBe(true);
+    expect(await link('/users')).toBe(true);
     withGrants(['customer_admin'], []);
-    expect(await users()).toBe(false);
+    expect(await link('/kyb')).toBe(false);
+    expect(await link('/users')).toBe(false);
     withGrants(['customer_user'], ['portal.users.manage']);
-    expect(await users()).toBe(false);
+    expect(await link('/kyb')).toBe(false);
+    expect(await link('/users')).toBe(false);
   });
 
   // R6Q20: the company logo is in the header, through the same-origin proxy, with the company name as its alt text.

@@ -1,8 +1,10 @@
 import {
   pageWindow,
   type QuotationListItem,
+  type QuotationSortKey,
   type QuotationStatus,
   type QuotationSummary,
+  type SortDirection,
 } from '@bos/contracts';
 import type { NumberSystems } from '@bos/locale';
 import type { Metadata } from 'next';
@@ -34,6 +36,7 @@ import { ResultCount } from '@/components/ui/filter-bar';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { Table, Td, Th } from '@/components/ui/table';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -182,6 +185,8 @@ export default async function QuotationsPage({
   const statuses = state.multi.status;
   const customerIds = state.multi.customerId;
   const opportunityId = state.single.opportunityId;
+  const sort = state.single.sort as QuotationSortKey | undefined;
+  const dir: SortDirection = state.single.dir === 'desc' ? 'desc' : 'asc';
   const filtered = q !== undefined || statuses.length > 0 || customerIds.length > 0;
   const pageHref = (page: number) => hrefWith(PATH, params, { page: page > 1 ? page : undefined });
   const here = pageHref(state.page);
@@ -194,7 +199,11 @@ export default async function QuotationsPage({
     ...(opportunityId !== undefined ? { opportunityId } : {}),
     ...(q !== undefined ? { q } : {}),
   };
-  const filter: QuotationListFilter = { ...scope, status: statuses };
+  const filter: QuotationListFilter = {
+    ...scope,
+    status: statuses,
+    ...(sort !== undefined ? { sort, dir } : {}),
+  };
   const readPage = (page: number) =>
     listQuotationsPage(session, { ...filter, limit: rows, offset: pageWindow(page, rows).offset });
 
@@ -346,11 +355,48 @@ export default async function QuotationsPage({
           <Table caption="Quotations" minWidth={760} className={styles.table ?? ''}>
             <thead>
               <tr>
-                <Th>Quotation</Th>
-                <Th>Organization</Th>
-                <Th>Owner</Th>
-                <Th pinned>Status</Th>
-                <Th pinned>Valid until</Th>
+                <SortableHeader
+                  label="Quotation"
+                  sortKey="number"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Organization"
+                  sortKey="customer"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Owner"
+                  sortKey="owner"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                />
+                <SortableHeader
+                  label="Status"
+                  sortKey="status"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                  pinned
+                />
+                <SortableHeader
+                  label="Valid until"
+                  sortKey="validUntil"
+                  sort={sort}
+                  dir={dir}
+                  pathname={PATH}
+                  params={params}
+                  pinned
+                />
                 <Th pinned>Action</Th>
               </tr>
             </thead>
