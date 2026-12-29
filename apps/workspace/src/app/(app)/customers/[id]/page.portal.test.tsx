@@ -200,19 +200,17 @@ describe('customer page portal access panel (F1-Q31)', () => {
     expect(text).not.toContain('Invite portal admin');
   });
 
-  it('says KYB comes first instead of offering an invite the API would refuse', async () => {
+  it('offers the first invite before the KYB case is approved', async () => {
     withContacts();
     api.getCustomerDetail.mockResolvedValue(
       customer({
         can: WRITE,
-        portalAccess: { hasUser: false, canInvite: false, blocked: 'kyb_not_verified' },
+        verification: { exists: true, approved: false },
+        portalAccess: { hasUser: false, canInvite: true, blocked: null },
       }),
     );
     const text = await render();
-    expect(text).toContain(
-      "Portal access opens once this customer's KYB verification is approved.",
-    );
-    expect(text).not.toContain('Invite portal admin');
+    expect(text).toContain('Invite portal admin');
   });
 
   it('offers later invites once the portal has a user', async () => {

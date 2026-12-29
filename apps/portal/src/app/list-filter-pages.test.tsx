@@ -13,6 +13,7 @@ import { session } from '@/lib/billing-test-support';
 
 const m = vi.hoisted(() => ({
   getPortalStatementStatus: vi.fn(),
+  getPortalKybStatus: vi.fn(),
   getSession: vi.fn(),
   getVendorOnboarding: vi.fn(),
   listPortalInvoicesPage: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
 vi.mock('@/lib/api.billing', () => ({
   getPortalStatementStatus: m.getPortalStatementStatus,
+  getPortalKybStatus: m.getPortalKybStatus,
   listPortalInvoicesPage: m.listPortalInvoicesPage,
   listPortalPayments: m.listPortalPayments,
   listPortalPaymentsPage: m.listPortalPaymentsPage,
@@ -85,6 +87,7 @@ const payment = (over: Record<string, unknown>) => ({
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset();
   m.getPortalStatementStatus.mockResolvedValue({ enabled: false });
+  m.getPortalKybStatus.mockResolvedValue({ verified: true });
   m.getSession.mockResolvedValue({ ...session, orgKind: 'customer' });
   m.getVendorOnboarding.mockResolvedValue(
     sampleOnboarding({ status: 'approved', capability: 'full' }),

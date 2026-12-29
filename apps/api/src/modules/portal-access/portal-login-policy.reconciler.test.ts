@@ -240,8 +240,7 @@ describe('PortalLoginPolicyReconciler with the real ZITADEL client (portal redir
     policy: {
       isDefault: false,
       allowUsernamePassword: true,
-      forceMfa: true,
-      mfaInitSkipLifetime: '0s',
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
       ...extra,
     },
   });
@@ -318,10 +317,76 @@ describe('PortalLoginPolicyReconciler with the real ZITADEL client (portal redir
     expect(writes[0]?.body).toMatchObject({
       allowUsernamePassword: true,
       allowRegister: false,
-      forceMfa: true,
+      forceMfa: false,
       forceMfaLocalOnly: false,
-      mfaInitSkipLifetime: '0s',
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
     });
     expect(audit.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('reconciles an existing forced-MFA portal org to the no-mandatory-MFA policy', async () => {
+    const forced = {
+      policy: {
+        isDefault: false,
+        allowUsernamePassword: true,
+        forceMfa: true,
+        forceMfaLocalOnly: false,
+        mfaInitSkipLifetime: '0s',
+        passwordlessType: 'PASSWORDLESS_TYPE_NOT_ALLOWED',
+        defaultRedirectUri: PORTAL,
+      },
+    };
+    const policies: Record<string, unknown> = { 'zorg-forced': forced };
+    vi.stubGlobal(
+      'fetch',
+      (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
+        const orgId = init.headers['x-zitadel-orgid'] ?? '';
+        if (init.method !== 'GET') {
+          writes.push({
+            method: init.method,
+            orgId,
+            body: JSON.parse(init.body ?? '{}') as Record<string, unknown>,
+          });
+        }
+        const body = init.method === 'GET' ? policies[orgId] : {};
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      },
+    );
+    const zitadel = new ZitadelAdminClient({
+      ZITADEL_API_URL: 'http://zitadel.test',
+      ZITADEL_PROVISIONER_TOKEN: 'pat',
+      PORTAL_PUBLIC_URL: 'https://portal.example.test',
+    } as CoreConfig);
+    const store: LoginPolicyStore = {
+      customerOrgs: () => Promise.resolve([org(1, { zitadelOrgId: 'zorg-forced' })]),
+      defaultEntityOf: () => Promise.resolve('entity-1'),
+    };
+    const audit = { record: vi.fn(() => Promise.resolve()) };
+    const runTx: RunInTx = (_scope, _actor, fn) => fn(TX);
+
+    const result = await new PortalLoginPolicyReconciler(
+      store,
+      runTx,
+      audit,
+      zitadel,
+      fakeTenantRunner().runner,
+    ).reconcile();
+
+    expect(result).toEqual({ changed: 1, unchanged: 0, skipped: 0, failed: 0 });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      method: 'PUT',
+      orgId: 'zorg-forced',
+      body: {
+        forceMfa: false,
+        forceMfaLocalOnly: false,
+        passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
+      },
+    });
   });
 });

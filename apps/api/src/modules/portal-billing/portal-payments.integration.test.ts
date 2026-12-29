@@ -76,6 +76,7 @@ import {
 import { notifyPaymentDecision } from '../payments/notify-decision';
 import { PaymentsService } from '../payments/payments.service';
 import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
+import { PortalKybController, PortalKybService } from './portal-kyb.controller';
 import { PortalPaymentsController } from './portal-payments.controller';
 import { PortalPaymentsService } from './portal-payments.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -115,6 +116,7 @@ let processor: ScanProcessor;
 let staffPayments: PaymentsService;
 let payments: PortalPaymentsController;
 let proofs: PortalPaymentProofsController;
+let kyb: PortalKybController;
 
 const queue = { add: vi.fn().mockResolvedValue({}) };
 const notify = { notifyUser: vi.fn().mockResolvedValue(undefined) };
@@ -164,7 +166,7 @@ function customerPrincipal(
   };
 }
 
-async function newWorld(): Promise<World> {
+async function newWorld(kybStatus: string | null = 'approved'): Promise<World> {
   const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(pool);
   const scope = { tenantId, organizationId };
   const entityB = randomUUID();
@@ -179,6 +181,26 @@ async function newWorld(): Promise<World> {
   const meUser = await createPortalUser(pool, { tenantId, idpOrgId: mine.idpOrgId });
   const strangerUser = await createPortalUser(pool, { tenantId, idpOrgId: theirs.idpOrgId });
   const staff = await createStaffUser(pool, { tenantId, organizationId, idpOrgId });
+  if (kybStatus !== null) {
+    const submitted =
+      kybStatus === 'submitted' || kybStatus === 'approved' || kybStatus === 'rejected';
+    const decided = kybStatus === 'approved' || kybStatus === 'rejected';
+    await withTx(db, scope, seedActor, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.verification_cases
+          (tenant_id, party_id, party_kind, status, submitted_by_user_id, submitted_at,
+           reviewer_user_id, decided_at, reason)
+        VALUES
+          (${tenantId}, ${mine.partyId}, 'customer', ${kybStatus},
+           ${submitted ? meUser.userId : null}, ${submitted ? NOW : null},
+           ${decided ? strangerUser.userId : null}, ${decided ? NOW : null},
+           ${kybStatus === 'rejected' ? 'Documents incomplete' : null}),
+          (${tenantId}, ${theirs.partyId}, 'customer', ${kybStatus},
+           ${submitted ? strangerUser.userId : null}, ${submitted ? NOW : null},
+           ${decided ? meUser.userId : null}, ${decided ? NOW : null},
+           ${kybStatus === 'rejected' ? 'Documents incomplete' : null})`),
+    );
+  }
   return {
     scope,
     entityB,
@@ -188,6 +210,20 @@ async function newWorld(): Promise<World> {
     strangerParty: theirs.partyId,
     staff: staff.userId,
   };
+}
+
+async function setKyb(w: World, partyId: string, status: string | null): Promise<void> {
+  await withTx(db, w.scope, seedActor, (tx) =>
+    status === null
+      ? tx.execute(sql`
+          DELETE FROM app.verification_cases
+          WHERE tenant_id = ${w.scope.tenantId} AND party_id = ${partyId}`)
+      : tx.execute(sql`
+          UPDATE app.verification_cases
+             SET status = ${status},
+                 reason = ${status === 'rejected' ? 'Documents incomplete' : null}
+           WHERE tenant_id = ${w.scope.tenantId} AND party_id = ${partyId}`),
+  );
 }
 
 /** Runs `fn` as the HTTP request of `p`, as the tenancy interceptor binds it. */
@@ -444,6 +480,7 @@ beforeAll(async () => {
   payments = new PortalPaymentsController(
     new PortalPaymentsService(new PortalCaller(), new PortalTxActor(), db, realPayments),
   );
+  kyb = new PortalKybController(new PortalKybService(new PortalCaller(), db));
 }, 180_000);
 
 afterAll(async () => {
@@ -458,6 +495,30 @@ beforeEach(() => {
 });
 
 describe('POST /v1/portal/payments', () => {
+  it.each([null, 'draft', 'submitted', 'rejected', 'expired'] as const)(
+    'refuses a portal payment with 403 kyb_not_verified when KYB is %s and writes nothing',
+    async (status) => {
+      const w = await newWorld();
+      const doc = await cleanProof(w.me);
+      await setKyb(w, w.party, status);
+
+      const body = await refusal(submitAs(w.me, bodyOf(doc)));
+
+      expect(body).toMatch(/^403 .*"code":"kyb_not_verified"/);
+      expect(body).toContain('Complete KYB verification before submitting invoice payments.');
+      expect(await paymentRows(w.scope.tenantId)).toHaveLength(0);
+    },
+  );
+
+  it('still lists the caller payments while KYB is not approved', async () => {
+    const w = await newWorld();
+    const doc = await cleanProof(w.me);
+    const created = await submitAs(w.me, bodyOf(doc));
+    await setKyb(w, w.party, 'submitted');
+
+    expect((await listAs(w.me)).map((p) => p.id)).toEqual([created.id]);
+  });
+
   it('refuses a real vendor portal principal for submit, list and proof upload, and writes nothing', async () => {
     const w = await newWorld();
     const doc = await cleanProof(w.me);
@@ -613,6 +674,29 @@ describe('POST /v1/portal/payments', () => {
 
     expect(refused).toMatch(/^403 .*"code":"forbidden"/);
     expect(await paymentRows(w.scope.tenantId)).toHaveLength(0);
+  });
+});
+
+describe('GET /v1/portal/kyb-status', () => {
+  const statusAs = (p: Principal) => asCaller(p, () => kyb.status());
+
+  it('reports verified only for an approved KYB case, and false for missing or pending cases', async () => {
+    const approved = await newWorld();
+    const draft = await newWorld('draft');
+    const none = await newWorld(null);
+
+    expect(await statusAs(approved.me)).toEqual({ verified: true });
+    expect(await statusAs(draft.me)).toEqual({ verified: false });
+    expect(await statusAs(none.me)).toEqual({ verified: false });
+  });
+
+  it('refuses a vendor or staff caller with 403', async () => {
+    const w = await newWorld();
+    const vendor: Principal = { ...w.me, orgKind: 'vendor', roles: ['vendor_user'] };
+    const staff: Principal = { ...w.me, orgKind: 'staff', partyId: null, roles: ['founder'] };
+
+    expect(await refusal(statusAs(vendor))).toMatch(/^403 /);
+    expect(await refusal(statusAs(staff))).toMatch(/^403 /);
   });
 });
 

@@ -19,7 +19,7 @@
     "apps/api/src/modules/payment-proofs/payment-proofs.service.ts": 2,
     "apps/api/src/modules/payments/payments.service.ts": 1,
     "apps/api/src/modules/pm/milestones/shared-documents/project-shared-documents.service.ts": 1,
-    "apps/api/src/modules/portal-access/portal-access.store.ts": 9,
+    "apps/api/src/modules/portal-access/portal-access.store.ts": 8,
     "apps/api/src/modules/portal-access/portal-company-users.store.ts": 2,
     "apps/api/src/modules/portal-billing/portal-billing.service.ts": 9,
     "apps/api/src/modules/portal-billing/portal-milestones.service.ts": 3,

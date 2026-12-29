@@ -9,6 +9,7 @@ import {
   type PortalSettlement,
 } from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { readPortalKybVerified } from '@/lib/portal-kyb';
 import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
@@ -35,9 +36,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const display = getPortalDisplay(session);
   // Never inside the allSettled below: it never throws, and null (grants unknown) keeps the button as before.
   const grants = portalGrantCheck(session);
-  const [invoice, settlement] = await Promise.allSettled([
+  const [invoice, settlement, kyb] = await Promise.allSettled([
     getPortalInvoice(session, id),
     getPortalInvoiceSettlement(session, id),
+    readPortalKybVerified(session),
   ]);
 
   for (const r of [invoice, settlement]) {
@@ -47,8 +49,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     if (err instanceof ApiError && err.status === 401) redirect(returnTo);
   }
   if (invoice.status === 'rejected') throw invoice.reason;
+  if (kyb.status === 'rejected' && kyb.reason instanceof ApiError && kyb.reason.status === 401) {
+    redirect(returnTo);
+  }
   const settled: PortalSettlement | null =
     settlement.status === 'fulfilled' ? settlement.value : null;
+  const kybVerified = kyb.status === 'fulfilled' ? kyb.value !== false : true;
   const check = await grants;
 
   return (
@@ -61,6 +67,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         settlement={settled}
         display={await display}
         canSubmitPayment={check === null || check('portal.payment.submit')}
+        kybVerified={kybVerified}
+        isKybAdmin={session.roles.includes('customer_admin')}
       />
     </main>
   );

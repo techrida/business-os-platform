@@ -485,6 +485,7 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
       forceMfa: true,
       forceMfaLocalOnly: false,
       mfaInitSkipLifetime: '0s',
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
       passwordCheckLifetime: '864000s',
       secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
       multiFactors: [],
@@ -492,7 +493,7 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
   };
   const custom = (over: Record<string, unknown>) => ({
     isDefault: false,
-    policy: { ...inherited.policy, isDefault: false, ...over },
+    policy: { ...inherited.policy, isDefault: false, forceMfa: false, ...over },
   });
 
   it('turns an inherited policy into a custom one even when the values already match', async () => {
@@ -507,6 +508,7 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
       ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
+      mfaInitSkipLifetime: '0s',
       passwordCheckLifetime: '864000s',
       ...PORTAL_LOGIN_POLICY,
       secondFactors: ['SECOND_FACTOR_TYPE_OTP'],
@@ -527,15 +529,16 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
       ignoreUnknownUsernames: false,
       allowUsernamePassword: true,
       allowExternalIdp: true,
+      mfaInitSkipLifetime: '0s',
       passwordCheckLifetime: '864000s',
       ...PORTAL_LOGIN_POLICY,
     });
   });
 
-  it('keeps the private-reset settings ensureStaffLoginPolicy set when it pins MFA', async () => {
+  it('keeps the private-reset settings ensureStaffLoginPolicy set when it pins the portal policy', async () => {
     const { transport, calls } = recording({
       [ENDPOINTS.orgLoginPolicy]: custom({
-        forceMfa: false,
+        forceMfa: true,
         hidePasswordReset: false,
         ignoreUnknownUsernames: true,
       }),
@@ -547,7 +550,8 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
       expect.objectContaining({
         hidePasswordReset: false,
         ignoreUnknownUsernames: true,
-        forceMfa: true,
+        forceMfa: false,
+        passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
       }),
     );
   });
@@ -562,8 +566,8 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
 
   it.each([
     ['forceMfaLocalOnly'],
-    ['mfaInitSkipLifetime'],
-    ['allowRegister', 'forceMfaLocalOnly', 'mfaInitSkipLifetime'],
+    ['allowRegister'],
+    ['forceMfa', 'forceMfaLocalOnly', 'allowRegister'],
   ])(
     'does not rewrite a matching custom policy with omitted protobuf defaults: %j',
     async (...omitted) => {
@@ -587,7 +591,7 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
     const failure = new ZitadelError(ENDPOINTS.orgLoginPolicy, 400, '9 permission precondition');
     const { transport, calls } = recording({
       [ENDPOINTS.orgLoginPolicy]: (call: Call) =>
-        call.method === 'GET' ? custom({ forceMfa: false }) : failure,
+        call.method === 'GET' ? custom({ forceMfa: true }) : failure,
     });
 
     await expect(
@@ -597,14 +601,17 @@ describe('ensureOrgLoginPolicy (pins the customer org policy)', () => {
   });
 
   it('updates a custom policy whose omitted false boolean differs from a true patch', async () => {
-    // Protobuf JSON omits false: forceMfa is absent here, so it is false and must be updated.
+    // Protobuf JSON omits false: forceMfa is absent here, so it is false and must be updated when forced.
     const { forceMfa: _omit, ...rest } = inherited.policy;
     const { transport, calls } = recording({
       [ENDPOINTS.orgLoginPolicy]: { isDefault: false, policy: { ...rest, isDefault: false } },
     });
-    expect(await client(transport).ensureOrgLoginPolicy('cust-org', PORTAL_LOGIN_POLICY)).toBe(
-      true,
-    );
+    expect(
+      await client(transport).ensureOrgLoginPolicy('cust-org', {
+        ...PORTAL_LOGIN_POLICY,
+        forceMfa: true,
+      }),
+    ).toBe(true);
     expect(calls.map((c) => c.method)).toEqual(['GET', 'PUT']);
   });
 

@@ -34,6 +34,7 @@ import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { PAYMENT_INTAKE_OWNER_TYPE } from '../payments/payment-owner.policy';
 import { assertCustomerCaller } from '../portal/portal.caller';
+import { assertCustomerKybVerified } from '../verification/kyb-gate';
 
 const Id = z.guid();
 
@@ -97,7 +98,8 @@ export class PaymentProofsService {
 
   /**
    * Creates the proof document (version 1, awaiting_content) for the calling customer's own party. 403 for a
-   * caller that is not a customer with a party (a staff founder holds `portal.payment.submit` at `all`).
+   * caller that is not a customer with a party (a staff founder holds `portal.payment.submit` at `all`) and for a
+   * customer whose KYB case is not approved (`kyb_not_verified`).
    */
   async createForPortal(
     principal: Principal,
@@ -105,9 +107,10 @@ export class PaymentProofsService {
     body: unknown,
   ): Promise<CreatedPaymentProof> {
     assertCustomerCaller(principal);
+    const partyId = principal.partyId as string;
+    await assertCustomerKybVerified(this.db, principal.tenantId, partyId);
     const parsed = PaymentProofFileSchema.safeParse(body);
     if (!parsed.success) throw invalidFile(parsed.error);
-    const partyId = principal.partyId as string;
     const created = await withTx(this.db, who.scope, who.actor, (tx) =>
       this.documents.create(tx, {
         ownerType: PAYMENT_INTAKE_OWNER_TYPE,
@@ -120,7 +123,8 @@ export class PaymentProofsService {
 
   /**
    * Streams the bytes of a proof version the calling customer created into the documents pipeline (quarantine,
-   * type check, scan queued). Every id the caller may not see is the same 404.
+   * type check, scan queued). Every id the caller may not see is the same 404. 403 `kyb_not_verified` until the
+   * customer's KYB case is approved.
    */
   async receiveForPortal(
     principal: Principal,
@@ -131,7 +135,9 @@ export class PaymentProofsService {
     contentLength: number,
   ): Promise<DocumentVersionDto> {
     assertCustomerCaller(principal);
-    await this.assertIntakeVersion(who.scope, principal.partyId as string, documentId, versionId);
+    const partyId = principal.partyId as string;
+    await assertCustomerKybVerified(this.db, principal.tenantId, partyId);
+    await this.assertIntakeVersion(who.scope, partyId, documentId, versionId);
     return this.documents.receiveContent(versionId, src, contentLength, { documentId, who });
   }
 

@@ -519,20 +519,23 @@ export interface OrgLoginPolicyPatch {
   forceMfaLocalOnly?: boolean;
   /** A protobuf duration such as `0s`. */
   mfaInitSkipLifetime?: string;
+  /** `PASSWORDLESS_TYPE_ALLOWED` keeps passkeys and security keys available as an optional sign-in method. */
+  passwordlessType?: 'PASSWORDLESS_TYPE_ALLOWED' | 'PASSWORDLESS_TYPE_NOT_ALLOWED';
   /** Where Login V2 sends a sign-in that has no app request (invite or reset link, auth host opened directly). */
   defaultRedirectUri?: string;
 }
 /**
- * The customer org's portal login policy: no self-registration, MFA forced and never skippable.
- * The same values as portalLoginPolicy() in apps/api/src/platform/users/zitadel-admin.client.ts (the seed
- * cannot import the API), without its defaultRedirectUri: the worker adds the portal URL when it boots, and this
- * write compares only the keys it sends, so the two do not undo each other. Keep the shared values in step.
+ * The customer org's portal login policy: no self-registration and no mandatory second factor, with passkeys left
+ * allowed as an optional sign-in method. The same values as portalLoginPolicy() in
+ * apps/api/src/platform/users/zitadel-admin.client.ts (the seed cannot import the API), without its
+ * defaultRedirectUri: the worker adds the portal URL when it boots, and this write compares only the keys it sends,
+ * so the two do not undo each other. Keep the shared values in step.
  */
 export const PORTAL_LOGIN_POLICY: Readonly<OrgLoginPolicyPatch> = {
   allowRegister: false,
-  forceMfa: true,
+  forceMfa: false,
   forceMfaLocalOnly: false,
-  mfaInitSkipLifetime: '0s',
+  passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
 };
 /** The login-policy values U6 wants: MFA required for everyone, never skippable. */
 export const FORCE_MFA_POLICY: LoginPolicy = {

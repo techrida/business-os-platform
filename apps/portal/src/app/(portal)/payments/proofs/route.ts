@@ -16,6 +16,12 @@ function reply(body: unknown, status: number): Response {
   });
 }
 
+function codeOf(err: unknown): string {
+  if (!(err instanceof ApiError)) return '';
+  const e = (err.body as { error?: { code?: unknown } } | null | undefined)?.error;
+  return typeof e?.code === 'string' ? e.code : '';
+}
+
 /**
  * Receives one proof file from the payment form and stores it through the API's portal upload. It
  * is a route handler, not a server action, because a server action's request body is capped far
@@ -64,6 +70,9 @@ export async function POST(req: Request): Promise<Response> {
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 0;
     if (status === 401) return reply({ error: 'Sign in to upload proof of payment.' }, 401);
+    if (status === 403 && codeOf(err) === 'kyb_not_verified') {
+      return reply({ error: 'Complete KYB verification before submitting invoice payments.' }, 403);
+    }
     if (status === 413) return reply({ error: 'That file is too large.' }, 413);
     if (status === 415) {
       return reply({ error: 'That file type is not accepted. Use a PDF or a picture.' }, 415);

@@ -352,26 +352,45 @@ describe('ErrorBodyFilter', () => {
     },
   );
 
-  it.each([
-    'kyb_not_verified',
-    'customer_merged',
-    'idp_org_taken',
-    'first_admin_owner_only',
-    'account_owner_missing',
-  ])('keeps %s on a 409 (portal access grant, K8), and only on a 409', (code) => {
-    const out = filter(new ConflictException({ code, message: 'Cannot grant portal access' }));
+  it.each(['customer_merged', 'idp_org_taken', 'first_admin_owner_only', 'account_owner_missing'])(
+    'keeps %s on a 409 (portal access grant, K8), and only on a 409',
+    (code) => {
+      const out = filter(new ConflictException({ code, message: 'Cannot grant portal access' }));
 
-    expect(out.status).toBe(409);
+      expect(out.status).toBe(409);
+      const parsed = ErrorBodySchema.parse(out.body);
+      expect(parsed.error.code).toBe(code);
+      expect(parsed.error.message).toBe('Cannot grant portal access');
+      expect(
+        ErrorBodySchema.parse(filter(new UnprocessableEntityException({ code, message: 'm' })).body)
+          .error.code,
+      ).toBe('bad_request');
+      expect(
+        ErrorBodySchema.parse(filter(new ForbiddenException({ code, message: 'm' })).body).error
+          .code,
+      ).toBe('forbidden');
+    },
+  );
+
+  it('keeps kyb_not_verified on a 403 (portal payment gate) and on a 409 (vendor activation)', () => {
+    const out = filter(
+      new ForbiddenException({
+        code: 'kyb_not_verified',
+        message: 'Complete KYB verification before submitting invoice payments.',
+      }),
+    );
+    expect(out.status).toBe(403);
     const parsed = ErrorBodySchema.parse(out.body);
-    expect(parsed.error.code).toBe(code);
-    expect(parsed.error.message).toBe('Cannot grant portal access');
-    expect(
-      ErrorBodySchema.parse(filter(new UnprocessableEntityException({ code, message: 'm' })).body)
-        .error.code,
-    ).toBe('bad_request');
-    expect(
-      ErrorBodySchema.parse(filter(new ForbiddenException({ code, message: 'm' })).body).error.code,
-    ).toBe('forbidden');
+    expect(parsed.error.code).toBe('kyb_not_verified');
+    expect(parsed.error.message).toBe(
+      'Complete KYB verification before submitting invoice payments.',
+    );
+    const conflict = filter(new ConflictException({ code: 'kyb_not_verified', message: 'm' }));
+    expect(ErrorBodySchema.parse(conflict.body).error.code).toBe('kyb_not_verified');
+    const unprocessable = filter(
+      new UnprocessableEntityException({ code: 'kyb_not_verified', message: 'm' }),
+    );
+    expect(ErrorBodySchema.parse(unprocessable.body).error.code).toBe('bad_request');
   });
 
   it('keeps quotation_pdf_not_ready on a 409 (the quotation PDF download), and only on a 409', () => {
