@@ -39,6 +39,8 @@ describe('GET /v1/invoices query', () => {
       issuedFrom: '2026-11-01',
       issuedTo: '2026-11-30',
       q: ' acme ',
+      sort: 'total',
+      dir: 'desc',
     });
     expect(drafting.list).toHaveBeenCalledWith({
       kind: ['tax_invoice', 'proforma'],
@@ -48,6 +50,8 @@ describe('GET /v1/invoices query', () => {
       issuedFrom: '2026-11-01',
       issuedTo: '2026-11-30',
       q: 'acme',
+      sort: 'total',
+      dir: 'desc',
       limit: 25,
       offset: 0,
     });
@@ -86,6 +90,8 @@ describe('GET /v1/invoices query', () => {
     { customerId: 'nope' },
     { issuedFrom: '2026-13-01' },
     { issuedFrom: '2026-12-01', issuedTo: '2026-11-01' },
+    { sort: 'bogus' },
+    { dir: 'up' },
     { x: '1' },
     { q: ['ab', 'cd'] },
     { limit: '0' },

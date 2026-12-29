@@ -23,6 +23,7 @@ import {
   type CustomerDto,
   type CountryCode,
   type CustomerFields,
+  type CustomerSortKey,
   nepalPanProblem,
   type PartyContactDto,
   type PartyAccountDto,
@@ -56,7 +57,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import Decimal from 'decimal.js';
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { can as decide, type Principal, type ResourceRef } from '../../platform/authz/can';
@@ -66,7 +67,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import { searchPage } from '../../platform/list';
+import { searchPage, sortOrder, type SortColumns } from '../../platform/list';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { nameIn, personLabel, personNameMap, personNames } from '../../platform/users/person-names';
 import { roleLines } from '../../platform/users/person-role';
@@ -104,6 +105,17 @@ export const CUSTOMERS_CLOCK = Symbol('CUSTOMERS_CLOCK');
 
 const PAN_INDEX = 'parties_tenant_pan_vat_no_unique';
 const PARTY_ACCOUNT_INDEX = 'party_accounts_tenant_org_party_unique';
+
+const CUSTOMER_SORT_COLUMNS = {
+  name: parties.legalName,
+  kind: parties.kind,
+  relationship: customers.relationship,
+  status: customers.relationship,
+  industry: parties.industry,
+  panVatNo: parties.panVatNo,
+  updated: customers.updatedAt,
+  created: customers.createdAt,
+} satisfies SortColumns<CustomerSortKey>;
 
 const iso = (d: Date): string => d.toISOString();
 
@@ -333,7 +345,10 @@ export class CustomersService {
         : inArray(customers.relationship, query.relationship),
       query.industry === undefined ? undefined : inArray(parties.industry, query.industry),
     );
-    const order: SQL[] = [asc(parties.legalName), asc(customers.id)];
+    const order = sortOrder(query.sort, query.dir, CUSTOMER_SORT_COLUMNS, customers.id, [
+      asc(parties.legalName),
+      asc(customers.id),
+    ]);
     if (query.q !== undefined) {
       // Names that start with the text come before names that only contain it.
       const prefix = `${escapeLike(query.q)}%`;

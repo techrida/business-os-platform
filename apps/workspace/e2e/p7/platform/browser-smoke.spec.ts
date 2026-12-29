@@ -135,7 +135,12 @@ test.describe("browser smoke: the Founder's screens", () => {
   test('browser smoke: a lead opens and a note can be typed', async () => {
     test.setTimeout(90_000);
     await expectPageOpens(founder.page, '/leads');
-    await founder.page.getByRole('table', { name: 'Leads' }).getByRole('link').first().click();
+    await founder.page
+      .getByRole('table', { name: 'Leads' })
+      .locator('tbody')
+      .getByRole('link')
+      .first()
+      .click();
     await founder.page.waitForURL(/\/leads\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     await founder.page.waitForLoadState('networkidle');
     const note = founder.page.getByRole('region', { name: 'Log activity' });

@@ -150,6 +150,30 @@ describe('quotations list', () => {
     expect(html).toContain(`--avatar-fill:${avatarColour(owner)}`);
   });
 
+  it('forwards a valid sort, marks the active header, resets the page and ignores bogus params', async () => {
+    mocks.listQuotationsPage.mockResolvedValue(page([item], 40));
+    const html = await render({ sort: 'number', dir: 'desc', status: 'draft', page: '3' });
+    expect(lastFilter()).toMatchObject({
+      status: ['draft'],
+      sort: 'number',
+      dir: 'desc',
+      limit: 5,
+      offset: 10,
+    });
+    expect(html).toContain('aria-sort="descending"');
+    const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
+      (m[1] ?? '').replace(/&amp;/g, '&'),
+    );
+    const sortLink = links.find((href) => href.includes('sort=number&dir=asc')) ?? '';
+    expect(sortLink).toContain('status=draft');
+    expect(sortLink).not.toContain('page=3');
+
+    mocks.listQuotationsPage.mockClear();
+    await render({ sort: 'bogus', dir: 'up' });
+    expect(lastFilter()).not.toHaveProperty('sort');
+    expect(lastFilter()).not.toHaveProperty('dir');
+  });
+
   it('sends repeated statuses, customers and the search, and trims nothing the API would refuse', async () => {
     await render({
       status: ['draft', 'sent', 'nonsense'],

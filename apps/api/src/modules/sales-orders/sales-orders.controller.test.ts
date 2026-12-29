@@ -83,6 +83,22 @@ describe('SalesOrdersController', () => {
     });
   });
 
+  it('forwards an allowlisted sort and direction, and refuses an unknown one', async () => {
+    const { service, list } = await setup();
+    await list({ sort: 'total', dir: 'desc' });
+    expect(service.list).toHaveBeenCalledWith({
+      sort: 'total',
+      dir: 'desc',
+      limit: 25,
+      offset: 0,
+    });
+    service.list.mockClear();
+    for (const query of [{ sort: 'bogus' }, { dir: 'up' }, { sort: ['total'] }]) {
+      await expect(list(query), JSON.stringify(query)).rejects.toThrow(BadRequestException);
+    }
+    expect(service.list).not.toHaveBeenCalled();
+  });
+
   it('answers 400 to a bad list query (unknown status or id, unknown key, repeated q, bad paging)', async () => {
     const { service, list } = await setup();
     for (const query of [

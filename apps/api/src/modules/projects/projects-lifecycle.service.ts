@@ -25,6 +25,7 @@ import {
   type ProjectBusinessCategory,
   type ProjectBudgetDraft,
   type ProjectDto,
+  type ProjectSortKey,
   type ProjectStatus,
   type ProjectTeamMember,
   type RequestProjectCancellationBody,
@@ -32,6 +33,7 @@ import {
 } from '@bos/contracts';
 import {
   approvalRequests,
+  parties,
   partyContacts,
   partyRoles,
   pmStates,
@@ -60,7 +62,7 @@ import { type Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type Actor, type TxScope } from '../../platform/db/tx';
-import { exactMatch } from '../../platform/list';
+import { exactMatch, sortOrder, type SortColumns } from '../../platform/list';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import {
@@ -80,6 +82,20 @@ export const PROJECT_SERIES = 'PRJ';
 /** The team role of the project's manager (H8). */
 export const PROJECT_MANAGER_TEAM_ROLE = 'Project Manager';
 const AUDIT_ENTITY = 'projects';
+const PROJECT_SORT_COLUMNS = {
+  code: projects.code,
+  name: projects.name,
+  status: projects.status,
+  type: projects.type,
+  customer: sql<
+    string | null
+  >`(select ${parties.legalName} from ${parties} where ${parties.tenantId} = ${projects.tenantId} and ${parties.id} = ${projects.customerPartyId})`,
+  plannedStart: projects.plannedStart,
+  plannedEnd: projects.plannedEnd,
+  contractValue: projects.contractValue,
+  created: projects.createdAt,
+  updated: projects.updatedAt,
+} satisfies SortColumns<ProjectSortKey>;
 /** The statuses a project_cancellation request may be opened from, and its approval may cancel. */
 const CANCELLABLE: readonly ProjectStatus[] = [
   'draft',
@@ -757,7 +773,12 @@ export class ProjectsLifecycleService {
           .select()
           .from(projects)
           .where(where)
-          .orderBy(desc(projects.updatedAt), desc(projects.id))
+          .orderBy(
+            ...sortOrder(filter.sort, filter.dir, PROJECT_SORT_COLUMNS, projects.id, [
+              desc(projects.updatedAt),
+              desc(projects.id),
+            ]),
+          )
           .limit(filter.limit)
           .offset(filter.offset);
         const projectIds = rows.map((row) => row.id);

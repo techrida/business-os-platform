@@ -113,11 +113,19 @@ afterEach(() => {
 describe('customers', () => {
   it('lists customers from a bare array or an items envelope, with the search as a query', async () => {
     fetchMock.mockResolvedValue(reply([customer]));
-    const bare = await listCustomers(session, { q: 'Himalayan & Co', limit: 25, offset: 50 });
+    const bare = await listCustomers(session, {
+      q: 'Himalayan & Co',
+      sort: 'name',
+      dir: 'desc',
+      limit: 25,
+      offset: 50,
+    });
     expect(bare.items).toHaveLength(1);
     expect(bare.total).toBeNull();
     const { url, headers } = lastCall();
-    expect(url).toBe('http://api:3001/v1/customers?q=Himalayan+%26+Co&limit=25&offset=50');
+    expect(url).toBe(
+      'http://api:3001/v1/customers?q=Himalayan+%26+Co&sort=name&dir=desc&limit=25&offset=50',
+    );
     expect(headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
 
     fetchMock.mockResolvedValue(reply({ items: [customer], total: 41 }));

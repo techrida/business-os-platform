@@ -1,6 +1,14 @@
 import 'server-only';
 
-import { LEAD_STAGES, type LeadDto, LeadDtoSchema } from '@bos/contracts';
+import {
+  LEAD_SORT_KEYS,
+  LEAD_STAGES,
+  type LeadDto,
+  LeadDtoSchema,
+  type LeadSortKey,
+  SORT_DIRECTIONS,
+  type SortDirection,
+} from '@bos/contracts';
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from '@/lib/api';
@@ -42,10 +50,28 @@ function filterParams(opts: Filters): URLSearchParams {
  */
 export async function listLeadsPage(
   session: Session,
-  opts: Filters & { stage?: readonly string[]; limit: number; offset?: number },
+  opts: Filters & {
+    stage?: readonly string[];
+    sort?: LeadSortKey | undefined;
+    dir?: SortDirection | undefined;
+    limit: number;
+    offset?: number;
+  },
 ): Promise<LeadsPage> {
   const params = filterParams(opts);
   for (const stage of opts.stage ?? []) params.append('stage', stage);
+  const sort =
+    opts.sort !== undefined && (LEAD_SORT_KEYS as readonly string[]).includes(opts.sort)
+      ? opts.sort
+      : undefined;
+  if (sort !== undefined) params.set('sort', sort);
+  const dir =
+    sort !== undefined &&
+    opts.dir !== undefined &&
+    (SORT_DIRECTIONS as readonly string[]).includes(opts.dir)
+      ? opts.dir
+      : undefined;
+  if (dir !== undefined) params.set('dir', dir);
   params.set('limit', String(opts.limit));
   if (opts.offset) params.set('offset', String(opts.offset));
 

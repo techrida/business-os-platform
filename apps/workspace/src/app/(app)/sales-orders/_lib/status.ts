@@ -9,6 +9,7 @@ import type {
   ScheduleLineStatus,
   ScheduleTrigger,
 } from '@bos/contracts';
+import { SALES_ORDER_SORT_KEYS, SORT_DIRECTIONS } from '@bos/contracts';
 import { SALES_ORDER_STATUSES } from '@bos/contracts/constants';
 
 import type { StatusTone } from '@/components/p2/quotations/status';
@@ -101,6 +102,7 @@ export const SALES_ORDER_DEFAULT_ROWS = 25;
  */
 export const SALES_ORDER_LIST_SPEC = {
   multi: { status: SALES_ORDER_STATUSES, customerId: GUID },
+  single: { sort: SALES_ORDER_SORT_KEYS, dir: SORT_DIRECTIONS },
   rows: { allowed: SALES_ORDER_ROW_OPTIONS, default: SALES_ORDER_DEFAULT_ROWS },
 } as const;
 

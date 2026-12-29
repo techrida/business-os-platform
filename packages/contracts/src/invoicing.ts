@@ -598,3 +598,15 @@ export const SalesVatRegisterSchema = z.strictObject({
   nprTotal: SalesVatRegisterNprTotalSchema,
 });
 export type SalesVatRegister = z.infer<typeof SalesVatRegisterSchema>;
+
+/** Allowlisted sort keys of `GET /v1/invoices`, mapped to Drizzle columns in the API. */
+export const INVOICE_SORT_KEYS = [
+  'number',
+  'customer',
+  'kind',
+  'issueDate',
+  'dueDate',
+  'total',
+  'status',
+] as const;
+export type InvoiceSortKey = (typeof INVOICE_SORT_KEYS)[number];

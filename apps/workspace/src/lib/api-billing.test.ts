@@ -154,15 +154,19 @@ describe('reads', () => {
       status: ['draft', 'confirmed', 'draft', 'bogus'],
       customerId: [CUSTOMER, other, 'not-a-guid'],
       q: '  acme ',
+      sort: 'total',
+      dir: 'desc',
       limit: 25,
       offset: 50,
     });
     expect(page).toEqual({ items: [], total: 134 });
     expect(lastCall()[1]).toBe(
-      `/v1/sales-orders?status=draft&status=confirmed&customerId=${CUSTOMER}&customerId=${other}&q=acme&limit=25&offset=50`,
+      `/v1/sales-orders?status=draft&status=confirmed&customerId=${CUSTOMER}&customerId=${other}&q=acme&sort=total&dir=desc&limit=25&offset=50`,
     );
 
     await listSalesOrdersPage(session, {});
+    expect(lastCall()[1]).toBe('/v1/sales-orders');
+    await listSalesOrdersPage(session, { sort: 'bogus' as never, dir: 'up' as never });
     expect(lastCall()[1]).toBe('/v1/sales-orders');
   });
 
@@ -223,6 +227,8 @@ describe('reads', () => {
       issuedFrom: '2026-11-01',
       issuedTo: 'soon',
       q: ' acme ',
+      sort: 'total',
+      dir: 'desc',
       limit: 25,
       offset: 50,
     });
@@ -237,6 +243,8 @@ describe('reads', () => {
     expect(url.searchParams.get('issuedFrom')).toBe('2026-11-01');
     expect(url.searchParams.has('issuedTo')).toBe(false);
     expect(url.searchParams.get('q')).toBe('acme');
+    expect(url.searchParams.get('sort')).toBe('total');
+    expect(url.searchParams.get('dir')).toBe('desc');
     expect(url.searchParams.get('limit')).toBe('25');
     expect(url.searchParams.get('offset')).toBe('50');
   });

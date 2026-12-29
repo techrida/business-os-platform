@@ -10,6 +10,7 @@
 import {
   type LeadLostReasonRef,
   type OpportunityDto,
+  type OpportunitySortKey,
   type OpportunityStageChangeBody,
   type Permission,
 } from '@bos/contracts';
@@ -31,7 +32,7 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { withTx, type DbTransaction, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { readTxContext } from '../../platform/documents/tx-context';
 import { nameIn, personNameMap } from '../../platform/users/person-names';
-import { searchPage } from '../../platform/list';
+import { searchPage, sortOrder, type SortColumns } from '../../platform/list';
 import { customerVisibleWhere } from '../customers/customer-read-scope';
 import { LeadLostReasonsService, lostReasonRefs } from '../leads/lost-reasons.service';
 import { creditPosition, overrideCovers } from './credit-hold';
@@ -60,6 +61,19 @@ const AUDIT_ENTITY = 'opportunities';
 
 const notFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Opportunity not found' });
+
+const OPPORTUNITY_SORT_COLUMNS = {
+  name: opportunities.name,
+  number: opportunities.number,
+  customer: parties.legalName,
+  stage: opportunities.stage,
+  status: opportunities.stage,
+  value: opportunities.value,
+  probability: opportunities.probability,
+  expectedClose: opportunities.expectedClose,
+  created: opportunities.createdAt,
+  updated: opportunities.updatedAt,
+} satisfies SortColumns<OpportunitySortKey>;
 
 function refusalToException(kind: StageChangeRefusal, message: string): Error {
   switch (kind) {
@@ -124,7 +138,10 @@ export class OpportunitiesService {
         ? [opportunities.name, opportunities.number, parties.legalName]
         : [opportunities.name, opportunities.number],
       where: scoped(scope).where(opportunities, and(...filters)),
-      orderBy: [desc(opportunities.createdAt), desc(opportunities.id)],
+      orderBy: sortOrder(q.sort, q.dir, OPPORTUNITY_SORT_COLUMNS, opportunities.id, [
+        desc(opportunities.createdAt),
+        desc(opportunities.id),
+      ]),
       limit: q.limit,
       offset: q.offset,
       rows: (tx, p) =>

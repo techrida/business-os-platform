@@ -168,6 +168,8 @@ describe('listQuotationsPage', () => {
       status: ['draft', 'sent'],
       customerId: [CUSTOMER_A, CUSTOMER_B],
       q: ' himal ',
+      sort: 'total',
+      dir: 'desc',
       limit: 10,
       offset: 20,
     });
@@ -177,6 +179,8 @@ describe('listQuotationsPage', () => {
     expect(params.getAll('status')).toEqual(['draft', 'sent']);
     expect(params.getAll('customerId')).toEqual([CUSTOMER_A, CUSTOMER_B]);
     expect(params.get('q')).toBe('himal');
+    expect(params.get('sort')).toBe('total');
+    expect(params.get('dir')).toBe('desc');
     expect(params.get('limit')).toBe('10');
     expect(params.get('offset')).toBe('20');
   });
@@ -189,6 +193,8 @@ describe('listQuotationsPage', () => {
       status: ['nonsense', 'draft', 'draft'],
       customerId: 'not-an-id',
       opportunityId: '../x',
+      sort: 'bogus' as never,
+      dir: 'up' as never,
       q: '  ',
     });
     expect(calledUrl().search).toBe('?status=draft&limit=25&offset=0');
