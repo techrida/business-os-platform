@@ -59,14 +59,20 @@ async function api(path: string, body?: unknown): Promise<unknown> {
 }
 
 type PortalKind = 'customer' | 'vendor';
-interface DevelopmentAccount {
+export interface DevelopmentAccount {
   id: string;
   label: string;
   login: string;
+  role?: string;
   portalKind?: PortalKind;
 }
 
-async function seededPortalAccounts(): Promise<Map<string, PortalKind>> {
+interface SeedAccountMeta {
+  portalKind?: PortalKind;
+  role?: string;
+}
+
+async function seededAccountMeta(): Promise<Map<string, SeedAccountMeta>> {
   const path = process.env.BOS_DEV_PERSONAS_FILE;
   if (!path) return new Map();
   let contents: string;
@@ -77,19 +83,23 @@ async function seededPortalAccounts(): Promise<Map<string, PortalKind>> {
     throw err;
   }
   const seeds = z
-    .array(z.object({ username: z.string(), orgKind: z.string() }))
+    .array(z.object({ username: z.string(), orgKind: z.string(), role: z.string().optional() }))
     .parse(JSON.parse(contents));
-  const result = new Map<string, PortalKind>();
+  const result = new Map<string, SeedAccountMeta>();
   for (const seed of seeds) {
-    if (seed.orgKind === 'customer' || seed.orgKind === 'vendor')
-      result.set(seed.username, seed.orgKind);
+    const portalKind =
+      seed.orgKind === 'customer' || seed.orgKind === 'vendor' ? seed.orgKind : undefined;
+    result.set(seed.username, {
+      ...(portalKind ? { portalKind } : {}),
+      ...(seed.role ? { role: seed.role } : {}),
+    });
   }
   return result;
 }
 
 export async function developmentAccounts(): Promise<DevelopmentAccount[]> {
   if (!devToolsEnabled()) throw new Error('Development only');
-  const seeds = await seededPortalAccounts();
+  const seeds = await seededAccountMeta();
   const accounts: DevelopmentAccount[] = [];
   for (let offset = 0; ; offset += 100) {
     const result = z
@@ -118,16 +128,18 @@ export async function developmentAccounts(): Promise<DevelopmentAccount[]> {
     for (const user of users) {
       if (user.human && user.state === 'USER_STATE_ACTIVE') {
         const owner = user.details?.resourceOwner;
+        const meta = seeds.get(user.username);
         const portalKind =
           owner && owner === process.env.ZITADEL_CUSTOMER_ORG_ID
             ? 'customer'
             : owner && owner === process.env.ZITADEL_VENDOR_ORG_ID
               ? 'vendor'
-              : seeds.get(user.username);
+              : meta?.portalKind;
         accounts.push({
           id: user.userId,
           label: user.human.profile?.displayName || user.username,
           login: user.preferredLoginName,
+          ...(meta?.role ? { role: meta.role } : {}),
           ...(portalKind ? { portalKind } : {}),
         });
       }

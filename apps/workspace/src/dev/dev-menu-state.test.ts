@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatWhoami, parseState, serializeState } from '@bos/dev-accounts/dev-menu-state';
+import {
+  formatDevMenuRole,
+  formatWhoami,
+  groupDevMenuAccounts,
+  parseState,
+  serializeState,
+} from '@bos/dev-accounts/dev-menu-state';
 
 const valid = {
   userId: 'u-1',
@@ -92,5 +98,57 @@ describe('formatWhoami', () => {
 
   it('does not treat a full body with an error key as signed-out', () => {
     expect(formatWhoami({ ...valid, error: 'x' }).kind).toBe('ok');
+  });
+});
+
+describe('groupDevMenuAccounts', () => {
+  it('groups Founder first, then department and portal sections, and filters by name/email/role', () => {
+    const accounts = [
+      {
+        id: '1',
+        label: 'Mark Upton',
+        login: 'sales@dev.bos.test',
+        action: '/dev/api/accounts',
+        role: 'sales',
+      },
+      {
+        id: '2',
+        label: 'Bo Strapper',
+        login: 'founder@dev.bos.test',
+        action: '/dev/api/accounts',
+        role: 'founder',
+      },
+      {
+        id: '3',
+        label: 'Rich Moneyworth',
+        login: 'finance@dev.bos.test',
+        action: '/dev/api/accounts',
+        role: 'finance',
+      },
+      {
+        id: '4',
+        label: 'Bea Buyer',
+        login: 'customer@dev.bos.test',
+        action: 'https://portal/dev/api/accounts',
+        role: 'customer_user',
+        portalKind: 'customer' as const,
+      },
+    ];
+    const sections = groupDevMenuAccounts(accounts);
+    expect(sections.map((s) => s.id)).toEqual(['founder', 'operations', 'commercial', 'portals']);
+    expect(sections[0]!.accounts.map((a) => a.label)).toEqual(['Bo Strapper']);
+    expect(groupDevMenuAccounts(accounts, 'finance').map((s) => s.id)).toEqual(['operations']);
+    expect(formatDevMenuRole({ role: 'operations_head' })).toBe('Operations head');
+  });
+
+  it('preserves input order when accounts omit role and portalKind metadata', () => {
+    const minimal = [
+      { id: '123', label: 'Customer', login: 'c', action: '/dev/api/accounts' },
+      { id: '456', label: 'Vendor', login: 'v', action: '/dev/api/accounts' },
+    ];
+    const sections = groupDevMenuAccounts(minimal);
+    expect(sections).toHaveLength(1);
+    expect(sections[0]!.id).toBe('all');
+    expect(sections[0]!.accounts.map((a) => a.id)).toEqual(['123', '456']);
   });
 });
