@@ -21,14 +21,17 @@ import {
   type InvoiceDetail,
   InvoiceDetailSchema,
   type InvoiceKind,
+  INVOICE_SORT_KEYS,
   type InvoiceListItem,
   InvoiceListItemSchema,
+  type InvoiceSortKey,
   type InvoiceStatus,
   type IssueInvoiceBody,
   type IssueInvoiceResult,
   IssueInvoiceResultSchema,
   type MarkBillableBody,
   type ReopenInvoiceBody,
+  SALES_ORDER_SORT_KEYS,
   SALES_ORDER_STATUSES,
   type SalesVatRegister,
   SalesVatRegisterQuerySchema,
@@ -37,8 +40,11 @@ import {
   SalesOrderDetailSchema,
   type SalesOrderListItem,
   SalesOrderListItemSchema,
+  type SalesOrderSortKey,
   type SalesOrderStatus,
   SETTLEMENT_STATUSES,
+  SORT_DIRECTIONS,
+  type SortDirection,
   type SubmitInvoiceBody,
 } from '@bos/contracts';
 import { z } from 'zod';
@@ -200,6 +206,8 @@ export interface SalesOrderPageFilter {
   customerId?: readonly string[] | undefined;
   /** Order number, customer name or quotation number; the API ignores one character. */
   q?: string | undefined;
+  sort?: SalesOrderSortKey | undefined;
+  dir?: SortDirection | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -222,6 +230,18 @@ export async function listSalesOrdersPage(
     ...repeated('customerId', filter.customerId, (v) => GUID.test(v)),
     ...searchPair(filter.q),
   ];
+  const sort =
+    filter.sort !== undefined && (SALES_ORDER_SORT_KEYS as readonly string[]).includes(filter.sort)
+      ? filter.sort
+      : undefined;
+  if (sort !== undefined) {
+    pairs.push(['sort', sort]);
+    const dir =
+      filter.dir !== undefined && (SORT_DIRECTIONS as readonly string[]).includes(filter.dir)
+        ? filter.dir
+        : undefined;
+    if (dir !== undefined) pairs.push(['dir', dir]);
+  }
   if (filter.limit !== undefined)
     pairs.push(['limit', String(Math.max(1, Math.floor(filter.limit)))]);
   if (filter.offset !== undefined)
@@ -296,6 +316,8 @@ export interface InvoicePageFilter {
   issuedTo?: string | undefined;
   /** Invoice number or customer name; the API ignores one character. */
   q?: string | undefined;
+  sort?: InvoiceSortKey | undefined;
+  dir?: SortDirection | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -305,6 +327,18 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 function invoicePairs(filter: InvoicePageFilter, withStatus: boolean): [string, string][] {
   const day = (name: string, value: string | undefined): [string, string][] =>
     value !== undefined && ISO_DAY.test(value) ? [[name, value]] : [];
+  const sort =
+    withStatus &&
+    filter.sort !== undefined &&
+    (INVOICE_SORT_KEYS as readonly string[]).includes(filter.sort)
+      ? filter.sort
+      : undefined;
+  const dir =
+    sort !== undefined &&
+    filter.dir !== undefined &&
+    (SORT_DIRECTIONS as readonly string[]).includes(filter.dir)
+      ? filter.dir
+      : undefined;
   return [
     ...repeated('kind', filter.kind, (v) => (INVOICE_KINDS as readonly string[]).includes(v)),
     ...(withStatus
@@ -321,6 +355,8 @@ function invoicePairs(filter: InvoicePageFilter, withStatus: boolean): [string, 
     ...day('issuedFrom', filter.issuedFrom),
     ...day('issuedTo', filter.issuedTo),
     ...searchPair(filter.q),
+    ...(sort !== undefined ? [['sort', sort] as [string, string]] : []),
+    ...(dir !== undefined ? [['dir', dir] as [string, string]] : []),
   ];
 }
 
@@ -358,7 +394,10 @@ export type InvoicesSummary = z.infer<typeof InvoicesSummarySchema>;
 /** `GET /v1/invoices/summary`: counts per status for the same search, kinds, customers and dates, plus the customer choices. */
 export function getInvoicesSummary(
   session: Session,
-  filter: Omit<InvoicePageFilter, 'status' | 'settlement' | 'limit' | 'offset'> = {},
+  filter: Omit<
+    InvoicePageFilter,
+    'status' | 'settlement' | 'sort' | 'dir' | 'limit' | 'offset'
+  > = {},
 ): Promise<InvoicesSummary> {
   return get(
     session,

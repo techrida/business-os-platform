@@ -136,6 +136,31 @@ describe('invoice list', () => {
     expect(await render()).not.toContain('Create Invoice');
   });
 
+  it('forwards a valid sort, keeps the summary clean, and ignores a bad sort', async () => {
+    const html = await render({ sort: 'total', dir: 'desc', status: 'issued', page: '3' });
+    expect(mocks.listInvoicesPage.mock.calls[0]?.[1]).toMatchObject({
+      status: ['issued'],
+      sort: 'total',
+      dir: 'desc',
+      limit: 25,
+      offset: 50,
+    });
+    expect(mocks.getInvoicesSummary.mock.calls[0]?.[1]).not.toHaveProperty('sort');
+    expect(mocks.getInvoicesSummary.mock.calls[0]?.[1]).not.toHaveProperty('dir');
+    expect(html).toContain('aria-sort="descending"');
+    const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
+      (m[1] ?? '').replace(/&amp;/g, '&'),
+    );
+    const sortLink = links.find((href) => href.includes('sort=number&dir=asc')) ?? '';
+    expect(sortLink).toContain('status=issued');
+    expect(sortLink).not.toContain('page=3');
+
+    mocks.listInvoicesPage.mockClear();
+    await render({ sort: 'bogus', dir: 'up' });
+    expect(mocks.listInvoicesPage.mock.calls[0]?.[1]).not.toHaveProperty('sort');
+    expect(mocks.listInvoicesPage.mock.calls[0]?.[1]).not.toHaveProperty('dir');
+  });
+
   it('reads a repeated param as several values, not as no filter', async () => {
     await render({
       status: ['issued', 'draft'],

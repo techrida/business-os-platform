@@ -22,13 +22,15 @@ it('sends repeated stage and owner params with paging, and reads the total from 
     stage: ['qualified', 'negotiation'],
     owner: ['9b2c1d3e-5f60-4a7b-8c9d-0e1f2a3b4c5d'],
     q: 'North & West',
+    sort: 'value',
+    dir: 'desc',
     limit: 25,
     offset: 50,
   });
   expect(page).toEqual({ items: [], total: 42 });
   expect(apiFetch).toHaveBeenLastCalledWith(
     session,
-    '/v1/opportunities?stage=qualified&stage=negotiation&owner=9b2c1d3e-5f60-4a7b-8c9d-0e1f2a3b4c5d&q=North+%26+West&limit=25&offset=50',
+    '/v1/opportunities?stage=qualified&stage=negotiation&owner=9b2c1d3e-5f60-4a7b-8c9d-0e1f2a3b4c5d&q=North+%26+West&sort=value&dir=desc&limit=25&offset=50',
   );
 });
 

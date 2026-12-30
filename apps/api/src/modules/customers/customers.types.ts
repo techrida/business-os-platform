@@ -3,10 +3,12 @@
 // "inputs are validated at the edge" and "no double effects" (Idempotency-Key on every create).
 import {
   CUSTOMER_LIST_MAX_LIMIT,
+  CUSTOMER_SORT_KEYS,
   CustomerRelationshipSchema,
   limitOffset,
   multi,
   searchParam,
+  sortParams,
   type CustomerActingEntity,
   type CustomerCan,
   type CustomerPortalAccess,
@@ -27,6 +29,7 @@ export const ListCustomersQuerySchema = z.strictObject({
   q: searchParam,
   relationship: multi(CustomerRelationshipSchema),
   industry: multi(z.string().trim().min(1).max(100)),
+  ...sortParams(CUSTOMER_SORT_KEYS),
   ...limitOffset({ max: CUSTOMER_LIST_MAX_LIMIT, fallback: 50 }),
 });
 export type ListCustomersQuery = z.infer<typeof ListCustomersQuerySchema>;

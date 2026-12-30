@@ -16,8 +16,8 @@ export class PortalAccessController {
 
   /**
    * 201 with the portal admin (status invited). 400 without an Idempotency-Key, with a bad body or for a
-   * contact without an email; 404 for a customer or contact outside the caller's scope; 409 `kyb_not_verified`
-   * unless the customer's KYB case is approved. A replay with the same key answers the stored body.
+   * contact without an email; 404 for a customer or contact outside the caller's scope; 409 for the first-admin
+   * rule (owner only / owner missing) or a merged customer. A replay with the same key answers the stored body.
    */
   @Post(':id/portal-access')
   @Can('customer.write')

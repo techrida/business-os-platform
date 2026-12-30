@@ -18,14 +18,15 @@ const LIVE_ORDER = ['submitted', 'draft', 'rejected', 'expired'] as const;
  * The customer's KYB standing for the page.
  * - A reader (verification read on this record) gets it from the case list: any approved case means verified;
  *   otherwise the most live case decides (submitted, then draft, rejected, expired); no case means `none`.
- * - Someone who may not read the case learns only what the API sends on the record: no case at all, or the
- *   portal-invite block `kyb_not_verified`. Anything else is `unknown`, so the page never guesses.
+ * - Someone who may not read the case learns only what the API sends on the record: no case at all, or (for a
+ *   caller who may change the customer) whether the case is approved. Anything else is `unknown`, so the page never
+ *   guesses.
  */
 export function kybStanding(input: {
   mayRead: boolean;
   cases: readonly VerificationCaseDto[] | null;
   caseExists: boolean | null;
-  portalBlock: string | null;
+  approved: boolean | null;
 }): KybStanding {
   if (input.mayRead) {
     if (input.cases === null) return { kind: 'unknown' };
@@ -39,7 +40,8 @@ export function kybStanding(input: {
     return { kind: 'unverified', state: 'none', caseId: null };
   }
   if (input.caseExists === false) return { kind: 'unverified', state: 'none', caseId: null };
-  if (input.portalBlock === 'kyb_not_verified') {
+  if (input.approved === true) return { kind: 'verified' };
+  if (input.approved === false) {
     return { kind: 'unverified', state: 'unreadable', caseId: null };
   }
   return { kind: 'unknown' };
@@ -52,7 +54,8 @@ export interface KybBanner {
   action: { label: string; href: string } | null;
 }
 
-const BLOCKS = 'Portal invites stay closed until the KYB verification is approved.';
+const BLOCKS =
+  'The customer can use the portal, but cannot submit invoice payments until the KYB verification is approved.';
 
 /** The page-level alert for a not-verified customer, in the words of the real state. */
 export function kybBanner(

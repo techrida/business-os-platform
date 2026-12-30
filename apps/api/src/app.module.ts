@@ -114,6 +114,8 @@ import { PerformanceModule } from './modules/performance/performance.module';
 import { PayrollInputsModule } from './modules/payroll-inputs/payroll-inputs.module';
 import { PeopleRetentionModule } from './modules/people-retention/people-retention.module';
 import { CatalogueModule } from './modules/catalogue/catalogue.module';
+import { ClientCatalogModule } from './modules/client-catalog/client-catalog.module';
+import { QuoteRequestsModule } from './modules/quote-requests/quote-requests.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { StockMatchModule } from './modules/payables/bills/stock-match/stock-match.module';
 import { PortalVendorAcknowledgementModule } from './modules/portal-vendor/acknowledgement/portal-vendor-acknowledgement.module';
@@ -256,6 +258,8 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     // P7 Supply (S00): empty until each Supply unit fills its module.
     InventoryModule,
     CatalogueModule,
+    ClientCatalogModule,
+    QuoteRequestsModule,
     RfqComparisonModule,
     PoAcknowledgementModule,
     PortalVendorAcknowledgementModule,

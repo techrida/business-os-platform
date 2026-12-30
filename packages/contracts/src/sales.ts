@@ -376,3 +376,15 @@ export const CancelSalesOrderBodySchema = z.strictObject({
   expectedVersion: z.number().int().min(1),
 });
 export type CancelSalesOrderBody = z.infer<typeof CancelSalesOrderBodySchema>;
+
+/** Allowlisted sort keys of `GET /v1/sales-orders`, mapped to Drizzle columns in the API. */
+export const SALES_ORDER_SORT_KEYS = [
+  'number',
+  'customer',
+  'quotation',
+  'total',
+  'confirmedAt',
+  'created',
+  'status',
+] as const;
+export type SalesOrderSortKey = (typeof SALES_ORDER_SORT_KEYS)[number];

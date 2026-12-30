@@ -861,9 +861,9 @@ describe('@bos/seed-zitadel', () => {
     }
     expect(PORTAL_LOGIN_POLICY).toEqual({
       allowRegister: false,
-      forceMfa: true,
+      forceMfa: false,
       forceMfaLocalOnly: false,
-      mfaInitSkipLifetime: '0s',
+      passwordlessType: 'PASSWORDLESS_TYPE_ALLOWED',
     });
     expect(result.changes).toContainEqual(
       expect.stringContaining('pinned the portal login policy on customer org'),

@@ -299,5 +299,6 @@
   "0980_approval_same_person_policy.sql": "ad6985902d87f62615c4ac6519ceaf76ff5527a18a38eb3df3269f885d8e8a7c",
   "0981_party_unified_schema.sql": "eb26ee71c656c776dea8cd4a06a2d54eba40b741c982d09350a3fed40bb294a2",
   "0982_party_unified_cleanup.sql": "43bf2617546e7c489b688c309b3da3addc40a59cdbe639a3ea0e47574e14a24b",
-  "0983_partner_permissions.sql": "e0354afa9a919472c2464a47e896a8f4daeb0d227e7fb3c928b1a5a05afa1be9"
+  "0983_partner_permissions.sql": "e0354afa9a919472c2464a47e896a8f4daeb0d227e7fb3c928b1a5a05afa1be9",
+  "0984_client_catalog_and_quote_requests.sql": "13921a88b7568e3a306d944932bde0552ba17add8aab91aafc3f375a4933e8d6"
 }

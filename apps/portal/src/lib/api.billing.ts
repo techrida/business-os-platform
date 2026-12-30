@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   CurrencySchema,
+  PortalKybStatusSchema,
+  type PortalKybStatus,
   PortalStatementStatusSchema,
   type PortalStatementStatus,
   type StatementQuery,
@@ -47,6 +49,13 @@ import type { Session } from './session';
  *   GET  /v1/portal/sales-orders                   -> PortalSalesOrder[] (milestones, F1-Q34)
  *   GET  /v1/portal/sales-orders/:id               -> PortalSalesOrder
  */
+
+/** `GET /v1/portal/kyb-status`: whether the caller's company KYB case is approved. */
+export function getPortalKybStatus(
+  session: Pick<Session, 'accessToken'>,
+): Promise<PortalKybStatus> {
+  return call(session, '/v1/portal/kyb-status', PortalKybStatusSchema);
+}
 
 /**
  * `GET /v1/portal/sales-orders`: the customer's confirmed and completed orders with their milestones (the billing

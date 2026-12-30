@@ -15,16 +15,23 @@ import styles from './quote-builder.module.css';
 export function ContextCard({
   customer,
   opportunity,
+  quoteRequestNumber,
 }: {
   customer: CustomerDto | null;
   opportunity: OpportunityDto | null;
+  /** Set when a new quotation starts from a portal quote request instead of an opportunity. */
+  quoteRequestNumber?: string | null;
 }) {
   const facts: Fact[] = [
-    {
-      key: 'opportunity',
-      label: 'Opportunity',
-      value: opportunity ? `${opportunity.number} · ${opportunity.name}` : 'Not available',
-    },
+    opportunity
+      ? {
+          key: 'opportunity',
+          label: 'Opportunity',
+          value: `${opportunity.number} · ${opportunity.name}`,
+        }
+      : quoteRequestNumber
+        ? { key: 'request', label: 'Quote request', value: quoteRequestNumber }
+        : { key: 'opportunity', label: 'Opportunity', value: 'Not available' },
     ...(customer?.industry
       ? [{ key: 'industry', label: 'Industry', value: customer.industry }]
       : []),
@@ -33,7 +40,7 @@ export function ContextCard({
   ];
   return (
     <>
-      {!customer || !opportunity ? (
+      {!customer || (!opportunity && !quoteRequestNumber) ? (
         <Alert tone="warning" role="status">
           Some customer or opportunity details did not load. You can keep working; they are not
           needed to save the quotation.

@@ -130,12 +130,8 @@ describe('customerCapabilities: commercial terms (R4a Q12, R4c2 Q5a)', () => {
 });
 
 describe('customerPortalAccess (F1-Q31: the account owner invites the first portal admin)', () => {
-  const access = (
-    row: ReturnType<typeof customer>,
-    p: Principal,
-    hasUser: boolean,
-    kyb: string | null = 'approved',
-  ) => customerPortalAccess(row, p, customerCapabilities(row, p), hasUser, kyb);
+  const access = (row: ReturnType<typeof customer>, p: Principal, hasUser: boolean) =>
+    customerPortalAccess(row, p, customerCapabilities(row, p), hasUser);
 
   it('offers the first invite to the account owner only', () => {
     expect(access(customer(ME), as('sales'), false)).toEqual({
@@ -168,14 +164,9 @@ describe('customerPortalAccess (F1-Q31: the account owner invites the first port
     });
   });
 
-  it('offers no invite until the KYB case is approved, after the owner rule', () => {
-    for (const kyb of [null, 'draft', 'submitted', 'rejected']) {
-      expect(access(customer(ME), as('sales'), false, kyb)).toMatchObject({
-        canInvite: false,
-        blocked: 'kyb_not_verified',
-      });
-    }
-    expect(access(customer(COLLEAGUE), as('founder'), false, null).blocked).toBe('owner_only');
+  it('applies the owner rule before any other check', () => {
+    expect(access(customer(COLLEAGUE), as('founder'), false).blocked).toBe('owner_only');
+    expect(access(customer(null), as('founder'), false).blocked).toBe('owner_missing');
   });
 
   it('never offers an invite on a merged customer or to a portal caller', () => {

@@ -2,6 +2,7 @@
 // import, so a list, a detail header and a test can all use them. Serves the NFR "the UI never
 // shows data the contract does not promise": the filter accepts only the contract's statuses.
 import type { QuotationStatus } from '@bos/contracts';
+import { QUOTATION_SORT_KEYS, SORT_DIRECTIONS } from '@bos/contracts';
 import { QUOTATION_STATUSES } from '@bos/contracts/constants';
 
 import type { IconName } from '@/components/ui/icon';
@@ -55,7 +56,7 @@ export const QUOTATION_DEFAULT_ROWS = 5;
  */
 export const QUOTATION_LIST_SPEC = {
   multi: { status: QUOTATION_STATUSES, customerId: GUID },
-  single: { opportunityId: GUID },
+  single: { opportunityId: GUID, sort: QUOTATION_SORT_KEYS, dir: SORT_DIRECTIONS },
   rows: { allowed: QUOTATION_ROW_OPTIONS, default: QUOTATION_DEFAULT_ROWS },
 } as const;
 

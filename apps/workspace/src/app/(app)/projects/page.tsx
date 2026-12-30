@@ -1,5 +1,11 @@
 import { money } from '@/lib/kernel-format';
-import { PROJECT_STATUSES } from '@bos/contracts';
+import {
+  PROJECT_SORT_KEYS,
+  PROJECT_STATUSES,
+  SORT_DIRECTIONS,
+  type ProjectSortKey,
+  type SortDirection,
+} from '@bos/contracts';
 import Link from 'next/link';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
@@ -9,6 +15,7 @@ import { readList, hrefWith, type RawParams } from '@/lib/list-params';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { Table, Th, Td } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/pagination';
 import { ResultCount } from '@/components/ui/filter-bar';
@@ -24,14 +31,23 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const session = await requireStaffSession('/projects');
   const params = await searchParams;
   const { q, page, rows, single } = readList(params, {
-    single: { status: PROJECT_STATUSES, projectManagerUserId: ID, customerPartyId: ID },
+    single: {
+      status: PROJECT_STATUSES,
+      projectManagerUserId: ID,
+      customerPartyId: ID,
+      sort: PROJECT_SORT_KEYS,
+      dir: SORT_DIRECTIONS,
+    },
   });
+  const sort = single.sort as ProjectSortKey | undefined;
+  const dir: SortDirection = single.dir === 'desc' ? 'desc' : 'asc';
   const [result, people, customers, grants] = await Promise.all([
     listProjects(session, {
       ...(q ? { q } : {}),
       ...(single.status ? { status: single.status } : {}),
       ...(single.projectManagerUserId ? { projectManagerUserId: single.projectManagerUserId } : {}),
       ...(single.customerPartyId ? { customerPartyId: single.customerPartyId } : {}),
+      ...(sort !== undefined ? { sort, dir } : {}),
       limit: rows,
       offset: (page - 1) * rows,
     })
@@ -81,15 +97,67 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
               noun="project"
             />
             {result.data.items.length ? (
-              <Table caption="Projects" minWidth={1100}>
+              <Table caption="Projects" minWidth={1200}>
                 <thead>
                   <tr>
-                    {['Code', 'Name', 'Status', 'Type', 'Project Manager', 'Planned Dates'].map(
-                      (name) => (
-                        <Th key={name}>{name}</Th>
-                      ),
-                    )}
-                    <Th align="end">Contract Value</Th>
+                    <SortableHeader
+                      label="Code"
+                      sortKey="code"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                    />
+                    <SortableHeader
+                      label="Name"
+                      sortKey="name"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                    />
+                    <SortableHeader
+                      label="Status"
+                      sortKey="status"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                    />
+                    <SortableHeader
+                      label="Type"
+                      sortKey="type"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                    />
+                    <Th>Project Manager</Th>
+                    <SortableHeader
+                      label="Start date"
+                      sortKey="plannedStart"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                    />
+                    <SortableHeader
+                      label="Target date"
+                      sortKey="plannedEnd"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                    />
+                    <SortableHeader
+                      label="Contract Value"
+                      sortKey="contractValue"
+                      sort={sort}
+                      dir={dir}
+                      pathname="/projects"
+                      params={params}
+                      align="end"
+                    />
                     <Th>Budget Status</Th>
                   </tr>
                 </thead>
@@ -118,9 +186,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                         {people?.find((p) => p.id === project.projectManagerUserId)?.name ??
                           'Name unavailable'}
                       </Td>
-                      <Td nowrap>
-                        {project.plannedStart ?? 'Not set'} – {project.plannedEnd ?? 'Not set'}
-                      </Td>
+                      <Td nowrap>{project.plannedStart ?? 'Not set'}</Td>
+                      <Td nowrap>{project.plannedEnd ?? 'Not set'}</Td>
                       <Td align="end" className={styles.numeric}>
                         {money(project.contractValue, project.currency)}
                       </Td>

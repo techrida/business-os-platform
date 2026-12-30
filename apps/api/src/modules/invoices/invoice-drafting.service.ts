@@ -29,9 +29,11 @@ import {
   type InvoiceKind,
   type InvoiceListItem,
   type MoneyTotals,
+  type InvoiceSortKey,
   type InvoiceStatus,
   INVOICE_STATUSES,
   type SettlementStatus,
+  type SortDirection,
   canTransitionInvoice,
 } from '@bos/contracts';
 import {
@@ -64,7 +66,7 @@ import { AuthzService, scopeWhereFor } from '../../platform/authz/authz.service'
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { searchPage, sumByCurrency } from '../../platform/list';
+import { searchPage, sortOrder, sumByCurrency, type SortColumns } from '../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
 import { LedgerService } from '../ledger/ledger.service';
@@ -113,6 +115,8 @@ export interface InvoiceListFilter {
   issuedFrom?: string | undefined;
   issuedTo?: string | undefined;
   q?: string | undefined;
+  sort?: InvoiceSortKey | undefined;
+  dir?: SortDirection | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }
@@ -125,6 +129,15 @@ export interface InvoicesSummary {
 }
 
 const SEARCH_COLUMNS = [invoices.number, parties.legalName] as const;
+const INVOICE_SORT_COLUMNS = {
+  number: invoices.number,
+  customer: parties.legalName,
+  kind: invoices.kind,
+  issueDate: invoices.issueDate,
+  dueDate: invoices.dueDate,
+  total: invoices.total,
+  status: invoices.status,
+} satisfies SortColumns<InvoiceSortKey>;
 const SETTLEMENT_KINDS = ['tax_invoice', 'debit_note'] as const;
 const CUSTOMER_OPTIONS_MAX = 500;
 
@@ -247,7 +260,10 @@ export class InvoiceDraftingService {
           q: filter.q,
           columns: SEARCH_COLUMNS,
           where: and(visible, this.filterWhere(filter, today, true)),
-          orderBy: [desc(invoices.createdAt), desc(invoices.id)],
+          orderBy: sortOrder(filter.sort, filter.dir, INVOICE_SORT_COLUMNS, invoices.id, [
+            desc(invoices.createdAt),
+            desc(invoices.id),
+          ]),
           limit: filter.limit ?? DEFAULT_ROWS,
           offset: filter.offset ?? 0,
           rows: (r, p) =>

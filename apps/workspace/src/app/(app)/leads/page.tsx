@@ -1,4 +1,13 @@
-import { LEAD_SOURCES, LEAD_STAGES, type LeadDto, pageWindow } from '@bos/contracts';
+import {
+  LEAD_SORT_KEYS,
+  LEAD_SOURCES,
+  LEAD_STAGES,
+  type LeadDto,
+  type LeadSortKey,
+  pageWindow,
+  SORT_DIRECTIONS,
+  type SortDirection,
+} from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { NumberSystems } from '@bos/locale';
@@ -30,6 +39,7 @@ import { Icon } from '@/components/ui/icon';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -103,6 +113,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   // Without the user directory there is no owner control, so an owner param is not applied either.
   const spec = {
     multi: { stage: LEAD_STAGES, source: LEAD_SOURCES, ownerUserId: [...names.keys()] },
+    single: { sort: LEAD_SORT_KEYS, dir: SORT_DIRECTIONS },
     rows: ROWS,
   } as const;
   const state = readList(sp, spec);
@@ -111,8 +122,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const sources = state.multi.source;
   const owners = state.multi.ownerUserId;
   const { q, rows } = state;
+  const sort = state.single.sort as LeadSortKey | undefined;
+  const dir: SortDirection = state.single.dir === 'desc' ? 'desc' : 'asc';
   const filtered = q !== undefined || stages.length > 0 || sources.length > 0 || owners.length > 0;
   const shared = { ...(q !== undefined ? { q } : {}), source: sources, ownerUserId: owners };
+  const listFilters = { ...shared, ...(sort !== undefined ? { sort, dir } : {}) };
 
   let pageInfo = pageWindow(board ? 1 : state.page, board ? BOARD_LIMIT : rows);
   let result: LeadsPage;
@@ -120,7 +134,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   try {
     const [first, counts] = await Promise.all([
       listLeadsPage(session, {
-        ...shared,
+        ...listFilters,
         stage: stages,
         limit: pageInfo.limit,
         offset: pageInfo.offset,
@@ -134,7 +148,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     if (first.items.length === 0 && first.total > 0) {
       // The URL named a page past the end: show the last one instead of an empty table.
       result = await listLeadsPage(session, {
-        ...shared,
+        ...listFilters,
         stage: stages,
         limit: pageInfo.limit,
         offset: pageInfo.offset,
@@ -268,13 +282,64 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             <Table caption="Leads" minWidth={1080} className={styles.table ?? ''}>
               <thead>
                 <tr>
-                  <Th>Lead name</Th>
-                  <Th>Organization</Th>
-                  <Th>Contact person</Th>
-                  <Th>Source</Th>
-                  <Th>Owner</Th>
-                  <Th className={styles.followUpColumn}>Status</Th>
-                  <Th className={styles.followUpColumn}>Next follow-up</Th>
+                  <SortableHeader
+                    label="Lead name"
+                    sortKey="title"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                  />
+                  <SortableHeader
+                    label="Organization"
+                    sortKey="company"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                  />
+                  <SortableHeader
+                    label="Contact person"
+                    sortKey="contact"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                  />
+                  <SortableHeader
+                    label="Source"
+                    sortKey="source"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                  />
+                  <SortableHeader
+                    label="Owner"
+                    sortKey="owner"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                  />
+                  <SortableHeader
+                    label="Status"
+                    sortKey="stage"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                    className={styles.followUpColumn}
+                  />
+                  <SortableHeader
+                    label="Next follow-up"
+                    sortKey="nextFollowUp"
+                    sort={sort}
+                    dir={dir}
+                    pathname={PATH}
+                    params={sp}
+                    className={styles.followUpColumn}
+                  />
                   <Th className={styles.followUpColumn}>Quick action</Th>
                 </tr>
               </thead>

@@ -2,14 +2,18 @@ import {
   type ArAgingReport,
   DEFAULT_ROWS,
   INVOICE_KINDS,
+  INVOICE_SORT_KEYS,
   INVOICE_STATUSES,
   type InvoiceKind,
   type InvoiceListItem,
+  type InvoiceSortKey,
   type InvoiceStatus,
   type MoneyTotals,
   pageWindow,
   ROWS_OPTIONS,
   SETTLEMENT_STATUSES,
+  SORT_DIRECTIONS,
+  type SortDirection,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -23,6 +27,7 @@ import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
 import { Page, PageHeader } from '@/components/ui/page';
 import { StatCard } from '@/components/ui/stat-card';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import { Table, Td, Th } from '@/components/ui/table';
 import { MoneyTotalRows } from '@/components/p3/money-total-rows';
 import {
@@ -188,7 +193,7 @@ const LIST = {
     settlement: SETTLEMENT_STATUSES,
     customerId: GUID,
   },
-  single: { issuedFrom: DAY, issuedTo: DAY },
+  single: { issuedFrom: DAY, issuedTo: DAY, sort: INVOICE_SORT_KEYS, dir: SORT_DIRECTIONS },
   rows: { allowed: ROWS_OPTIONS, default: DEFAULT_ROWS },
 } as const;
 
@@ -196,7 +201,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const raw = await searchParams;
   const state = readList(raw, LIST);
   const { q, rows, multi, single } = state;
-  const filter: InvoicePageFilter = {
+  const sort = single.sort as InvoiceSortKey | undefined;
+  const dir: SortDirection = single.dir === 'desc' ? 'desc' : 'asc';
+  const baseFilter = {
     kind: multi.kind,
     status: multi.status,
     settlement: multi.settlement,
@@ -204,6 +211,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     issuedFrom: single.issuedFrom,
     issuedTo: single.issuedTo,
     q,
+  };
+  const filter: InvoicePageFilter = {
+    ...baseFilter,
+    ...(sort !== undefined ? { sort, dir } : {}),
   };
   const here = hrefWith('/invoices', raw, { page: state.page > 1 ? state.page : undefined });
   const session = await requireStaffSession(here);
@@ -222,7 +233,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     : Promise.resolve(null);
   try {
     // The summary is the stat cards and the customer choices; a failure there hides them, not the table.
-    const counts = getInvoicesSummary(session, filter).catch(() => null);
+    const counts = getInvoicesSummary(session, baseFilter).catch(() => null);
     const page = await listInvoicesPage(session, {
       ...filter,
       limit: window.limit,
@@ -323,15 +334,65 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <Table caption="Invoices" minWidth={1000} className={styles.listTable ?? ''}>
             <thead>
               <tr>
-                <Th>Invoice</Th>
-                <Th>Customer</Th>
-                <Th>Kind</Th>
-                <Th>Issued on</Th>
-                <Th>Due</Th>
-                <Th align="end" pinned>
-                  Total
-                </Th>
-                <Th pinned>Status</Th>
+                <SortableHeader
+                  label="Invoice"
+                  sortKey="number"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                />
+                <SortableHeader
+                  label="Customer"
+                  sortKey="customer"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                />
+                <SortableHeader
+                  label="Kind"
+                  sortKey="kind"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                />
+                <SortableHeader
+                  label="Issued on"
+                  sortKey="issueDate"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                />
+                <SortableHeader
+                  label="Due"
+                  sortKey="dueDate"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                />
+                <SortableHeader
+                  label="Total"
+                  sortKey="total"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                  align="end"
+                  pinned
+                />
+                <SortableHeader
+                  label="Status"
+                  sortKey="status"
+                  sort={sort}
+                  dir={dir}
+                  pathname="/invoices"
+                  params={raw}
+                  pinned
+                />
                 <Th pinned>Action</Th>
               </tr>
             </thead>

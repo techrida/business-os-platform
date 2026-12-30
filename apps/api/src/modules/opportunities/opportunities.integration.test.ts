@@ -556,7 +556,7 @@ describe('GET /v1/opportunities', () => {
   });
 
   it('refuses an unknown owner, a repeated q and an unknown param with 400', async () => {
-    for (const query of ['owner=nobody', 'q=ab&q=cd', 'sort=name', 'offset=-1']) {
+    for (const query of ['owner=nobody', 'q=ab&q=cd', 'bogus=1', 'sort=bogus', 'offset=-1']) {
       expect((await request(baseUrl).get(`/v1/opportunities?${query}`)).status, query).toBe(400);
     }
   });

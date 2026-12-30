@@ -148,6 +148,25 @@ describe('LeadsController', () => {
     expect(service.list).toHaveBeenLastCalledWith({ limit: 50, offset: 0, stage: [] });
   });
 
+  it('forwards an allowlisted sort and direction, and refuses an unknown one', async () => {
+    const { service, controller } = await setup();
+    const res = { setHeader: vi.fn() };
+    await controller.list({ sort: 'company', dir: 'desc' }, res);
+    expect(service.list).toHaveBeenLastCalledWith({
+      sort: 'company',
+      dir: 'desc',
+      limit: 50,
+      offset: 0,
+    });
+    service.list.mockClear();
+    for (const query of [{ sort: 'bogus' }, { dir: 'up' }, { sort: ['title'] }]) {
+      await expect(controller.list(query, res), JSON.stringify(query)).rejects.toThrow(
+        BadRequestException,
+      );
+    }
+    expect(service.list).not.toHaveBeenCalled();
+  });
+
   it('refuses unknown params, bad values and a repeated q with 400 before the service', async () => {
     const { service, controller } = await setup();
     const res = { setHeader: vi.fn() };

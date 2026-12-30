@@ -67,8 +67,8 @@ const customer = {
   updatedAt: WHEN,
 } satisfies CustomerDto;
 
-async function render(): Promise<string> {
-  return renderToStaticMarkup(await CustomersPage({ searchParams: Promise.resolve({}) }));
+async function render(search: Record<string, string | string[]> = {}): Promise<string> {
+  return renderToStaticMarkup(await CustomersPage({ searchParams: Promise.resolve(search) }));
 }
 
 beforeEach(() => {
@@ -101,6 +101,37 @@ describe('customers list page', () => {
     expect(owners[0]).toContain('Anil Karki');
     expect(owners[1]).toBe('No owner');
     expect(doc.body.innerHTML).not.toContain(OWNER);
+  });
+
+  it('forwards a valid sort, preserves the filters in the header link, and drops a bad one', async () => {
+    const html = await render({
+      sort: 'name',
+      dir: 'desc',
+      relationship: 'active',
+      industry: 'Retail',
+      page: '2',
+    });
+    expect(mocks.listCustomers.mock.calls[0]?.[1]).toMatchObject({
+      relationship: ['active'],
+      industry: ['Retail'],
+      sort: 'name',
+      dir: 'desc',
+      limit: 25,
+      offset: 25,
+    });
+    expect(html).toContain('aria-sort="descending"');
+    const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
+      (m[1] ?? '').replace(/&amp;/g, '&'),
+    );
+    const sortLink = links.find((href) => href.includes('sort=updated&dir=asc')) ?? '';
+    expect(sortLink).toContain('relationship=active');
+    expect(sortLink).toContain('industry=Retail');
+    expect(sortLink).not.toContain('page=2');
+
+    mocks.listCustomers.mockClear();
+    await render({ sort: 'bogus', dir: 'up' });
+    expect(mocks.listCustomers.mock.calls[0]?.[1]).not.toHaveProperty('sort');
+    expect(mocks.listCustomers.mock.calls[0]?.[1]).not.toHaveProperty('dir');
   });
 
   it("shows the primary contact's primary phone in a Phone column and under the name for a narrow screen (R6A, D8)", async () => {

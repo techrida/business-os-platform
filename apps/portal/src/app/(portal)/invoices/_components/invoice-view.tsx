@@ -3,6 +3,7 @@ import { formatPhoneForPrint, type CustomerInvoiceView, type PortalDisplay } fro
 import { amountInWords, bsLongOfDay, formatBsLong } from '@bos/locale';
 
 import { Alert } from '@/components/portal/alert';
+import { KybPaymentNotice } from '@/components/portal/kyb-payment-notice';
 import { PdfNotReady } from '@/components/portal/pdf-not-ready';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
@@ -39,12 +40,18 @@ export function InvoiceView({
   settlement,
   display,
   canSubmitPayment = true,
+  kybVerified = true,
+  isKybAdmin = false,
 }: {
   view: View;
   settlement: PortalSettlement | null;
   display?: PortalDisplay;
   /** The caller may submit a payment (`portal.payment.submit`); false hides "Submit a payment". */
   canSubmitPayment?: boolean;
+  /** False when the customer's KYB case is not approved: hide "Submit a payment" and say why. */
+  kybVerified?: boolean;
+  /** Whether to link the KYB notice to `/kyb` (customer_admin) or ask them to contact their company admin. */
+  isKybAdmin?: boolean;
 }) {
   const effective: PortalDisplay = view.format
     ? { numberSystems: view.format.numberSystems, dateFormat: view.format.dateFormat }
@@ -104,13 +111,22 @@ export function InvoiceView({
             ) : (
               <PdfNotReady failed={view.renderFailed === true} className={styles.muted} />
             )}
-            {settlement && canSubmitPayment && canPay(view.kind, settlement.settlement) ? (
+            {settlement &&
+            canSubmitPayment &&
+            kybVerified &&
+            canPay(view.kind, settlement.settlement) ? (
               <LinkButton size="small" href={`/payments/new?invoice=${view.id}`}>
                 Submit a payment
               </LinkButton>
             ) : null}
           </div>
         </div>
+        {settlement &&
+        canSubmitPayment &&
+        !kybVerified &&
+        canPay(view.kind, settlement.settlement) ? (
+          <KybPaymentNotice isAdmin={isKybAdmin} />
+        ) : null}
         {settlement === null ? (
           <Alert tone="warning" role="status">
             We could not load the payment status of this invoice just now. Reload the page to try

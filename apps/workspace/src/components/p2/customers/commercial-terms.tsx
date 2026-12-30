@@ -85,9 +85,6 @@ function portalNote(
 ): string | null {
   if (access.canInvite && noContact) return 'Add a contact with an email first, then invite them.';
   if (access.hasUser) return null;
-  if (access.blocked === 'kyb_not_verified') {
-    return "Portal access opens once this customer's KYB verification is approved.";
-  }
   if (access.blocked === 'owner_only' && ownerLabel !== null) {
     return `The account owner, ${ownerLabel}, invites the first portal admin.`;
   }
@@ -99,7 +96,6 @@ function portalNote(
 
 function PortalStatus({ access }: { access: CustomerPortalAccess }) {
   if (access.hasUser) return <Badge tone="success">Active</Badge>;
-  if (access.blocked === 'kyb_not_verified') return <Badge tone="warning">Waiting for KYB</Badge>;
   return <Badge tone="neutral">Not invited</Badge>;
 }
 
