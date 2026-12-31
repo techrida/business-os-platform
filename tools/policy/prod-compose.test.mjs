@@ -483,8 +483,11 @@ test('every auth-host URL the product sends is allowed by auth-restricted.caddy;
   const bootstrap = authSource('tools/seed-zitadel/src/bootstrap-prod.ts');
   assert.match(bootstrap, /const redirectUri = `\$\{origin\}\/auth\/callback`/);
   assert.match(bootstrap, /const postLogoutUri = `\$\{origin\}\/`/);
-  assert.match(bootstrap, /ensureApp\(\s*APP_NAME,\s*deps\.workspaceUrl/);
-  assert.match(bootstrap, /ensureApp\(\s*PORTAL_APP_NAME,\s*deps\.portalUrl/);
+  assert.match(bootstrap, /ensureApp\(\s*APP_NAME,\s*(?:trimTrailingSlashes\()?deps\.workspaceUrl/);
+  assert.match(
+    bootstrap,
+    /ensureApp\(\s*PORTAL_APP_NAME,\s*(?:trimTrailingSlashes\()?deps\.portalUrl/,
+  );
   assert.match(bootstrap, /const signedInRedirect = `\$\{deps\.workspaceUrl\}\/`/);
 });
 
