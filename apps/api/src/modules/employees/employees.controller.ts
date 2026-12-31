@@ -20,6 +20,7 @@ import {
   type EmployeeDto,
   type EmployeeIdentifierDto,
   type EmployeeListItemDto,
+  type EmployeeNextNumberDto,
   type RevealedValueDto,
 } from '@bos/contracts';
 import {
@@ -92,6 +93,13 @@ export class EmployeesController {
     const { items, total } = await this.employees.list(parseOr400(ListEmployeesQuerySchema, query));
     setTotalCount(res, total);
     return items;
+  }
+
+  /** The next employee number the pattern would issue, read-only: the Add employee form pre-fills it. */
+  @Get('next-number')
+  @Can('employee.write')
+  nextNumber(): Promise<EmployeeNextNumberDto> {
+    return this.employees.nextNumber();
   }
 
   @Post()

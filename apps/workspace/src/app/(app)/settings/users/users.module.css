@@ -4,6 +4,41 @@
   gap: clamp(12px, 2vw, 32px);
 }
 
+.pendingList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pendingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.pendingRow:last-child {
+  border-bottom: 0;
+}
+
+.pendingInfo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pendingActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .results {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

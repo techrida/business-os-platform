@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: 'Document numbering · Business OS' }
 export default async function NumberingPage() {
   const session = await requireSection('numbering');
   const [fields, series] = await Promise.all([
-    loadFields(session, ['numbering.memo_prefix']),
+    loadFields(session, ['numbering.memo_prefix', 'numbering.employee_pattern']),
     section('view document numbering', () => listNumberSeries(session)),
   ]);
 
@@ -37,7 +37,15 @@ export default async function NumberingPage() {
         {fields.ok ? (
           <div className={styles.narrow}>
             <SettingsForm section="numbering" fields={fields.data}>
-              <SettingCard title="Memos" fields={fields.data} />
+              <SettingCard
+                title="Memos"
+                fields={fields.data.filter((field) => field.key === 'numbering.memo_prefix')}
+              />
+              <SettingCard
+                title="Employees"
+                description="The employee number the Add employee form pre-fills and the API issues."
+                fields={fields.data.filter((field) => field.key === 'numbering.employee_pattern')}
+              />
             </SettingsForm>
           </div>
         ) : (
@@ -70,7 +78,7 @@ export default async function NumberingPage() {
                     <Th scope="row" className={admin.rowHead}>
                       {seriesName(row.key)}
                     </Th>
-                    <Td>{row.fiscalYear}</Td>
+                    <Td>{row.fiscalYear === 'ALL' ? 'All years' : row.fiscalYear}</Td>
                     <Td>
                       <span className={styles.mono}>{row.prefix}</span>
                     </Td>

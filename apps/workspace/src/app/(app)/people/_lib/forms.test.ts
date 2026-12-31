@@ -60,14 +60,21 @@ describe('People form parsers', () => {
     form.set('employeeNo', '');
     form.set('legalName', '');
     form.set('employmentType', '');
-    expect(parseEmployeeForm(form)).toMatchObject({
+    const result = parseEmployeeForm(form);
+    expect(result).toMatchObject({
       ok: false,
       errors: {
-        employeeNo: 'Enter the employee number.',
         legalName: 'Enter the legal name.',
         employmentType: 'Choose the employment type.',
       },
     });
+    expect(result.ok === false && result.errors.employeeNo).toBeUndefined();
+
+    const blankNumber = new FormData();
+    blankNumber.set('employeeNo', '');
+    blankNumber.set('legalName', 'Anita Break');
+    blankNumber.set('employmentType', 'permanent');
+    expect(parseEmployeeForm(blankNumber).ok).toBe(true);
 
     const exit = new FormData();
     exit.set('expectedVersion', '3');

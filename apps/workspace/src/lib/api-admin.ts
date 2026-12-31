@@ -14,10 +14,15 @@ import {
   ApprovalFactsResponseSchema,
   type ApprovalFactsResponse,
   AdminUsersSummarySchema,
+  type CreateInviteRequestBody,
   type DefaultLeadOwnerPeople,
   DefaultLeadOwnerPeopleSchema,
   FlaggedUsersSchema,
   GroupMemberWindowSchema,
+  InviteRequestDecisionResponseSchema,
+  InviteRequestListSchema,
+  InviteRequestSubmitResponseSchema,
+  type InviteRequestListQuery,
   SettingKeySchema,
   WorkflowSaveWarningSchema,
   WorkflowReadinessSchema,
@@ -296,6 +301,63 @@ export function inviteUser(
     '/v1/admin/users/invite',
     z.object({ userId: z.string() }),
     b,
+  );
+}
+
+/** Pending and recent invitation requests visible to the caller. */
+export function listInviteRequests(
+  session: Session,
+  query: Partial<Pick<InviteRequestListQuery, 'employeeId' | 'status' | 'limit'>> = {},
+) {
+  const params = new URLSearchParams();
+  if (query.employeeId) params.set('employeeId', query.employeeId);
+  if (query.status) params.set('status', query.status);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const search = params.toString();
+  return requestParsed(
+    session,
+    'GET',
+    `/v1/admin/users/invite-requests${search ? `?${search}` : ''}`,
+    InviteRequestListSchema,
+  );
+}
+
+/** Invite now when the caller's role covers the roles, or queue it for approval. */
+export function createInviteRequest(session: Session, body: CreateInviteRequestBody) {
+  return requestParsed(
+    session,
+    'POST',
+    '/v1/admin/users/invite-requests',
+    InviteRequestSubmitResponseSchema,
+    body,
+  );
+}
+
+export function approveInviteRequest(session: Session, id: string) {
+  return requestParsed(
+    session,
+    'POST',
+    `/v1/admin/users/invite-requests/${seg(id)}/approve`,
+    InviteRequestDecisionResponseSchema,
+  );
+}
+
+export function rejectInviteRequest(session: Session, id: string, reason?: string) {
+  return requestParsed(
+    session,
+    'POST',
+    `/v1/admin/users/invite-requests/${seg(id)}/reject`,
+    InviteRequestDecisionResponseSchema,
+    reason ? { reason } : {},
+  );
+}
+
+export function cancelInviteRequest(session: Session, id: string) {
+  return requestParsed(
+    session,
+    'POST',
+    `/v1/admin/users/invite-requests/${seg(id)}/cancel`,
+    InviteRequestDecisionResponseSchema,
   );
 }
 

@@ -5,6 +5,7 @@ import { HsCodePolicySchema } from './sales-classification.js';
 import { z } from 'zod';
 
 import { SlaSpecSchema } from './approvals.js';
+import { parseNumberPattern } from './numbering.js';
 import { PrintAddressSchema } from './addresses.js';
 import { NepalPanSchema } from './crm.js';
 import { ALERT_RULES } from './alerts.js';
@@ -287,6 +288,16 @@ export const COMMERCIAL_P7_SETTING_DEFAULTS = {
   [K in keyof typeof COMMERCIAL_P7_SETTINGS]: z.infer<(typeof COMMERCIAL_P7_SETTINGS)[K]>;
 };
 
+export const EmployeeNumberPatternSchema = z
+  .string()
+  .trim()
+  .max(40, 'use at most 40 characters')
+  .refine(
+    (value) => parseNumberPattern(value) !== null,
+    'use static characters with one {SEQ:N} (N from 1 to 8), and optionally {FY}, such as E-{SEQ:4}',
+  );
+export const EMPLOYEE_NUMBER_PATTERN_DEFAULT = 'E-{SEQ:4}';
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -307,6 +318,8 @@ export const SETTINGS = {
   'numbering.memo_prefix': z
     .string()
     .regex(/^[A-Z][A-Z0-9]{1,9}$/, 'use 2 to 10 capitals or digits'),
+  /** Pattern of employee numbers: static text with one `{SEQ:N}` (N 1..8), optionally `{FY}` for the fiscal year. */
+  'numbering.employee_pattern': EmployeeNumberPatternSchema,
   /** Oldest FX rate a document may use, in days. Past it the API answers 409 `fx_rate_stale`. */
   'fx.max_rate_age_days': z.number().int().min(1).max(365),
   /** Days a sent quotation stays valid when the author gives no expiry. */
@@ -405,6 +418,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   'tax.hs_code': { mode: 'optional' },
   'tax.vat_rate': '13',
   'numbering.memo_prefix': 'MEMO',
+  'numbering.employee_pattern': EMPLOYEE_NUMBER_PATTERN_DEFAULT,
   // The schema fills in its own defaults (24 h, 72 h, founder), so the two never drift apart.
   'approvals.sla_defaults': SlaSpecSchema.parse({}),
   'approvals.enforce_same_person_block': true,

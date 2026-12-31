@@ -67,6 +67,8 @@ describe('the Document numbering page by live grant', () => {
     persona('accountant-live', ['sales'], 'settings.finance.write');
     const html = await render();
     expect(html).toContain('Memo number prefix');
+    expect(html).toContain('Employee numbering pattern');
+    expect(html).toContain('Example: E-0001');
     expect(html).toContain('00007');
   });
 

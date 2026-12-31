@@ -34,6 +34,8 @@ const NEW_STAFF_TEMPLATES = [
   'payroll.payslip_ready',
   'contract.completed',
   'contract.declined',
+  'users.invite_approval_needed',
+  'users.invite_approval_decided',
 ] as const;
 const PORTAL_TEMPLATES = [
   'quotation.sent',
@@ -95,6 +97,8 @@ const LINK_PATH_OF: Record<EmailTemplate, string> = {
   'people.review.reminder': '/me/reviews',
   'people.review.released': '/me/reviews',
   'payroll.payslip_ready': '/me/payslips',
+  'users.invite_approval_needed': '/settings/users',
+  'users.invite_approval_decided': '/settings/users',
   'procurement.rfq_invited': '/vendor/rfqs/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'procurement.po_issued': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'procurement.po_amended': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
@@ -136,6 +140,7 @@ const sample: Record<string, string> = {
   dueCount: '4',
   overdueCount: '2',
   employeeName: 'Rich Moneyworth',
+  personName: 'Rich Moneyworth',
   actorName: 'Hari Gurung',
   periodName: 'Shrawan 2083',
   rfqNumber: 'RFQ-2082/83-00003',

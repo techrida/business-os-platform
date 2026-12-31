@@ -5,9 +5,12 @@
 import {
   EmergencyContactSchema,
   EmployeeAddressSchema,
+  matchNumberPattern,
+  numberPatternUsesFiscalYear,
   type CreateEmployeeBody,
   type EmployeeDto,
   type EmployeeListItemDto,
+  type EmployeeNextNumberDto,
   type EmployeeStatusMoveBody,
   type LinkEmployeeUserBody,
   type ListEmployeesQuery,
@@ -25,9 +28,10 @@ import {
   idpOrgs,
   scoped,
   userEntities,
+  userInviteRequests,
   users,
 } from '@bos/db';
-import { kathmanduDateString } from '@bos/locale';
+import { fiscalYearOf, kathmanduDateString } from '@bos/locale';
 import {
   BadRequestException,
   ConflictException,
@@ -62,6 +66,8 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { escapeLike } from '../../platform/list';
+import { NumberingService } from '../../platform/settings/numbering.service';
+import { readSetting } from '../../platform/settings/settings.service';
 import { EmployeesCaller } from './employees.caller';
 import { employeeReadRef } from './employees.reach';
 import {
@@ -93,6 +99,7 @@ export type EmployeeRow = typeof employees.$inferSelect;
 const employeeNotFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Employee not found' });
 
+const EMPLOYEE_SERIES_KEY = 'EMP';
 const ALREADY_LINKED = 'This login already belongs to another employee record';
 
 /** The keys of a partial body that were sent; a key sent as null stays (it writes NULL). */
@@ -128,12 +135,35 @@ async function mapUniqueViolation<T>(run: () => Promise<T>): Promise<T> {
 
 @Injectable()
 export class EmployeesService {
+  private readonly numbering = new NumberingService();
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: EmployeesCaller,
     private readonly audit: AuditService,
     private readonly structure: StructureReadService,
   ) {}
+
+  /** The next employee number the numbering pattern would issue, read-only (it does not take the counter). */
+  async nextNumber(): Promise<EmployeeNextNumberDto> {
+    const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const pattern = (await readSetting(tx, scope, 'numbering.employee_pattern')).value;
+        const employeeNo = await this.numbering.previewPattern(
+          tx,
+          EMPLOYEE_SERIES_KEY,
+          pattern,
+          new Date(),
+        );
+        return { employeeNo, pattern };
+      },
+      READ_ONLY,
+    );
+  }
 
   // For other units and lanes (ledger api.md 4d): the caller opens the transaction.
 
@@ -269,6 +299,17 @@ export class EmployeesService {
       manager: s?.manager ?? null,
     };
     if (canRead) {
+      const [pendingInvite] = await tx
+        .select({ id: userInviteRequests.id })
+        .from(userInviteRequests)
+        .where(
+          and(
+            eq(userInviteRequests.tenantId, row.tenantId),
+            eq(userInviteRequests.employeeId, currentRow.id),
+            eq(userInviteRequests.status, 'pending_approval'),
+          ),
+        )
+        .limit(1);
       Object.assign(dto, {
         employeeNo: currentRow.employeeNo,
         userId: currentRow.userId,
@@ -285,6 +326,7 @@ export class EmployeesService {
         recordComplete: currentRow.recordComplete,
         previousEmployeeId: currentRow.previousEmployeeId,
         loginActive: loginActive ?? null,
+        ...(pendingInvite === undefined ? {} : { pendingInviteRequestId: pendingInvite.id }),
         departmentMismatch:
           currentRow.userId !== null &&
           s?.positionDepartmentId != null &&
@@ -574,12 +616,27 @@ export class EmployeesService {
           async () => {
             const userId = body.userId ?? null;
             if (userId !== null) await this.assertLinkable(tx, scope, userId, null);
+            const at = new Date();
+            const pattern = (await readSetting(tx, scope, 'numbering.employee_pattern')).value;
+            const providedNo = body.employeeNo?.trim() ?? '';
+            let employeeNo: string;
+            if (providedNo === '') {
+              employeeNo = (await this.numbering.issuePattern(tx, EMPLOYEE_SERIES_KEY, pattern, at))
+                .number;
+            } else {
+              employeeNo = providedNo;
+              const fy = numberPatternUsesFiscalYear(pattern) ? fiscalYearOf(at) : undefined;
+              const seq = matchNumberPattern(pattern, employeeNo, fy);
+              if (seq !== null) {
+                await this.numbering.advancePatternFloor(tx, EMPLOYEE_SERIES_KEY, pattern, at, seq);
+              }
+            }
             const [row] = await tx
               .insert(employees)
               .values({
                 tenantId: scope.tenantId,
                 organizationId: scope.organizationId,
-                employeeNo: body.employeeNo,
+                employeeNo,
                 legalName: body.legalName,
                 preferredName: body.preferredName ?? null,
                 workEmail: body.workEmail ?? null,

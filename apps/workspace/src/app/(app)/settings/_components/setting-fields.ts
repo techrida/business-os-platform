@@ -28,6 +28,7 @@ export type FieldKind =
   | 'percent'
   | 'money'
   | 'prefix'
+  | 'numberPattern'
   | 'select'
   | 'person'
   | 'currencies'
@@ -111,6 +112,8 @@ export interface FieldSpec {
    * to) or by a plain label (someone new leads no longer go to).
    */
   unavailablePerson?: { id: string; name: string; role?: string | null };
+  /** For `numberPattern`: the current Nepali fiscal year the live preview fills `{FY}` with. */
+  previewFiscalYear?: string;
 }
 
 /** Human labels for the contract's SCHEDULE_TRIGGERS enum. Typed so adding a trigger fails to compile until labelled. */
@@ -160,6 +163,11 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     label: 'Memo number prefix',
     help: 'Two to ten capitals or digits, as in MEMO-2082/83-00001.',
     kind: 'prefix',
+  },
+  'numbering.employee_pattern': {
+    label: 'Employee numbering pattern',
+    help: 'Static text with {SEQ:N} (N from 1 to 8) for the running number, and optionally {FY} for the fiscal year, as in E-{SEQ:4}.',
+    kind: 'numberPattern',
   },
   'quotation.validity_days': {
     label: 'Quotation validity (days)',
@@ -420,6 +428,7 @@ export function toFieldValue(kind: FieldKind, value: unknown): SettingFieldValue
     case 'percent':
     case 'money':
     case 'prefix':
+    case 'numberPattern':
     case 'select':
     case 'person':
     case 'longtext': {

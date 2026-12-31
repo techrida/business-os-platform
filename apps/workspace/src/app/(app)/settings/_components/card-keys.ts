@@ -7,7 +7,7 @@ import type { SettingsSectionId } from '@/lib/settings-nav';
 export const CARD_KEYS = {
   currencies: ['currency.enabled', 'fx.max_rate_age_days'],
   tax: ['tax.vat_rate'],
-  numbering: ['numbering.memo_prefix'],
+  numbering: ['numbering.memo_prefix', 'numbering.employee_pattern'],
   sales: [
     'quotation.validity_days',
     'sales.evidence_policy',

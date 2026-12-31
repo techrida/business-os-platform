@@ -46,6 +46,8 @@ export const EmployeeBankAccountStatusSchema = z.enum(EMPLOYEE_BANK_ACCOUNT_STAT
 export type EmployeeBankAccountStatus = z.infer<typeof EmployeeBankAccountStatusSchema>;
 
 const EmployeeNoSchema = z.string().trim().min(1).max(40);
+/** Omitted or blank asks the API to issue the next number from the employee pattern. */
+const EmployeeNoInputSchema = z.string().trim().max(40).optional();
 const LegalNameSchema = z.string().trim().min(1).max(200);
 const OptionalName = z.string().trim().min(1).max(200).nullable().optional();
 const OptionalPhone = z.string().trim().min(1).max(40).nullable().optional();
@@ -94,7 +96,7 @@ export const EmployeeListItemDtoSchema = z.strictObject({
 export type EmployeeListItemDto = z.infer<typeof EmployeeListItemDtoSchema>;
 
 export const CreateEmployeeBodySchema = z.strictObject({
-  employeeNo: EmployeeNoSchema,
+  employeeNo: EmployeeNoInputSchema,
   legalName: LegalNameSchema,
   preferredName: OptionalName,
   workEmail: OptionalEmail,
@@ -106,6 +108,13 @@ export const CreateEmployeeBodySchema = z.strictObject({
   userId: peopleId.nullable().optional(),
 });
 export type CreateEmployeeBody = z.infer<typeof CreateEmployeeBodySchema>;
+
+/** GET /v1/employees/next-number: the number the next employee would receive, without taking it. */
+export const EmployeeNextNumberDtoSchema = z.strictObject({
+  employeeNo: z.string(),
+  pattern: z.string(),
+});
+export type EmployeeNextNumberDto = z.infer<typeof EmployeeNextNumberDtoSchema>;
 
 export const UpdateEmployeeBodySchema = z.strictObject({
   expectedVersion: PeopleExpectedVersionSchema,
@@ -235,6 +244,8 @@ export const EmployeeDtoSchema = z.strictObject({
   recordComplete: z.boolean().optional(),
   previousEmployeeId: peopleId.nullable().optional(),
   loginActive: z.boolean().nullable().optional(),
+  /** Set when an invite for this employee is waiting for approval (migration 0985). */
+  pendingInviteRequestId: peopleId.nullable().optional(),
   departmentMismatch: z.boolean().optional(),
   version: z.number().int().optional(),
   updatedAt: peopleDateTime.optional(),

@@ -13,6 +13,20 @@ describe('employee contracts', () => {
   it('C1 the create body refuses what HR must not save', () => {
     const minimal = { employeeNo: 'E-0001', legalName: 'Anita Break', employmentType: 'permanent' };
     expect(CreateEmployeeBodySchema.safeParse(minimal).success).toBe(true);
+    // Omitted or blank asks the API to issue the next pattern number.
+    expect(
+      CreateEmployeeBodySchema.safeParse({
+        legalName: 'Anita Break',
+        employmentType: 'permanent',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateEmployeeBodySchema.safeParse({
+        employeeNo: '',
+        legalName: 'Anita Break',
+        employmentType: 'permanent',
+      }).success,
+    ).toBe(true);
     for (const bad of [
       { ...minimal, legalName: ' ' },
       { ...minimal, workEmail: 'x' },

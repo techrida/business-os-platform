@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { Breadcrumb, Page } from '@/components/ui/page';
-import { listActiveStaff } from '@/lib/api-departments';
+import { listActiveStaff, listDepartments } from '@/lib/api-departments';
+import { getNextEmployeeNumber } from '@/lib/api-employees';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { requireStaffSession } from '@/lib/bff';
 import { createEmployeeAction } from '../actions';
@@ -18,13 +19,24 @@ export default async function NewEmployeePage({
 }) {
   const params = await searchParams;
   const session = await requireStaffSession('/people/new');
-  if (!hasGrant(await getGrants(session), 'employee.write')) notFound();
-  const logins = (await listActiveStaff(session).catch(() => [])).map((staff) => ({
-    id: staff.id,
-    name: staff.name,
-    role: staff.department?.name ?? null,
-    group: staff.department?.name ?? null,
-    searchText: staff.email ?? undefined,
+  const grants = await getGrants(session);
+  if (!hasGrant(grants, 'employee.write')) notFound();
+  const canInvite = hasGrant(grants, 'admin.users.invite');
+  const [nextNumber, staff, departments] = await Promise.all([
+    getNextEmployeeNumber(session).catch(() => null),
+    listActiveStaff(session).catch(() => []),
+    canInvite
+      ? listDepartments(session, { status: ['active'] })
+          .then((result) => result.items.map(({ id, name }) => ({ id, name })))
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const logins = staff.map((person) => ({
+    id: person.id,
+    name: person.name,
+    role: person.department?.name ?? null,
+    group: person.department?.name ?? null,
+    searchText: person.email ?? undefined,
   }));
   const rawUserId = params.userId;
   const userId =
@@ -36,8 +48,15 @@ export default async function NewEmployeePage({
         mode="create"
         action={createEmployeeAction}
         idempotencyKey={randomUUID()}
-        initial={userId ? { userId } : {}}
+        initial={{
+          ...(userId ? { userId } : {}),
+          ...(nextNumber ? { employeeNo: nextNumber.employeeNo } : {}),
+        }}
         logins={logins}
+        canInvite={canInvite}
+        departments={departments}
+        callerGrants={[...grants.entries()]}
+        callerRoles={session.roles ?? []}
         cancelHref="/people"
       />
     </Page>

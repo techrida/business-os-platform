@@ -5,6 +5,9 @@ import {
   ADMIN_USERS_MAX_PAGE,
   AccessLevelSchema,
   AdminUsersQuerySchema,
+  CreateInviteRequestBodySchema,
+  InviteRequestListQuerySchema,
+  InviteRequestRejectBodySchema,
   RoleKeySchema,
   emailInput,
 } from '@bos/contracts';
@@ -15,6 +18,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
@@ -32,6 +36,7 @@ import { principal } from '../authz/principal';
 import { RoleCache } from '../authz/role-cache';
 import { requestTx } from '../db/tx';
 import { type HeaderTarget, setTotalCount } from '../list';
+import { InviteRequestsService } from './invite-requests.service';
 import { type UserStatusAction, UserStatusService } from './user-status';
 import { UsersService } from './users.service';
 import { UsersStore } from './users.store';
@@ -112,11 +117,19 @@ export class AdminUsersController {
     store: UsersStore,
     roleCache: RoleCache,
     private readonly status: UserStatusService,
+    @Optional() private readonly inviteRequests?: InviteRequestsService,
   ) {
     this.liveGrants = {
       users: store,
       grants: { grantsFor: (...args) => roleCache.grantsFor(...args) },
     };
+  }
+
+  private approvals(): InviteRequestsService {
+    if (this.inviteRequests === undefined) {
+      throw new ServiceUnavailableException('Invitation approvals are not configured');
+    }
+    return this.inviteRequests;
   }
 
   /** X-Total-Count is every user matching the scope, filters and search, not just this page. */
@@ -151,6 +164,64 @@ export class AdminUsersController {
       canResendInvite: canInvite(),
       canResetTwoStep: canSendPasswordReset(),
     };
+  }
+
+  /** Pending and recent invitation requests visible to eligible approvers and their requesters. */
+  @Get('invite-requests')
+  @Can(INVITE_PERMISSION)
+  async listInviteRequests(@Query() query: unknown) {
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
+    const q = parse(InviteRequestListQuerySchema, query ?? {}, 'query');
+    const { scope, actor } = requestTx();
+    return this.approvals().list(scope, actor, q);
+  }
+
+  /**
+   * POST /v1/admin/users/invite-requests: sends an invitation now when the caller's live role covers the requested
+   * roles, otherwise queues it for approval and notifies eligible approvers. `{ status: 'sent', user }` or
+   * `{ status: 'pending_approval', request }`.
+   */
+  @Post('invite-requests')
+  @Can(INVITE_PERMISSION)
+  async createInviteRequest(@Body() body: unknown) {
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
+    const parsed = parse(CreateInviteRequestBodySchema, body, 'invite');
+    const { scope, actor } = requestTx();
+    const result = await zitadelCall(() => this.approvals().request(scope, actor, parsed));
+    if (result.status === 'sent') {
+      await this.authz.invalidate(scope.tenantId, scope.organizationId);
+    }
+    return result;
+  }
+
+  @Post('invite-requests/:id/approve')
+  @HttpCode(200)
+  @Can(INVITE_PERMISSION)
+  async approveInviteRequest(@Param('id', ParseUUIDPipe) id: string) {
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
+    const { scope, actor } = requestTx();
+    const result = await zitadelCall(() => this.approvals().approve(scope, actor, id));
+    await this.authz.invalidate(scope.tenantId, scope.organizationId);
+    return result;
+  }
+
+  @Post('invite-requests/:id/reject')
+  @HttpCode(200)
+  @Can(INVITE_PERMISSION)
+  async rejectInviteRequest(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
+    const parsed = parse(InviteRequestRejectBodySchema, body ?? {}, 'rejection');
+    const { scope, actor } = requestTx();
+    return this.approvals().reject(scope, actor, id, parsed);
+  }
+
+  @Post('invite-requests/:id/cancel')
+  @HttpCode(200)
+  @Can(INVITE_PERMISSION)
+  async cancelInviteRequest(@Param('id', ParseUUIDPipe) id: string) {
+    if (!canInvite()) throw new ForbiddenException('Forbidden');
+    const { scope, actor } = requestTx();
+    return this.approvals().cancel(scope, actor, id);
   }
 
   /**

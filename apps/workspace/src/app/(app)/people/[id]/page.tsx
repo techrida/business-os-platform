@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { kathmanduDateString } from '@bos/locale';
 import { ApiError } from '@/lib/api';
+import { listInviteRequests } from '@/lib/api-admin';
 import {
   getEmployee,
   getLineManager,
@@ -92,47 +93,73 @@ export default async function EmployeePage({
   const active = tabs.find((tab) => tab.id === tabParam)?.id ?? 'overview';
   const actions = statusActions(employee, viewer);
   const today = kathmanduDateString(new Date());
-  const [line, positions, managers, accounts, managerCandidates, positionChoices, logins] =
-    await Promise.all([
-      getLineManager(session, id).catch(() => null),
-      active === 'employment'
-        ? listEmployeePositions(session, id).catch(() => [])
-        : Promise.resolve([]),
-      active === 'employment'
-        ? listEmployeeManagers(session, id).catch(() => [])
-        : Promise.resolve([]),
-      active === 'bank-and-ids' && viewer.grants.has('employee.bank.read')
-        ? listEmployeeBankAccounts(session, id).catch(() => null)
-        : Promise.resolve(null),
-      actions.includes('assign-manager')
-        ? listEmployees(session, { status: ['active', 'onboarding'], limit: 200, offset: 0 })
-            .then((page) => employeeOptionsOf(page.items, id))
-            .catch(() => [])
-        : Promise.resolve([]),
-      actions.includes('assign-position')
-        ? listPositions(session, { status: ['active'], limit: 200, offset: 0 })
-            .then((page) =>
-              page.items.map((position) => ({
-                id: position.id,
-                label: `${position.title} · ${position.departmentName}`,
-              })),
-            )
-            .catch(() => [])
-        : Promise.resolve([]),
-      actions.includes('link-login')
-        ? listActiveStaff(session)
-            .then((staff) =>
-              staff.map((person) => ({
-                id: person.id,
-                name: person.name,
-                role: person.department?.name ?? null,
-                group: person.department?.name ?? null,
-                searchText: person.email ?? undefined,
-              })),
-            )
-            .catch(() => [])
-        : Promise.resolve([]),
-    ]);
+  const canResendInvite = viewer.grants.has('admin.users.invite');
+  const [
+    line,
+    positions,
+    managers,
+    accounts,
+    managerCandidates,
+    positionChoices,
+    logins,
+    inviteRequests,
+  ] = await Promise.all([
+    getLineManager(session, id).catch(() => null),
+    active === 'employment'
+      ? listEmployeePositions(session, id).catch(() => [])
+      : Promise.resolve([]),
+    active === 'employment'
+      ? listEmployeeManagers(session, id).catch(() => [])
+      : Promise.resolve([]),
+    active === 'bank-and-ids' && viewer.grants.has('employee.bank.read')
+      ? listEmployeeBankAccounts(session, id).catch(() => null)
+      : Promise.resolve(null),
+    actions.includes('assign-manager')
+      ? listEmployees(session, { status: ['active', 'onboarding'], limit: 200, offset: 0 })
+          .then((page) => employeeOptionsOf(page.items, id))
+          .catch(() => [])
+      : Promise.resolve([]),
+    actions.includes('assign-position')
+      ? listPositions(session, { status: ['active'], limit: 200, offset: 0 })
+          .then((page) =>
+            page.items.map((position) => ({
+              id: position.id,
+              label: `${position.title} · ${position.departmentName}`,
+            })),
+          )
+          .catch(() => [])
+      : Promise.resolve([]),
+    actions.includes('link-login')
+      ? listActiveStaff(session)
+          .then((staff) =>
+            staff.map((person) => ({
+              id: person.id,
+              name: person.name,
+              role: person.department?.name ?? null,
+              group: person.department?.name ?? null,
+              searchText: person.email ?? undefined,
+            })),
+          )
+          .catch(() => [])
+      : Promise.resolve([]),
+    canResendInvite
+      ? listInviteRequests(session, { employeeId: id })
+          .then((page) => page.items)
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const pendingInvite =
+    employee.pendingInviteRequestId ??
+    inviteRequests.find((request) => request.status === 'pending_approval')?.id ??
+    null;
+  const accountState =
+    pendingInvite !== null
+      ? 'pending_approval'
+      : employee.userId !== null && employee.userId !== undefined
+        ? employee.loginActive === true
+          ? 'active'
+          : 'invited'
+        : null;
   const edit = actions.includes('edit') && active === 'employment' && query.edit === '1';
   const actionButton = (name: string, label: string) =>
     actions.includes(name as never) ? (
@@ -159,7 +186,13 @@ export default async function EmployeePage({
       <Breadcrumb
         items={[{ label: 'Employees', href: '/people' }, { label: employee.displayName }]}
       />
-      <EmployeeHeader employee={employee} today={today} />
+      <EmployeeHeader
+        employee={employee}
+        today={today}
+        accountState={accountState}
+        canResendInvite={canResendInvite}
+        resendUserId={employee.userId ?? null}
+      />
       <div className={peopleStyles.actions}>
         {actions.includes('edit') ? (
           <LinkButton href={`/people/${id}?tab=employment&edit=1`} variant="secondary">
@@ -206,7 +239,17 @@ export default async function EmployeePage({
           <RehireDialog employeeId={id} today={today} idempotencyKey={randomUUID()} />
         ) : null}
       </div>
-      {query.created === '1' ? <SuccessNotice message="Employee added." /> : null}
+      {query.created === '1' ? (
+        <SuccessNotice
+          message={
+            query.invite === 'pending'
+              ? 'Employee added. The invitation is waiting for approval.'
+              : query.invite === 'sent'
+                ? 'Employee added. Invitation sent.'
+                : 'Employee added.'
+          }
+        />
+      ) : null}
       {query.saved === '1' ? <SuccessNotice message="Employee saved." /> : null}
       <TabNav
         label="Employee"

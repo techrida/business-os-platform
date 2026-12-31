@@ -6,9 +6,12 @@ import { z } from 'zod';
 
 import { ApiError } from '@/lib/api';
 import {
+  approveInviteRequest,
+  cancelInviteRequest,
   cancelUserInvite,
   changeUserStatus,
   inviteUser,
+  rejectInviteRequest,
   resendUserInvite,
   resetTwoStep,
   resolveUserIdentity,
@@ -218,4 +221,44 @@ export async function resolveIdentityAction(userId: string): Promise<ActionState
   revalidatePath(PATH);
   revalidatePath(`${PATH}/flagged`);
   return ok('Flag resolved.');
+}
+
+export async function approveInviteRequestAction(id: string): Promise<ActionState> {
+  const session = await requireSection('users');
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return fail('Missing invitation request.');
+  try {
+    await approveInviteRequest(session, parsed.data);
+  } catch (error) {
+    return fail(describeError(error, 'approve invitation requests'));
+  }
+  revalidatePath(PATH);
+  revalidatePath('/people');
+  return ok('Invitation sent.');
+}
+
+export async function rejectInviteRequestAction(id: string): Promise<ActionState> {
+  const session = await requireSection('users');
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return fail('Missing invitation request.');
+  try {
+    await rejectInviteRequest(session, parsed.data);
+  } catch (error) {
+    return fail(describeError(error, 'reject invitation requests'));
+  }
+  revalidatePath(PATH);
+  return ok('Invitation rejected.');
+}
+
+export async function cancelInviteRequestAction(id: string): Promise<ActionState> {
+  const session = await requireSection('users');
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return fail('Missing invitation request.');
+  try {
+    await cancelInviteRequest(session, parsed.data);
+  } catch (error) {
+    return fail(describeError(error, 'cancel invitation requests'));
+  }
+  revalidatePath(PATH);
+  return ok('Invitation request cancelled.');
 }

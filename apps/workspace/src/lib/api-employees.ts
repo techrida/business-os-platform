@@ -11,6 +11,7 @@ import {
   StructureDtoSchema,
   EmployeeIdentifierDtoSchema,
   EmployeeListItemDtoSchema,
+  EmployeeNextNumberDtoSchema,
   MyEmployeeDtoSchema,
   RevealedValueDtoSchema,
   type CreateEmployeeBankAccountBody,
@@ -33,6 +34,7 @@ import {
   type EmployeeIdentifierDto,
   type EmployeeIdentifierKind,
   type EmployeeListItemDto,
+  type EmployeeNextNumberDto,
   type EmployeeStatus,
   type EmployeeStatusMoveBody,
   type LinkEmployeeUserBody,
@@ -154,6 +156,11 @@ export async function listEmployees(
 
 export function getEmployee(session: Session, id: string): Promise<EmployeeDto> {
   return call(session, employeePath(id), EmployeeDtoSchema);
+}
+
+/** GET /v1/employees/next-number: the pattern-issued number the Add employee form pre-fills. */
+export function getNextEmployeeNumber(session: Session): Promise<EmployeeNextNumberDto> {
+  return call(session, '/v1/employees/next-number', EmployeeNextNumberDtoSchema);
 }
 
 export function createEmployee(
