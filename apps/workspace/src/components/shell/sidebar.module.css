@@ -165,20 +165,52 @@
   border-top: var(--border-width-thin) solid var(--border-default);
 }
 
-.sourceLink {
-  display: block;
-  margin-top: 8px;
-  padding: 4px 0;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  text-align: center;
-  text-decoration: underline;
+/* Collapsed rail: the brand mark is the expand button. Hovering or focusing swaps the star to the
+   open-sidebar icon. */
+.brandButton {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
-.sourceLink:hover,
-.sourceLink:focus-visible {
-  color: var(--text-primary);
+.brandButton:focus-visible {
+  outline: none;
+  box-shadow: var(--bos-focus-shadow);
+}
+
+.brandStar,
+.brandExpand {
+  grid-area: 1 / 1;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.brandStar {
+  fill: currentColor;
+}
+
+.brandExpand {
+  fill: none;
+  opacity: 0;
+  transform: scale(0.5) rotate(-45deg);
+}
+
+.brandButton:hover .brandStar,
+.brandButton:focus-visible .brandStar {
+  opacity: 0;
+  transform: scale(0.5) rotate(45deg);
+}
+
+.brandButton:hover .brandExpand,
+.brandButton:focus-visible .brandExpand {
+  opacity: 1;
+  transform: none;
 }
 
 .userCard {
@@ -281,10 +313,6 @@
     justify-content: center;
     min-height: 44px;
     padding: 0;
-  }
-
-  .sourceLink {
-    overflow-wrap: anywhere;
   }
 
   .userCard {

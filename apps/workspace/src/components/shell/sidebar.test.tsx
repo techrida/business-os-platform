@@ -36,7 +36,7 @@ vi.mock('@/components/ui/image-upload', () => ({
   },
 }));
 // The navigation and shell controls have their own tests; here they only need to stay out of the way.
-vi.mock('./brand', () => ({ Brand: () => null }));
+vi.mock('./sidebar-brand', () => ({ SidebarBrand: () => null }));
 vi.mock('./shell-nav', () => ({
   ShellNav: ({ groups }: { groups: typeof seen.navGroups }) => {
     seen.navGroups = groups;
@@ -45,7 +45,7 @@ vi.mock('./shell-nav', () => ({
   ShellNavSearch: () => null,
 }));
 vi.mock('./profile-security', () => ({ ProfileSecurity: () => null }));
-vi.mock('./shell-state', () => ({ CollapseToggle: () => null, DrawerCloseButton: () => null }));
+vi.mock('./shell-state', () => ({ DrawerCloseButton: () => null }));
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api', () => ({ getMe: vi.fn() }));
@@ -91,16 +91,13 @@ afterEach(async () => {
 });
 
 describe('Sidebar account', () => {
-  it('links to the AGPL-3.0 source code', async () => {
+  it('leaves the AGPL-3.0 source link to Settings', async () => {
     mounted = await mountForm(
       <Sidebar user={{ name: 'Sales', detail: 'staff' }} permissions={[]} />,
     );
-    const link = mounted.container.querySelector(
-      'a[href="https://github.com/techrida/business-os-platform"]',
-    );
-    expect(link?.textContent).toBe('Source code (AGPL-3.0)');
-    expect(link?.getAttribute('target')).toBe('_blank');
-    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(
+      mounted.container.querySelector('a[href="https://github.com/techrida/business-os-platform"]'),
+    ).toBeNull();
   });
 
   it("passes the person's id and picture to the avatar, keeping the name and detail", async () => {

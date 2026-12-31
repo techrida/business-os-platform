@@ -19,6 +19,7 @@ export type IconName =
   | 'plus'
   | 'chevrons-left'
   | 'chevrons-right'
+  | 'panel-left-open'
   | 'chevron-right'
   | 'chevron-down'
   | 'bell'
@@ -206,6 +207,13 @@ const DRAWINGS: Record<IconName, ReactNode> = {
     <>
       <path d="m6 17 5-5-5-5" />
       <path d="m13 17 5-5-5-5" />
+    </>
+  ),
+  'panel-left-open': (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M9 3v18" />
+      <path d="m14 9 3 3-3 3" />
     </>
   ),
   'chevron-down': <path d="m6 9 6 6 6-6" />,

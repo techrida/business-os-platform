@@ -18,6 +18,10 @@ describe('portal links', () => {
     ]);
   });
 
+  it('every link has a sidebar icon', () => {
+    for (const link of PORTAL_LINKS) expect(link.icon).toBeTruthy();
+  });
+
   it('KYB and Users are shown only to the customer admin', () => {
     const customer = ['Home', 'Quotations', 'Projects', 'Billing'];
     expect(labels(visiblePortalLinks({ isAdmin: false, can: () => false }))).toEqual(customer);

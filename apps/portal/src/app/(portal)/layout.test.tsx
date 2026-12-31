@@ -119,11 +119,12 @@ describe('(portal) layout', () => {
   it.each(['customer_admin', 'customer_user'])('renders the shell for %s', async (role) => {
     m.getSession.mockResolvedValue({ ...session('customer'), roles: [role] });
     const html = renderToStaticMarkup(await PortalLayout({ children: <main /> }));
+    expect(html).toContain('aria-label="Customer portal"');
     expect(html).toContain('href="/projects"');
     expect(html.includes('href="/users"')).toBe(role === 'customer_admin');
     expect(html.includes('href="/kyb"')).toBe(role === 'customer_admin');
-    expect(html).toContain('Source code (AGPL-3.0)');
-    expect(html.indexOf('<footer')).toBeGreaterThan(html.indexOf('<main'));
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).not.toContain('Source code (AGPL-3.0)');
   });
 
   // X-C01: KYB and Users need the customer_admin role and, when /v1/me sends grants, portal.users.manage.
@@ -150,8 +151,8 @@ describe('(portal) layout', () => {
     expect(await link('/users')).toBe(false);
   });
 
-  // R6Q20: the company logo is in the header, through the same-origin proxy, with the company name as its alt text.
-  it('shows the company logo in the top bar, and the product name when there is none', async () => {
+  // R6Q20: the company logo is in the sidebar, through the same-origin proxy, with the company name as its alt text.
+  it('shows the company logo in the sidebar, and the product name when there is none', async () => {
     const tenantId = '11111111-1111-4111-8111-111111111111';
     const documentId = '22222222-2222-4222-8222-222222222222';
     m.getSession.mockResolvedValue(session('customer'));
@@ -178,7 +179,7 @@ describe('(portal) layout', () => {
   });
 
   // The account button: the caller's own picture and name, from /v1/me.
-  it("puts the signed-in person's account button in the top bar", async () => {
+  it("puts the signed-in person's account button in the sidebar", async () => {
     m.getSession.mockResolvedValue(session('customer'));
     const html = renderToStaticMarkup(
       (await PortalLayout({ children: <p>customer page</p> })) as ReactElement,

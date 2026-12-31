@@ -2,10 +2,11 @@ import { Avatar } from '@/components/ui/avatar';
 import { visibleGroups } from '@/lib/nav';
 import { visibleSettingsGroups } from '@/lib/settings-nav';
 
-import { Brand, type BrandProps } from './brand';
+import type { BrandProps } from './brand';
 import { ProfileDialog } from './profile-dialog';
 import { ShellNav, ShellNavSearch } from './shell-nav';
-import { CollapseToggle, DrawerCloseButton } from './shell-state';
+import { DrawerCloseButton } from './shell-state';
+import { SidebarBrand } from './sidebar-brand';
 import styles from './sidebar.module.css';
 
 export interface SidebarUser {
@@ -50,8 +51,7 @@ export function Sidebar({
   return (
     <div id="app-sidebar" className={styles.sidebar}>
       <div className={styles.top}>
-        <Brand name={brand.name} logoSrc={brand.logoSrc} />
-        <CollapseToggle />
+        <SidebarBrand name={brand.name} logoSrc={brand.logoSrc} />
         <DrawerCloseButton />
       </div>
       <ShellNavSearch className={styles.drawerSearch} />
@@ -75,14 +75,6 @@ export function Sidebar({
             {userText}
           </div>
         )}
-        <a
-          className={styles.sourceLink}
-          href="https://github.com/techrida/business-os-platform"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Source code (AGPL-3.0)
-        </a>
       </div>
     </div>
   );

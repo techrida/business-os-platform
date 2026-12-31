@@ -1,11 +1,18 @@
 .footer {
-  padding: 16px var(--margin-page);
-  border-top: var(--border-width-thin) solid var(--border-default);
-  background: var(--surface-subtle);
-  font-size: var(--font-size-body-small);
+  padding-top: 16px;
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
 }
 
 .footer a {
-  color: var(--text-secondary);
+  color: inherit;
+  text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.footer a:hover,
+.footer a:focus-visible {
+  color: var(--text-primary);
 }

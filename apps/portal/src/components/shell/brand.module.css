@@ -17,7 +17,11 @@
 }
 
 /* The Figma mark is a solid white star. */
-.mark svg {
+.mark > * {
+  grid-area: 1 / 1;
+}
+
+.star {
   fill: currentColor;
 }
 

@@ -118,7 +118,7 @@ describe('(vendor) layout', () => {
     expect(m.getVendorOnboarding).not.toHaveBeenCalled();
   });
 
-  it('renders the vendor pages with the vendor top bar for a vendor session', async () => {
+  it('renders the vendor pages with the vendor sidebar for a vendor session', async () => {
     const s = session('vendor');
     m.getSession.mockResolvedValue(s);
     m.getVendorOnboarding.mockResolvedValue(sampleOnboarding());
@@ -129,6 +129,9 @@ describe('(vendor) layout', () => {
     expect(m.getVendorOnboarding).toHaveBeenCalledWith(s);
     expect(html).toContain('vendor page');
     expect(html).toContain('Vendor portal');
+    expect(html).toContain('aria-label="Vendor portal"');
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).not.toContain('Source code (AGPL-3.0)');
     expect(html).toContain('data-testid="session-watch"');
   });
 
@@ -159,7 +162,7 @@ describe('(vendor) layout', () => {
   });
 
   // The account button: the caller's own picture and name, from /v1/me.
-  it("puts the signed-in person's account button in the top bar", async () => {
+  it("puts the signed-in person's account button in the sidebar", async () => {
     m.getSession.mockResolvedValue(session('vendor'));
     m.getVendorOnboarding.mockResolvedValue(sampleOnboarding());
     const html = renderToStaticMarkup(

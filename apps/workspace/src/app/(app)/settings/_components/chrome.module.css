@@ -15,6 +15,25 @@
   min-width: 0;
 }
 
+.sourceFooter {
+  padding: 24px var(--margin-page) calc(var(--spacing-page) + 16px);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  text-align: center;
+}
+
+.sourceFooter a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.sourceFooter a:hover,
+.sourceFooter a:focus-visible {
+  color: var(--text-primary);
+}
+
 @media (min-width: 768px) {
   .frame {
     grid-template-columns: 200px minmax(0, 1fr);

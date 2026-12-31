@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Alert } from '@/components/portal/alert';
+import { PortalFooter } from '@/components/portal/portal-footer';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
@@ -183,6 +184,7 @@ function ProfileBody({ canSetPicture }: { canSetPicture: boolean }) {
         </div>
       </section>
       <ProfileSecurity />
+      <PortalFooter />
     </div>
   );
 }

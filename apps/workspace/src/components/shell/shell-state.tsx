@@ -24,7 +24,7 @@ import { BreadcrumbProvider } from './breadcrumb-slot';
  * below (a changing context around a page that is still streaming makes React draw it twice).
  */
 
-const SIDEBAR_ID = 'app-sidebar';
+export const SIDEBAR_ID = 'app-sidebar';
 const MENU_BUTTON_ID = 'shell-menu-button';
 const DRAWER_CLOSE_ID = 'shell-drawer-close';
 

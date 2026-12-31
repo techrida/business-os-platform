@@ -3,10 +3,14 @@ import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
 import { SessionWatch } from '@/components/portal/session-watch';
-import { TopBar } from '@/components/portal/top-bar';
+import { PortalHeader } from '@/components/shell/portal-header';
+import { PortalSidebar } from '@/components/shell/sidebar';
+import { ShellFrame, ShellMain } from '@/components/shell/shell-state';
 import { TutorialSidebar } from '@/components/tutorial/tutorial-sidebar';
 import { VendorNoAccess } from '@/components/vendor/vendor-no-access';
+import { visibleVendorLinks } from '@/components/vendor/vendor-nav';
 import { getBranding, logoSrc } from '@/lib/api-branding';
+import { VENDOR_PORTAL_LABEL } from '@/lib/brand';
 import { getAccount } from '@/lib/portal-account';
 import { getVendorOnboarding } from '@/lib/api.vendor';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
@@ -19,7 +23,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Signed-in vendor pages, in their own route group so the customer layout (and its quotations
- * landing page) never wraps them. The vendor's live status decides what the top bar offers
+ * landing page) never wraps them. The vendor's live status decides what the sidebar offers
  * (`capability`): the API is the authority, so a 403 here, from a caller that is not a vendor with
  * a party, shows the no-access notice in place and renders none of the pages. Anything but a
  * vendor session goes to `/` before any vendor API call, and the customer layout there refuses
@@ -47,20 +51,23 @@ export default async function VendorLayout({ children }: { children: ReactNode }
   }
 
   return (
-    <div className={styles.shell}>
+    <ShellFrame>
       <SessionWatch />
-      <TopBar
+      <PortalSidebar
         kind="vendor"
-        capability={onboarding.data.capability}
+        links={visibleVendorLinks(onboarding.data.capability)}
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
       />
-      <div className={styles.contentRow}>
-        <div className={styles.content}>{children}</div>
-        <Suspense fallback={null}>
-          <TutorialSidebar app="portal" />
-        </Suspense>
-      </div>
-    </div>
+      <ShellMain>
+        <PortalHeader label={VENDOR_PORTAL_LABEL} />
+        <div className={styles.contentRow}>
+          <div className={styles.content}>{children}</div>
+          <Suspense fallback={null}>
+            <TutorialSidebar app="portal" />
+          </Suspense>
+        </div>
+      </ShellMain>
+    </ShellFrame>
   );
 }

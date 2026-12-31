@@ -6,6 +6,7 @@ export const COMMERCIAL_PORTAL_LINKS: readonly PortalNavLink[] = [
     id: 'commercial.contracts',
     label: 'Contracts',
     href: '/contracts',
+    icon: 'list-checks',
     owns: ['/contracts'],
     order: 60,
     ready: true,
