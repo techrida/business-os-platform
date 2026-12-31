@@ -14,8 +14,11 @@ const OIDC_CLIENT = 'mcp-oidc-client';
 const config = {
   MCP_PUBLIC_URL: PUBLIC_URL,
   OIDC_ISSUER: ISSUER,
+  OIDC_AUDIENCE: 'project-1',
   OIDC_CLIENT_ID: 'workspace-client',
+  OIDC_CLIENT_SECRET: 'workspace-secret',
   MCP_OIDC_CLIENT_ID: OIDC_CLIENT,
+  MCP_OIDC_CLIENT_SECRET: 'oidc-secret',
 } as unknown as AppConfig;
 
 const REDIRECT = 'http://127.0.0.1:7777/callback';
@@ -29,6 +32,11 @@ function makeService() {
 
 const formOf = (body: unknown): URLSearchParams =>
   new URLSearchParams(typeof body === 'string' ? body : '');
+
+function redirectOf(result: { redirectTo?: string }): URL {
+  if (result.redirectTo === undefined) throw new Error('expected a redirectTo value');
+  return new URL(result.redirectTo);
+}
 
 function tokenFetchMock(overrides: Record<string, unknown> = {}) {
   return vi.fn((input: string | URL | Request, init?: RequestInit) => {
@@ -75,6 +83,28 @@ async function registerAndAuthorize(
     state: 'client-state',
   });
   return { clientId, verifier, challenge, result };
+}
+
+/** Run registration, browser completion and code redemption to obtain a bound MCP refresh handle. */
+async function obtainRefreshHandle(service: McpOAuthService) {
+  const fetchMock = tokenFetchMock();
+  vi.stubGlobal('fetch', fetchMock);
+  const { result, clientId, verifier } = await registerAndAuthorize(service);
+  const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
+  const completed = await service.complete({
+    code: 'upstream-code',
+    state: upstreamState,
+    approve: true,
+  });
+  const mcpCode = redirectOf(completed).searchParams.get('code') ?? '';
+  const tokens = await service.token({
+    grant_type: 'authorization_code',
+    code: mcpCode,
+    client_id: clientId,
+    redirect_uri: REDIRECT,
+    code_verifier: verifier,
+  });
+  return { clientId, handle: tokens.refresh_token as string, tokens };
 }
 
 afterEach(() => {
@@ -178,7 +208,9 @@ describe('authorize, complete and token', () => {
     expect(url.searchParams.get('client_id')).toBe(OIDC_CLIENT);
     expect(url.searchParams.get('redirect_uri')).toBe(`${PUBLIC_URL}/mcp/callback`);
     expect(url.searchParams.get('response_type')).toBe('code');
-    expect(url.searchParams.get('scope')).toBe('openid profile email offline_access');
+    expect(url.searchParams.get('scope')).toBe(
+      'openid profile email offline_access urn:zitadel:iam:org:project:id:project-1:aud urn:zitadel:iam:user:resourceowner',
+    );
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('code_challenge')).not.toBe(challenge);
     expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -240,14 +272,18 @@ describe('authorize, complete and token', () => {
     const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
     expect(upstreamState).toBeTruthy();
 
-    const completed = await service.complete({ code: 'zitadel-code', state: upstreamState });
+    const completed = await service.complete({
+      code: 'zitadel-code',
+      state: upstreamState,
+      approve: true,
+    });
     expect(completed.mode).toBe('client_callback');
     expect(completed.user).toEqual({
       sub: 'user-1',
       name: 'Ada',
       email: 'ada@example.com',
     });
-    const callback = new URL(completed.redirectTo);
+    const callback = redirectOf(completed);
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT);
     expect(callback.searchParams.get('state')).toBe('client-state');
     const mcpCode = callback.searchParams.get('code');
@@ -255,17 +291,21 @@ describe('authorize, complete and token', () => {
     expect(completed.redirectTo).not.toContain('zitadel-access');
     expect(completed.redirectTo).not.toContain('zitadel-refresh');
 
-    // The upstream exchange used the internal PKCE verifier and fixed callback.
-    const form = formOf(fetchMock.mock.calls[0]?.[1]?.body);
+    // The upstream exchange used the internal PKCE verifier, fixed callback and client secret basic.
+    const exchangeInit = fetchMock.mock.calls[0]?.[1];
+    const form = formOf(exchangeInit?.body);
     expect(form.get('code')).toBe('zitadel-code');
     expect(form.get('redirect_uri')).toBe(`${PUBLIC_URL}/mcp/callback`);
-    expect(form.get('client_id')).toBe(OIDC_CLIENT);
+    expect(form.get('client_id')).toBeNull();
+    expect(new Headers(exchangeInit?.headers).get('authorization')).toBe(
+      `Basic ${Buffer.from(`${OIDC_CLIENT}:oidc-secret`).toString('base64')}`,
+    );
     const upstreamChallenge = new URL(result.redirectUrl).searchParams.get('code_challenge');
     expect(s256Challenge(form.get('code_verifier') ?? '')).toBe(upstreamChallenge);
 
     // Replaying the callback state fails: the pending session was consumed.
     await expect(
-      service.complete({ code: 'zitadel-code', state: upstreamState }),
+      service.complete({ code: 'zitadel-code', state: upstreamState, approve: true }),
     ).rejects.toMatchObject({
       error: 'invalid_grant',
     });
@@ -290,8 +330,12 @@ describe('authorize, complete and token', () => {
       verifier: createPkcePair().verifier,
     });
     const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
-    const completed = await service.complete({ code: 'upstream-code', state: upstreamState });
-    const mcpCode = new URL(completed.redirectTo).searchParams.get('code') ?? '';
+    const completed = await service.complete({
+      code: 'upstream-code',
+      state: upstreamState,
+      approve: true,
+    });
+    const mcpCode = redirectOf(completed).searchParams.get('code') ?? '';
 
     const tokens = await service.token({
       grant_type: 'authorization_code',
@@ -300,12 +344,13 @@ describe('authorize, complete and token', () => {
       redirect_uri: REDIRECT,
       code_verifier: verifier,
     });
-    expect(tokens).toEqual({
+    expect(tokens).toMatchObject({
       access_token: 'zitadel-access',
       token_type: 'Bearer',
       expires_in: 3600,
-      refresh_token: 'zitadel-refresh',
     });
+    expect(tokens.refresh_token).toMatch(/^mcp_r_/);
+    expect(tokens.refresh_token).not.toBe('zitadel-refresh');
 
     // The code is one-time: a second exchange fails.
     await expect(
@@ -324,8 +369,12 @@ describe('authorize, complete and token', () => {
     vi.stubGlobal('fetch', tokenFetchMock());
     const { result, clientId, challenge } = await registerAndAuthorize(service);
     const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
-    const completed = await service.complete({ code: 'upstream-code', state: upstreamState });
-    const mcpCode = new URL(completed.redirectTo).searchParams.get('code') ?? '';
+    const completed = await service.complete({
+      code: 'upstream-code',
+      state: upstreamState,
+      approve: true,
+    });
+    const mcpCode = redirectOf(completed).searchParams.get('code') ?? '';
     const wrongVerifier = createPkcePair().verifier;
     expect(createHash('sha256').update(wrongVerifier).digest('base64url')).not.toBe(challenge);
     await expect(
@@ -337,6 +386,41 @@ describe('authorize, complete and token', () => {
         code_verifier: wrongVerifier,
       }),
     ).rejects.toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('requires explicit consent for a registered client before exchanging the code', async () => {
+    const service = makeService();
+    const fetchMock = tokenFetchMock();
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, clientId } = await registerAndAuthorize(service);
+    const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
+    const first = await service.complete({ code: 'upstream-code', state: upstreamState });
+    expect(first).toMatchObject({
+      mode: 'consent_required',
+      consent: { clientName: 'Test MCP', redirectOrigin: 'http://127.0.0.1:7777' },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const approved = await service.complete({
+      code: 'upstream-code',
+      state: upstreamState,
+      approve: true,
+    });
+    expect(approved.mode).toBe('client_callback');
+    expect(approved.redirectTo).toContain('http://127.0.0.1:7777/callback?');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Denying consumes the pending session and never exchanges the code.
+    const second = await registerAndAuthorize(service);
+    const denyState = new URL(second.result.redirectUrl).searchParams.get('state');
+    await expect(
+      service.complete({ code: 'upstream-code', state: denyState, approve: false }),
+    ).rejects.toMatchObject({ error: 'access_denied' });
+    await expect(
+      service.complete({ code: 'upstream-code', state: denyState, approve: true }),
+    ).rejects.toMatchObject({ error: 'invalid_grant' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    void clientId;
   });
 
   it('allows the built-in callback as redirect_uri and marks the session browser_only', async () => {
@@ -355,33 +439,105 @@ describe('authorize, complete and token', () => {
     const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
     const completed = await service.complete({ code: 'c', state: upstreamState });
     expect(completed.mode).toBe('browser_only');
-    expect(completed.redirectTo.startsWith(`${PUBLIC_URL}/mcp/callback?`)).toBe(true);
+    expect(redirectOf(completed).toString().startsWith(`${PUBLIC_URL}/mcp/callback?`)).toBe(true);
   });
 
-  it('proxies refresh_token to ZITADEL', async () => {
+  it('refreshes through a rotating bound handle and keeps the upstream refresh token server-side', async () => {
     const service = makeService();
-    const fetchMock = vi.fn(() =>
+    const { clientId, handle } = await obtainRefreshHandle(service);
+    expect(handle).toMatch(/^mcp_r_/);
+
+    const refreshMock = vi.fn(() =>
       Promise.resolve(
         Response.json({
           access_token: 'new-access',
           token_type: 'Bearer',
           expires_in: 1800,
-          refresh_token: 'new-refresh',
+          refresh_token: 'new-upstream-refresh',
         }),
       ),
     );
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', refreshMock);
     const result = await service.token({
       grant_type: 'refresh_token',
-      refresh_token: 'old-refresh',
+      refresh_token: handle,
+      client_id: clientId,
     });
-    expect(result).toMatchObject({ access_token: 'new-access', refresh_token: 'new-refresh' });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(`${ISSUER}/oauth/v2/token`);
+    expect(result).toMatchObject({ access_token: 'new-access', token_type: 'Bearer' });
+    expect(result.refresh_token).toMatch(/^mcp_r_/);
+    expect(result.refresh_token).not.toBe(handle);
+    expect(JSON.stringify(result)).not.toContain('new-upstream-refresh');
+
+    const [, init] = refreshMock.mock.calls[0] as unknown as [string, RequestInit];
     const form = formOf(init.body);
     expect(form.get('grant_type')).toBe('refresh_token');
-    expect(form.get('refresh_token')).toBe('old-refresh');
+    expect(form.get('refresh_token')).toBe('zitadel-refresh');
+    expect(form.get('client_id')).toBeNull();
+    expect(new Headers(init.headers).get('authorization')).toBe(
+      `Basic ${Buffer.from(`${OIDC_CLIENT}:oidc-secret`).toString('base64')}`,
+    );
+
+    // Old handle is single-use, and a handle is bound to the client that redeemed its code.
+    await expect(
+      service.token({ grant_type: 'refresh_token', refresh_token: handle, client_id: clientId }),
+    ).rejects.toMatchObject({ error: 'invalid_grant' });
+    await expect(
+      service.token({
+        grant_type: 'refresh_token',
+        refresh_token: result.refresh_token,
+        client_id: 'another-client',
+      }),
+    ).rejects.toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('requires the client_id when refreshing', async () => {
+    const service = makeService();
+    await expect(
+      service.token({ grant_type: 'refresh_token', refresh_token: 'mcp_r_anything' }),
+    ).rejects.toMatchObject({ error: 'invalid_request' });
+  });
+
+  it('form-url-encodes the Basic client credentials per RFC 6749 §2.3.1', async () => {
+    const service = new McpOAuthService(
+      { ...config, MCP_OIDC_CLIENT_SECRET: 'p@ss word+~*' },
+      new MemoryMcpStateStore(),
+    );
+    const { clientId, handle } = await obtainRefreshHandle(service);
+    const refreshMock = vi.fn(() => Promise.resolve(Response.json({ access_token: 'new-access' })));
+    vi.stubGlobal('fetch', refreshMock);
+    await service.token({
+      grant_type: 'refresh_token',
+      refresh_token: handle,
+      client_id: clientId,
+    });
+    const [, init] = refreshMock.mock.calls[0] as unknown as [string, RequestInit];
+    const authorization = new Headers(init.headers).get('authorization') ?? '';
+    expect(Buffer.from(authorization.slice('Basic '.length), 'base64').toString()).toBe(
+      `${OIDC_CLIENT}:p%40ss+word%2B%7E*`,
+    );
+  });
+
+  it('sends client_id in the body when the OIDC client has no secret', async () => {
+    const service = new McpOAuthService(
+      {
+        ...config,
+        MCP_OIDC_CLIENT_SECRET: undefined,
+        OIDC_CLIENT_SECRET: undefined,
+      },
+      new MemoryMcpStateStore(),
+    );
+    const { clientId, handle } = await obtainRefreshHandle(service);
+    const refreshMock = vi.fn(() => Promise.resolve(Response.json({ access_token: 'new-access' })));
+    vi.stubGlobal('fetch', refreshMock);
+    await service.token({
+      grant_type: 'refresh_token',
+      refresh_token: handle,
+      client_id: clientId,
+    });
+    const [, init] = refreshMock.mock.calls[0] as unknown as [string, RequestInit];
+    const form = formOf(init.body);
     expect(form.get('client_id')).toBe(OIDC_CLIENT);
+    expect(new Headers(init.headers).get('authorization')).toBeNull();
   });
 
   it('rejects unsupported grant types and unknown or expired state', async () => {

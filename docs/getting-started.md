@@ -127,7 +127,7 @@ pnpm seed
 - `.dev/zitadel.env` (OIDC issuer, audience, Workspace client ID, organisation ids; no secrets)
 - `.dev/zitadel-api.env` (provisioner token and actions signing key; read by the API and the worker only)
 - `.dev/zitadel-portal.env` (Portal client ID and client secret; read by the Portal only)
-- `.dev/zitadel-workspace.env` (Workspace client secret; read by the Workspace only)
+- `.dev/zitadel-workspace.env` (Workspace client secret; read by the Workspace and the API's MCP OAuth bridge)
 - `.dev/personas.json` (development persona definitions used by the dev-only account switcher)
 - `.dev/k6.env` (machine-user credentials for `pnpm perf:load`)
 
@@ -175,11 +175,11 @@ export FILES_ROOT="$PWD/.dev/files"
 
 If you started `pnpm stack:up` without ClamAV (`files` profile), also set `export DOCUMENTS_SCAN_MODE=off` in the API and worker terminals so uploads do not stay in quarantine.
 
-Start each service in its own terminal. The API and the worker also need the identity secrets, so load `.dev/zitadel-api.env` in those two terminals only (the web apps never get it):
+Start each service in its own terminal. The API and the worker also need the identity secrets. The API also loads the Workspace client secret (`.dev/zitadel-workspace.env`) for its MCP OAuth bridge; the worker loads only `.dev/zitadel-api.env`. The web apps never get the API secrets:
 
 ```bash
 # Terminal 1: NestJS HTTP API (listens on 0.0.0.0:3001)
-set -a; source .dev/zitadel-api.env; set +a
+set -a; source .dev/zitadel-api.env; source .dev/zitadel-workspace.env; set +a
 pnpm --filter @bos/api start:dev
 
 # Terminal 2: BullMQ background worker (metrics on :9465; requires `pnpm build` first)

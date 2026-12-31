@@ -98,7 +98,7 @@ Read ${origin}/mcp/llms.txt and connect me to the Business OS MCP server at ${en
 - Scopes: openid profile email offline_access
 - Bearer token header: Authorization: Bearer <access_token>
 
-To connect: point your MCP client at ${endpoint}. If the server returns 401, read the resource_metadata URL from the WWW-Authenticate header, register a client with DCR, complete the OAuth 2.1 authorization code + PKCE (S256) flow in the browser, then send Authorization: Bearer <access_token> on every MCP request.
+To connect: point your MCP client at ${endpoint}. If the server returns 401, read the resource_metadata URL from the WWW-Authenticate header, register a client with DCR, complete the OAuth 2.1 authorization code + PKCE (S256) flow in the browser, approve the connection on Business OS's consent page, then send Authorization: Bearer <access_token> on every MCP request.
 
 ## Client setup
 
@@ -138,7 +138,7 @@ ${formatToolList(UNIVERSAL_MCP_TOOLS)}
 
 ## Verification
 
-1. Connect your client and complete Business OS sign-in in the browser.
+1. Connect your client, complete Business OS sign-in in the browser, and approve the connection on the Business OS consent page.
 2. Call bos_whoami.
 3. Confirm the returned user, organization, and role match your Business OS account.
 

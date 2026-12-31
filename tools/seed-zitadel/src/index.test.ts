@@ -1191,6 +1191,7 @@ describe('@bos/seed-zitadel', () => {
       });
       expect(api.apps.get('workspace')?.spec.redirectUris).toEqual([
         'https://app.localhost/auth/callback',
+        'https://bos.localhost/mcp/callback',
       ]);
       expect(files.data.get(PORTAL_ENV_FILE)).toBe(
         'OIDC_CLIENT_ID=client-2\nOIDC_CLIENT_SECRET=app-secret-2\n',

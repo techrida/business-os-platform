@@ -356,7 +356,7 @@ test('lib.sh bos_load_service_env isolates zitadel-api.env to api and worker onl
         { encoding: 'utf8' },
       );
 
-    assert.equal(check('api').stdout, 'TOK=api-tok|SEC=|SCAN=off');
+    assert.equal(check('api').stdout, 'TOK=api-tok|SEC=ws-sec|SCAN=off');
     assert.equal(check('worker').stdout, 'TOK=api-tok|SEC=|SCAN=off');
     assert.equal(check('workspace').stdout, 'TOK=|SEC=ws-sec|SCAN=off');
     assert.equal(check('portal').stdout, 'TOK=|SEC=portal-sec|SCAN=off');

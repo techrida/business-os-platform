@@ -66,7 +66,8 @@
 #      (founder + ORG_OWNER on the staff org + IAM_OWNER on the instance, MFA forced on both the instance and the
 #      staff org) and the tenancy rows, and writes zitadel.env, zitadel-api.env, zitadel-portal.env and
 #      zitadel-workspace.env into BOS_RUNTIME_DIR. Both apps are confidential clients: their client secrets go to
-#      zitadel-workspace.env and zitadel-portal.env, which only the workspace and the portal read.
+#      zitadel-workspace.env and zitadel-portal.env. The workspace and the API's MCP OAuth bridge read
+#      zitadel-workspace.env; only the portal reads zitadel-portal.env.
 #   5. app:       the full `up` command above. bootstrap-prod registers the Actions webhook
 #      (http://api:3001/v1/hooks/zitadel) only once api resolves in Docker DNS, so after app is up: re-run step 4,
 #      then recreate api and worker (`... up -d --force-recreate api worker`) so they read the new
@@ -260,6 +261,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
       # Empty clears compose.yaml's mailpit-only 'true': production refuses plain SMTP.
       SMTP_ALLOW_PLAINTEXT: ''
+      # MCP public origin defaults to this install's entry host (bos.techrida.com / bos-demo.techrida.com).
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-https://${ENTRY_HOST:-bos.techrida.com}}
+      MCP_OIDC_CLIENT_ID: ${MCP_OIDC_CLIENT_ID:-}
+      MCP_OIDC_CLIENT_SECRET: ${MCP_OIDC_CLIENT_SECRET:-}
       # Internal route with the public Host header (see the header): compose.yaml's https://${AUTH_HOST} goes through
       # Caddy, where auth-restricted.caddy answers 404 for the admin APIs this client calls.
       ZITADEL_API_URL: http://zitadel-api:8080
@@ -276,10 +281,13 @@ services:
       backend:
         ipv4_address: 172.30.20.10
     # Seed outputs from the runtime dir only (no ../../.dev fallback as in compose.yaml).
+    # zitadel-workspace.env is here for the MCP OAuth bridge's confidential-client token exchange.
     env_file: !override
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel.env
         required: false
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-api.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:?set BOS_RUNTIME_DIR in .env}}/zitadel-workspace.env
         required: false
     volumes:
       - *prod-ca-mount
@@ -441,6 +449,8 @@ services:
       BOS_RUNTIME_DIR: /runtime
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:?set APP_HOST in .env}
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?set PORTAL_HOST in .env}
+      ENTRY_HOST: ${ENTRY_HOST:-bos.techrida.com}
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
       ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://api:3001/v1/hooks/zitadel}
       ZITADEL_ADMIN_USERNAME: ${ZITADEL_ADMIN_USERNAME:?set ZITADEL_ADMIN_USERNAME in .env}
       # The sender of ZITADEL's own mail. zitadel-init applies these only when it creates the instance; bootstrap-prod

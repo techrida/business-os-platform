@@ -20,8 +20,15 @@ export interface McpErrorCopy {
   reference: string | null;
 }
 
+export interface McpConsentPrompt {
+  clientName: string;
+  redirectOrigin: string;
+}
+
 export type CompleteResponse =
-  { mode: 'client_callback'; redirectTo: string } | { mode: 'browser_only' };
+  | { mode: 'client_callback'; redirectTo: string }
+  | { mode: 'browser_only' }
+  | { mode: 'consent_required'; consent: McpConsentPrompt };
 
 function cleanParam(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -81,6 +88,15 @@ export function parseCompleteResponse(data: unknown): CompleteResponse | null {
   if (!data || typeof data !== 'object') return null;
   const record = data as Record<string, unknown>;
   if (record.mode === 'browser_only') return { mode: 'browser_only' };
+  if (record.mode === 'consent_required' && record.consent && typeof record.consent === 'object') {
+    const consent = record.consent as Record<string, unknown>;
+    const clientName = typeof consent.clientName === 'string' ? consent.clientName.trim() : '';
+    const redirectOrigin =
+      typeof consent.redirectOrigin === 'string' ? consent.redirectOrigin.trim() : '';
+    if (clientName && clientName.length <= 200 && isSafeRedirectTarget(redirectOrigin)) {
+      return { mode: 'consent_required', consent: { clientName, redirectOrigin } };
+    }
+  }
   if (
     record.mode === 'client_callback' &&
     typeof record.redirectTo === 'string' &&

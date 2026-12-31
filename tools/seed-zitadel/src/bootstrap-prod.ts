@@ -73,6 +73,13 @@ import {
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
 
+/** Remove trailing '/' without a backtracking regular expression on untrusted input. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return value.slice(0, end);
+}
+
 /** The production webhook goes to the api container, never to a host-run dev API. */
 export const PROD_WEBHOOK_URL = 'http://api:3001/v1/hooks/zitadel';
 /** The project role of the first real admin. */
@@ -214,6 +221,8 @@ export interface ProdBootstrapDeps {
   issuer: string;
   workspaceUrl: string;
   portalUrl: string;
+  /** Public entry URL (MCP setup hub / callback), e.g. https://bos.techrida.com. Defaults to the production host. */
+  mcpPublicUrl?: string;
   /** The Host header sent to the internal ZITADEL address; must be the issuer's host. */
   hostHeader?: string;
   webhookUrl?: string;
@@ -263,6 +272,7 @@ export function assertProdTarget(target: {
   issuer: string;
   workspaceUrl: string;
   portalUrl: string;
+  mcpPublicUrl?: string | undefined;
   hostHeader?: string | undefined;
 }): void {
   const hostOf = (label: string, value: string): string => {
@@ -285,6 +295,7 @@ export function assertProdTarget(target: {
   const issuerHost = hostOf('OIDC_ISSUER', target.issuer);
   hostOf('WORKSPACE_PUBLIC_URL', target.workspaceUrl);
   hostOf('PORTAL_PUBLIC_URL', target.portalUrl);
+  if (target.mcpPublicUrl !== undefined) hostOf('MCP_PUBLIC_URL', target.mcpPublicUrl);
   if (target.hostHeader !== undefined && target.hostHeader.toLowerCase() !== issuerHost) {
     throw new Error(
       `bootstrap-prod refused: ZITADEL_HOST_HEADER ${target.hostHeader} is not the issuer host ${issuerHost}`,
@@ -629,8 +640,10 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     origin: string,
     envFile: string,
     extraEnv: (app: AppInfo) => Record<string, string>,
+    extraRedirectUris: readonly string[] = [],
   ): Promise<AppInfo> => {
     const redirectUri = `${origin}/auth/callback`;
+    const redirectUris = [redirectUri, ...extraRedirectUris];
     const postLogoutUri = `${origin}/`;
     const saved = parseEnv(await files.read(envFile))['OIDC_CLIENT_SECRET'];
     const secretFile = (app: AppInfo) => ({
@@ -647,7 +660,7 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     if (!app) {
       const created = await api.createOidcApp(projectId, {
         name,
-        redirectUris: [redirectUri],
+        redirectUris,
         postLogoutRedirectUris: [postLogoutUri],
         developmentMode: false,
       });
@@ -670,19 +683,19 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
     }
     await ensureGrantTypes({ api, projectId, name, app, changed });
     if (
-      !sameSet(app.redirectUris, [redirectUri]) ||
+      !sameSet(app.redirectUris, redirectUris) ||
       !sameSet(app.postLogoutRedirectUris, [postLogoutUri]) ||
       app.developmentMode === true
     ) {
-      // Replace, never add: only the approved production origin may receive codes, without development mode's
-      // looser redirect checks.
+      // Replace, never add: only the approved production URIs may receive codes, without development mode's
+      // looser redirect checks. The MCP bridge callback is part of the Workspace app's approved list.
       await api.setOidcAppRedirects(projectId, app.id, {
-        redirectUris: [redirectUri],
+        redirectUris,
         postLogoutRedirectUris: [postLogoutUri],
         developmentMode: false,
       });
       changed(
-        `set OIDC app "${name}" to the redirect URIs of ${origin} only, development mode off`,
+        `set OIDC app "${name}" to its approved production redirect URIs, development mode off`,
       );
     }
     await ensureClientSecret({ api, projectId, name, app, ...secretFile(app), changed });
@@ -690,13 +703,14 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   };
   const workspaceApp = await ensureApp(
     APP_NAME,
-    deps.workspaceUrl.replace(/\/+$/, ''),
+    trimTrailingSlashes(deps.workspaceUrl),
     WORKSPACE_ENV_FILE,
     () => ({}),
+    [`${trimTrailingSlashes(deps.mcpPublicUrl ?? 'https://bos.techrida.com')}/mcp/callback`],
   );
   const portalApp = await ensureApp(
     PORTAL_APP_NAME,
-    deps.portalUrl.replace(/\/+$/, ''),
+    trimTrailingSlashes(deps.portalUrl),
     PORTAL_ENV_FILE,
     (app) => ({ OIDC_CLIENT_ID: app.clientId }),
   );
@@ -1434,12 +1448,14 @@ function requiredEnv(name: string): string {
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const env = process.env;
-  const issuer = requiredEnv('OIDC_ISSUER').replace(/\/+$/, '');
-  const workspaceUrl = requiredEnv('WORKSPACE_PUBLIC_URL').replace(/\/+$/, '');
-  const portalUrl = requiredEnv('PORTAL_PUBLIC_URL').replace(/\/+$/, '');
+  const issuer = trimTrailingSlashes(requiredEnv('OIDC_ISSUER'));
+  const workspaceUrl = trimTrailingSlashes(requiredEnv('WORKSPACE_PUBLIC_URL'));
+  const portalUrl = trimTrailingSlashes(requiredEnv('PORTAL_PUBLIC_URL'));
+  const entryHost = env['ENTRY_HOST'] ?? 'bos.techrida.com';
+  const mcpPublicUrl = trimTrailingSlashes(env['MCP_PUBLIC_URL']?.trim() || `https://${entryHost}`);
   const hostHeader = env['ZITADEL_HOST_HEADER'] || new URL(issuer).hostname;
   // First, before any file or network access.
-  assertProdTarget({ issuer, workspaceUrl, portalUrl, hostHeader });
+  assertProdTarget({ issuer, workspaceUrl, portalUrl, mcpPublicUrl, hostHeader });
 
   assertNoPasswordArgument(argv);
   const files = new DevDir(requiredEnv('BOS_RUNTIME_DIR'));
@@ -1497,6 +1513,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       issuer,
       workspaceUrl,
       portalUrl,
+      mcpPublicUrl,
       hostHeader,
       webhookUrl: env['ZITADEL_WEBHOOK_URL'] || PROD_WEBHOOK_URL,
       ...smtpSenderFromEnv(env),

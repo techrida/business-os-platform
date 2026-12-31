@@ -132,6 +132,23 @@ describe('loadAppConfig', () => {
       expect(loadAppConfig(base).OIDC_ALLOWED_AZP).toEqual(['workspace-client']);
     });
 
+    it('defaults the MCP OAuth client id and secret to the workspace OIDC client', () => {
+      const config = loadAppConfig({ ...base, OIDC_CLIENT_SECRET: 'workspace-secret' });
+      expect(config.MCP_OIDC_CLIENT_ID).toBe('workspace-client');
+      expect(config.MCP_OIDC_CLIENT_SECRET).toBe('workspace-secret');
+    });
+
+    it('uses dedicated MCP OAuth client credentials when set', () => {
+      const config = loadAppConfig({
+        ...base,
+        OIDC_CLIENT_SECRET: 'workspace-secret',
+        MCP_OIDC_CLIENT_ID: 'mcp-client',
+        MCP_OIDC_CLIENT_SECRET: 'mcp-secret',
+      });
+      expect(config.MCP_OIDC_CLIENT_ID).toBe('mcp-client');
+      expect(config.MCP_OIDC_CLIENT_SECRET).toBe('mcp-secret');
+    });
+
     it('parses a comma-separated list, trimming blanks and empty entries', () => {
       const config = loadAppConfig({ ...base, OIDC_ALLOWED_AZP: ' web-1 , k6-user,, ' });
       expect(config.OIDC_ALLOWED_AZP).toEqual(['web-1', 'k6-user']);
