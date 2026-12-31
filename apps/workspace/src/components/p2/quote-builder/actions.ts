@@ -14,6 +14,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { ApiError } from '@/lib/api';
+import { dismissQuoteRequest } from '@/lib/api-quote-requests';
 import { requireStaffSession } from '@/lib/bff';
 
 import * as api from './api';
@@ -223,6 +224,44 @@ export async function saveDraftAction(input: SaveInput): Promise<SaveResult | Ac
       return withKey(invalid('Check the highlighted fields.', fieldErrors));
     return { ok: false, kind: f.kind, message: f.message };
   }
+}
+
+/** Dismisses an open quote request started in the builder and returns to the quotations list. */
+export async function dismissQuoteRequestAction(
+  quoteRequestId: string,
+): Promise<{ ok: true } | ActionFailure> {
+  if (!UUID.test(quoteRequestId)) return invalid(INCOMPLETE);
+  const session = await requireStaffSession(
+    `/quotations/new?quoteRequestId=${encodeURIComponent(quoteRequestId)}`,
+  );
+  try {
+    await dismissQuoteRequest(session, quoteRequestId);
+  } catch (err) {
+    const status = err instanceof ApiError ? err.status : 0;
+    return {
+      ok: false,
+      kind:
+        status === 401
+          ? 'session'
+          : status === 403
+            ? 'forbidden'
+            : status === 404
+              ? 'not_found'
+              : 'error',
+      message:
+        status === 401
+          ? 'Your session ended. Sign in again to continue.'
+          : status === 403
+            ? "Your roles don't allow dismissing this quote request."
+            : status === 404
+              ? 'This quote request was not found.'
+              : status === 409
+                ? 'This quote request was already converted or dismissed.'
+                : 'The quote request could not be dismissed. Try again.',
+    };
+  }
+  revalidatePath('/quotations');
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -3,9 +3,11 @@ import {
   type QuotationListItem,
   type QuotationSortKey,
   type QuotationStatus,
+  type QuoteRequestListItem,
   type QuotationSummary,
   type SortDirection,
 } from '@bos/contracts';
+import { QUOTATION_STATUSES } from '@bos/contracts/constants';
 import type { NumberSystems } from '@bos/locale';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -30,6 +32,7 @@ import { QuotationStatusBadge } from '@/components/p2/quotations/status-badge';
 import { statusWorth } from '@/components/p2/quotations/summary-amount';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
@@ -39,6 +42,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { Table, Td, Th } from '@/components/ui/table';
 import { failureOf } from '@/lib/api-kernel';
+import { listQuoteRequests } from '@/lib/api-quote-requests';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
@@ -51,7 +55,6 @@ import {
 } from '@/lib/list-params';
 
 import { QuotationFilters } from '../quotation-filters';
-import { RequestedQuotesSection } from '../_components/requested-quotes-section';
 
 export const metadata: Metadata = { title: 'Quotations · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -125,6 +128,41 @@ function QuotationRow({
   );
 }
 
+function RequestedRow({ request }: { request: QuoteRequestListItem }) {
+  const href = `/quotations/new?quoteRequestId=${encodeURIComponent(request.id)}`;
+  return (
+    <tr>
+      <Td>
+        <Link href={href} className={styles.number}>
+          {request.requestNumber}
+        </Link>
+        <span className={styles.amount}>
+          {request.lineCount === 1 ? '1 item' : `${request.lineCount} items`}
+        </span>
+      </Td>
+      <Td className={styles.customer}>{request.customerName}</Td>
+      <Td>
+        <span className={styles.quiet}>—</span>
+      </Td>
+      <Td nowrap pinned>
+        <Badge tone="info">Requested</Badge>
+      </Td>
+      <Td nowrap pinned>
+        <time dateTime={request.createdAt}>{when(request.createdAt, 'date')}</time>
+      </Td>
+      <Td pinned>
+        <LinkButton
+          size="small"
+          href={href}
+          aria-label={`Create quote for ${request.requestNumber}`}
+        >
+          Create quote
+        </LinkButton>
+      </Td>
+    </tr>
+  );
+}
+
 function QuotationStats({
   summary,
   filtered,
@@ -185,14 +223,18 @@ export default async function QuotationsPage({
   const statuses = state.multi.status;
   const customerIds = state.multi.customerId;
   const opportunityId = state.single.opportunityId;
+  const quotationStatuses = statuses.filter((status): status is QuotationStatus =>
+    (QUOTATION_STATUSES as readonly string[]).includes(status),
+  );
+  const onlyRequested = statuses.length > 0 && quotationStatuses.length === 0;
+  const includeRequested =
+    opportunityId === undefined && (statuses.length === 0 || statuses.includes('requested'));
   const sort = state.single.sort as QuotationSortKey | undefined;
   const dir: SortDirection = state.single.dir === 'desc' ? 'desc' : 'asc';
   const filtered = q !== undefined || statuses.length > 0 || customerIds.length > 0;
   const pageHref = (page: number) => hrefWith(PATH, params, { page: page > 1 ? page : undefined });
   const here = pageHref(state.page);
   const session = await requireStaffSession(here);
-  // Loads on its own and never throws: a failed read leaves the quotations list as usual.
-  const requestedQuotesSectionPromise = RequestedQuotesSection({ session });
   const numberSystemsRead = getNumberSystems();
   const scope = {
     customerId: customerIds,
@@ -201,15 +243,22 @@ export default async function QuotationsPage({
   };
   const filter: QuotationListFilter = {
     ...scope,
-    status: statuses,
+    status: quotationStatuses,
     ...(sort !== undefined ? { sort, dir } : {}),
   };
   const readPage = (page: number) =>
-    listQuotationsPage(session, { ...filter, limit: rows, offset: pageWindow(page, rows).offset });
+    onlyRequested
+      ? Promise.resolve({ items: [] as QuotationListItem[], total: 0 })
+      : listQuotationsPage(session, {
+          ...filter,
+          limit: rows,
+          offset: pageWindow(page, rows).offset,
+        });
 
-  // The three reads do not depend on each other. Only the quotations decide whether the page works:
-  // without the customers the filter drops that field, without the summary the cards are left out.
-  const [list, customers, summary, canDraft] = await Promise.all([
+  // The four reads do not depend on each other. Only the quotations decide whether the page works:
+  // without the customers the filter drops that field, without the summary the cards are left out,
+  // and without the quote requests the table simply holds the quotations alone.
+  const [list, customers, summary, canDraft, requestedRequests] = await Promise.all([
     readPage(state.page).then(
       (result) => ({ result, problem: null }),
       (err: unknown) => {
@@ -233,6 +282,12 @@ export default async function QuotationsPage({
           (o) => o.canDraftQuotation === true && o.stage !== 'won' && o.stage !== 'lost',
           () => false,
         ),
+    includeRequested
+      ? listQuoteRequests(session).then(
+          (rows) => rows.filter((request) => request.status === 'requested'),
+          () => [] as QuoteRequestListItem[],
+        )
+      : Promise.resolve([] as QuoteRequestListItem[]),
   ]);
   const { problem } = list;
   let result = list.result;
@@ -244,6 +299,10 @@ export default async function QuotationsPage({
   }
   const items = result?.items ?? null;
   const total = result?.total ?? 0;
+  const requestedRows = includeRequested ? requestedRequests : [];
+  const hasTableRows = items !== null && (items.length > 0 || requestedRows.length > 0);
+  const shownCount = (items?.length ?? 0) + requestedRows.length;
+  const totalCount = total + requestedRows.length;
 
   // The chosen customers stay selectable even when they are not among the first customers read.
   const customerOptions =
@@ -286,8 +345,6 @@ export default async function QuotationsPage({
         }
       />
 
-      {await requestedQuotesSectionPromise}
-
       {items !== null && summary !== null ? (
         <QuotationStats summary={summary} filtered={filtered} numberSystems={numberSystems} />
       ) : null}
@@ -308,7 +365,9 @@ export default async function QuotationsPage({
         </p>
       ) : null}
 
-      {items !== null ? <ResultCount shown={items.length} total={total} noun="quotation" /> : null}
+      {items !== null ? (
+        <ResultCount shown={shownCount} total={totalCount} noun="quotation" />
+      ) : null}
 
       {problem !== null ? (
         <Alert
@@ -325,7 +384,7 @@ export default async function QuotationsPage({
             ? 'Quotations are for the sales team and the people who approve them. Ask an administrator if you need access.'
             : problem.message}
         </Alert>
-      ) : items !== null && items.length === 0 ? (
+      ) : items !== null && !hasTableRows ? (
         filtered ? (
           <EmptyState
             icon="search"
@@ -401,9 +460,19 @@ export default async function QuotationsPage({
               </tr>
             </thead>
             <tbody>
+              {sort === undefined
+                ? requestedRows.map((request) => (
+                    <RequestedRow key={request.id} request={request} />
+                  ))
+                : null}
               {items.map((item) => (
                 <QuotationRow key={item.id} item={item} numberSystems={numberSystems} />
               ))}
+              {sort !== undefined
+                ? requestedRows.map((request) => (
+                    <RequestedRow key={request.id} request={request} />
+                  ))
+                : null}
             </tbody>
           </Table>
           <div className={styles.footer}>

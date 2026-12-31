@@ -78,7 +78,7 @@ export const toPortalCatalogItem = (item: SellableCatalogItem): PortalQuoteReque
 });
 
 export const toPortalStatus = (status: QuoteRequestStatus): PortalQuoteRequestStatus =>
-  status === 'converted' ? 'quoted' : 'requested';
+  status === 'converted' ? 'quoted' : status;
 
 export const toPortalQuoteRequest = (record: PortalQuoteRequestRecord): PortalQuoteRequest => ({
   id: record.id,

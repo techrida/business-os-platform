@@ -8,14 +8,20 @@ import { PortalQuoteRequestsController } from './portal-quote-requests.controlle
 import { QuoteRequestsController } from './quote-requests.controller';
 
 describe('quote request routes', () => {
-  it('portal reads need portal.quotation.read and submit needs portal.quotation.respond', () => {
+  it('portal reads need portal.quotation.read and submit/update need portal.quotation.respond', () => {
     expect(Reflect.getMetadata(CAN_KEY, PortalQuoteRequestsController.prototype.catalog)).toBe(
       'portal.quotation.read',
     );
     expect(Reflect.getMetadata(CAN_KEY, PortalQuoteRequestsController.prototype.list)).toBe(
       'portal.quotation.read',
     );
+    expect(Reflect.getMetadata(CAN_KEY, PortalQuoteRequestsController.prototype.get)).toBe(
+      'portal.quotation.read',
+    );
     expect(Reflect.getMetadata(CAN_KEY, PortalQuoteRequestsController.prototype.create)).toBe(
+      'portal.quotation.respond',
+    );
+    expect(Reflect.getMetadata(CAN_KEY, PortalQuoteRequestsController.prototype.update)).toBe(
       'portal.quotation.respond',
     );
   });

@@ -16,7 +16,14 @@ import {
   paymentPercentUnits,
   trimPercent,
 } from '@bos/contracts';
-import { allocatePaymentSchedule, Dec, plainAmount, roundPaymentShare } from '@bos/locale';
+import {
+  allocatePaymentSchedule,
+  Dec,
+  formatMoney,
+  plainAmount,
+  roundPaymentShare,
+  type NumberSystems,
+} from '@bos/locale';
 import { z } from 'zod';
 
 import type { BuilderBillingMode } from './billing-mode-select';
@@ -170,6 +177,19 @@ export const newMilestone = (key: string): MilestoneValues => ({
 /** People type 12,50,000.00 in Nepal; the contract wants plain digits, so drop grouping and spaces. */
 export function plainNumber(raw: string): string {
   return plainAmount(raw);
+}
+
+const PLAIN_DECIMAL = /^(\d+\.?\d*|\.\d+)$/;
+
+/** A price for display: blank or non-decimal text draws an em dash instead of throwing. */
+export function moneyOrDash(
+  value: string | null | undefined,
+  currency: Currency,
+  numberSystems?: NumberSystems,
+): string {
+  const plain = plainAmount(value ?? '');
+  if (plain === '' || !PLAIN_DECIMAL.test(plain)) return '—';
+  return formatMoney(plain, currency, numberSystems === undefined ? undefined : { numberSystems });
 }
 
 // ---------------------------------------------------------------------------------------------

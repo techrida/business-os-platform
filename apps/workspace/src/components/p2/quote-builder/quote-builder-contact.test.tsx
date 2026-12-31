@@ -12,6 +12,7 @@ import { QuoteBuilder } from './quote-builder';
 
 vi.mock('./actions', () => ({
   saveDraftAction: vi.fn(),
+  dismissQuoteRequestAction: vi.fn(),
   previewQuoteAction: vi.fn().mockResolvedValue({ ok: false, kind: 'invalid', message: '' }),
   submitQuoteAction: vi.fn(),
 }));

@@ -9,6 +9,7 @@ import { QuoteBuilder, type BuilderTarget } from './quote-builder';
 
 const mocks = vi.hoisted(() => ({
   saveDraftAction: vi.fn<typeof import('./actions').saveDraftAction>(),
+  dismissQuoteRequestAction: vi.fn(),
   previewQuoteAction: vi.fn(),
   submitQuoteAction: vi.fn(),
   error: vi.fn(),
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./actions', () => ({
   saveDraftAction: mocks.saveDraftAction,
+  dismissQuoteRequestAction: mocks.dismissQuoteRequestAction,
   previewQuoteAction: mocks.previewQuoteAction,
   submitQuoteAction: mocks.submitQuoteAction,
 }));
@@ -281,6 +283,46 @@ describe('leaving with unsaved edits asks in the design-system dialog, not the b
     await click(link);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+});
+
+it('offers Reject / Cancel request when started from a quote request', async () => {
+  const container = await mountBuilder({
+    target: { mode: 'create', quoteRequestId: '77777777-7777-4777-8777-777777777777' },
+    currency: 'NPR',
+    enabled: ['NPR'],
+  });
+  expect(container.textContent).toContain('Reject / Cancel request');
+});
+
+it('renders a quote request with a priced catalogue line and a blank custom line without throwing', async () => {
+  const container = await mountBuilder({
+    currency: 'NPR',
+    enabled: ['NPR'],
+    lines: [
+      {
+        key: 'l1',
+        description: 'Steel pipe',
+        uom: 'm',
+        quantity: '2',
+        unitPrice: '120.50',
+        taxCodeId: '',
+        catalogItemId: '1b000000-0000-4000-8000-000000000001',
+      },
+      {
+        key: 'l2',
+        description: 'Installation',
+        uom: '',
+        quantity: '1',
+        unitPrice: '',
+        taxCodeId: '',
+        catalogItemId: null,
+      },
+    ],
+  });
+  expect(container.textContent).toContain('Steel pipe');
+  expect(container.textContent).toContain('Installation');
+  expect(container.textContent).toContain('NPR 120.50');
+  expect(container.textContent).toContain('—');
 });
 
 it.each([false, true])(

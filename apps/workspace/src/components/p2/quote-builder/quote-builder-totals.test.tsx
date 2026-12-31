@@ -16,6 +16,7 @@ import type { PreviewResult } from './schemas';
 
 const mocks = vi.hoisted(() => ({
   saveDraftAction: vi.fn(),
+  dismissQuoteRequestAction: vi.fn(),
   previewQuoteAction: vi.fn(),
   submitQuoteAction: vi.fn(),
   error: vi.fn(),
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./actions', () => ({
   saveDraftAction: mocks.saveDraftAction,
+  dismissQuoteRequestAction: mocks.dismissQuoteRequestAction,
   previewQuoteAction: mocks.previewQuoteAction,
   submitQuoteAction: mocks.submitQuoteAction,
 }));

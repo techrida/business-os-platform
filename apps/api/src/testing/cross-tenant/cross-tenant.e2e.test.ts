@@ -143,6 +143,12 @@ const sweepRoutes = (): SweepRoute[] =>
     .filter((r) => r.kind !== 'public')
     .map((r) => ({ method: r.method, template: r.template }));
 
+/** Routes reached by the customer portal bearer rather than the staff Founder. */
+const isPortalTemplate = (template: string): boolean =>
+  template.startsWith('/v1/portal/contracts/') ||
+  template.startsWith('/v1/portal/kyb/') ||
+  template.startsWith('/v1/portal/quote-requests/');
+
 /** The addressable sweep routes of the builder's families, sorted by template then method. */
 const routesOf = (builder: CrossTenantBuilder): SweepRoute[] =>
   sweepRoutes()
@@ -408,11 +414,7 @@ describe('cross-tenant suite', () => {
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
         const body = bodyOf(builder, route, params);
-        const authorization =
-          route.template.startsWith('/v1/portal/contracts/') ||
-          route.template.startsWith('/v1/portal/kyb/')
-            ? portalBearerB
-            : bearerB;
+        const authorization = isPortalTemplate(route.template) ? portalBearerB : bearerB;
         const res = await sendAs(
           route,
           path,
@@ -453,11 +455,7 @@ describe('cross-tenant suite', () => {
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
       const body = bodyOf(builder, control, params);
-      const authorization =
-        control.template.startsWith('/v1/portal/contracts/') ||
-        control.template.startsWith('/v1/portal/kyb/')
-          ? portalBearerA
-          : bearerA;
+      const authorization = isPortalTemplate(control.template) ? portalBearerA : bearerA;
       const res = await sendAs(
         control,
         path,

@@ -5,6 +5,7 @@ import {
   PortalQuoteRequestCatalogItemSchema,
   PortalQuoteRequestSchema,
   QuoteRequestDetailSchema,
+  UpdateQuoteRequestBodySchema,
 } from './quote-requests.js';
 import { CreateQuotationBodySchema } from './quotations.js';
 
@@ -35,6 +36,21 @@ describe('quote request contracts', () => {
       CreateQuoteRequestBodySchema.parse({ lines: [{ itemName: '   ', quantity: '1' }] }),
     ).toThrow();
     expect(() => CreateQuoteRequestBodySchema.parse({ lines: [] })).toThrow();
+  });
+
+  it('accepts an update body with notes and lines and refuses a client-supplied rate', () => {
+    expect(
+      UpdateQuoteRequestBodySchema.parse({
+        notes: '  Updated notes  ',
+        lines: [{ catalogItemId: ID, itemName: 'Steel pipe', quantity: '3' }],
+      }),
+    ).toMatchObject({ notes: 'Updated notes', lines: [{ quantity: '3' }] });
+    expect(() =>
+      UpdateQuoteRequestBodySchema.parse({
+        lines: [{ catalogItemId: ID, itemName: 'Steel pipe', quantity: '1', unitPrice: '1.00' }],
+      }),
+    ).toThrow();
+    expect(() => UpdateQuoteRequestBodySchema.parse({ lines: [] })).toThrow();
   });
 
   it('the portal catalog item carries no HS code or standard cost (strict)', () => {

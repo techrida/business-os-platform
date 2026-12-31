@@ -11,7 +11,7 @@ export const QuoteRequestStatusSchema = z.enum(QUOTE_REQUEST_STATUSES);
 export type QuoteRequestStatus = z.infer<typeof QuoteRequestStatusSchema>;
 
 /** What the customer sees: Requested while staff has not answered, Quoted once a quotation exists. */
-export const PORTAL_QUOTE_REQUEST_STATUSES = ['requested', 'quoted'] as const;
+export const PORTAL_QUOTE_REQUEST_STATUSES = ['requested', 'quoted', 'dismissed'] as const;
 export const PortalQuoteRequestStatusSchema = z.enum(PORTAL_QUOTE_REQUEST_STATUSES);
 export type PortalQuoteRequestStatus = z.infer<typeof PortalQuoteRequestStatusSchema>;
 
@@ -40,6 +40,13 @@ export const CreateQuoteRequestBodySchema = z.strictObject({
   lines: z.array(PortalQuoteRequestLineInputSchema).min(1).max(200),
 });
 export type CreateQuoteRequestBody = z.infer<typeof CreateQuoteRequestBodySchema>;
+
+/** `PATCH /v1/portal/quote-requests/:id`. Same strict shape as create: no client-supplied rate. */
+export const UpdateQuoteRequestBodySchema = z.strictObject({
+  notes: z.string().trim().max(4000).nullable().optional(),
+  lines: z.array(PortalQuoteRequestLineInputSchema).min(1).max(200),
+});
+export type UpdateQuoteRequestBody = z.infer<typeof UpdateQuoteRequestBodySchema>;
 
 export const PortalQuoteRequestLineSchema = z.strictObject({
   id: z.guid(),

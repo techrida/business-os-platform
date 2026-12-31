@@ -6,7 +6,6 @@ import {
   type ClassificationProps,
 } from '@/components/p2/line-classification-fields';
 import { formatHsCode, QuotationLineInputSchema } from '@bos/contracts';
-import { formatMoney } from '@bos/locale';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
@@ -18,7 +17,7 @@ import { useNumberSystems } from '@/components/ui/number-system-context';
 import { Table, Td, Th } from '@/components/ui/table';
 
 import { LineItemPicker } from './line-item-picker';
-import { newLine, type Currency, type LineValues } from './model';
+import { moneyOrDash, newLine, type Currency, type LineValues } from './model';
 import styles from './quote-builder.module.css';
 import type { TaxCode } from './schemas';
 
@@ -306,13 +305,13 @@ export function LinesSection({
                   <Td align="end">
                     {line.quantity} {line.uom}
                   </Td>
-                  <Td align="end">{formatMoney(line.unitPrice, currency, { numberSystems })}</Td>
+                  <Td align="end">{moneyOrDash(line.unitPrice, currency, numberSystems)}</Td>
                   <Td>{tax?.label ?? 'Current tax code'}</Td>
                   <Td align="end">
                     {amount === undefined ? (
                       <span aria-label="Amount unavailable">—</span>
                     ) : (
-                      formatMoney(amount, currency, { numberSystems })
+                      moneyOrDash(amount, currency, numberSystems)
                     )}
                   </Td>
                   <Td>
