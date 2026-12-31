@@ -73,6 +73,13 @@ import {
   type ZitadelUserByIdApi,
 } from './zitadel-client.js';
 
+/** Remove trailing '/' without a backtracking regular expression on untrusted input. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return value.slice(0, end);
+}
+
 /** The production webhook goes to the api container, never to a host-run dev API. */
 export const PROD_WEBHOOK_URL = 'http://api:3001/v1/hooks/zitadel';
 /** The project role of the first real admin. */
@@ -696,14 +703,14 @@ export async function runProdBootstrap(deps: ProdBootstrapDeps): Promise<ProdBoo
   };
   const workspaceApp = await ensureApp(
     APP_NAME,
-    deps.workspaceUrl.replace(/\/+$/, ''),
+    trimTrailingSlashes(deps.workspaceUrl),
     WORKSPACE_ENV_FILE,
     () => ({}),
-    [`${(deps.mcpPublicUrl ?? 'https://bos.techrida.com').replace(/\/+$/, '')}/mcp/callback`],
+    [`${trimTrailingSlashes(deps.mcpPublicUrl ?? 'https://bos.techrida.com')}/mcp/callback`],
   );
   const portalApp = await ensureApp(
     PORTAL_APP_NAME,
-    deps.portalUrl.replace(/\/+$/, ''),
+    trimTrailingSlashes(deps.portalUrl),
     PORTAL_ENV_FILE,
     (app) => ({ OIDC_CLIENT_ID: app.clientId }),
   );
@@ -1441,14 +1448,11 @@ function requiredEnv(name: string): string {
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const env = process.env;
-  const issuer = requiredEnv('OIDC_ISSUER').replace(/\/+$/, '');
-  const workspaceUrl = requiredEnv('WORKSPACE_PUBLIC_URL').replace(/\/+$/, '');
-  const portalUrl = requiredEnv('PORTAL_PUBLIC_URL').replace(/\/+$/, '');
+  const issuer = trimTrailingSlashes(requiredEnv('OIDC_ISSUER'));
+  const workspaceUrl = trimTrailingSlashes(requiredEnv('WORKSPACE_PUBLIC_URL'));
+  const portalUrl = trimTrailingSlashes(requiredEnv('PORTAL_PUBLIC_URL'));
   const entryHost = env['ENTRY_HOST'] ?? 'bos.techrida.com';
-  const mcpPublicUrl = (env['MCP_PUBLIC_URL']?.trim() || `https://${entryHost}`).replace(
-    /\/+$/,
-    '',
-  );
+  const mcpPublicUrl = trimTrailingSlashes(env['MCP_PUBLIC_URL']?.trim() || `https://${entryHost}`);
   const hostHeader = env['ZITADEL_HOST_HEADER'] || new URL(issuer).hostname;
   // First, before any file or network access.
   assertProdTarget({ issuer, workspaceUrl, portalUrl, mcpPublicUrl, hostHeader });

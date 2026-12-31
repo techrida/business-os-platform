@@ -75,6 +75,13 @@ import {
   type ZitadelP1Api,
 } from './zitadel-client.js';
 
+/** Remove trailing '/' without a backtracking regular expression on untrusted input. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return value.slice(0, end);
+}
+
 export const SEED_TOOL = '@bos/seed-zitadel' as const;
 
 export const LOADTEST_USER = 'bos-loadtest';
@@ -471,7 +478,7 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
       name: APP_NAME,
       redirectUris: [
         `${deps.workspaceUrl}/auth/callback`,
-        `${(deps.mcpPublicUrl ?? 'https://bos.localhost').replace(/\/+$/, '')}/mcp/callback`,
+        `${trimTrailingSlashes(deps.mcpPublicUrl ?? 'https://bos.localhost')}/mcp/callback`,
       ],
       postLogoutRedirectUris: [`${deps.workspaceUrl}/`],
     });
@@ -1580,9 +1587,9 @@ export function assertDevTarget(issuer: string, env: NodeJS.ProcessEnv): void {
 }
 
 export async function main(): Promise<void> {
-  const issuer = (process.env['OIDC_ISSUER'] ?? 'https://auth.localhost').replace(/\/+$/, '');
+  const issuer = trimTrailingSlashes(process.env['OIDC_ISSUER'] ?? 'https://auth.localhost');
   // ZITADEL picks the instance from the Host header, so we call it by its public name via Caddy.
-  const apiBase = (process.env['ZITADEL_API_URL'] ?? issuer).replace(/\/+$/, '');
+  const apiBase = trimTrailingSlashes(process.env['ZITADEL_API_URL'] ?? issuer);
   // First, before any file or network access: guard the URL the seed writes to, and the issuer it records.
   assertDevTarget(apiBase, process.env);
   assertDevTarget(issuer, process.env);
@@ -1601,12 +1608,13 @@ export async function main(): Promise<void> {
     '',
   );
   const entryHost = process.env['ENTRY_HOST'] ?? 'bos.localhost';
-  const mcpPublicUrl = (process.env['MCP_PUBLIC_URL']?.trim() || `https://${entryHost}`).replace(
-    /\/+$/,
-    '',
+  const mcpPublicUrl = trimTrailingSlashes(
+    process.env['MCP_PUBLIC_URL']?.trim() || `https://${entryHost}`,
   );
   // No default: without PORTAL_PUBLIC_URL the seed creates no portal app (see PORTAL_APP_NAME).
-  const portalUrl = process.env['PORTAL_PUBLIC_URL']?.replace(/\/+$/, '') || undefined;
+  const portalUrl = process.env['PORTAL_PUBLIC_URL']
+    ? trimTrailingSlashes(process.env['PORTAL_PUBLIC_URL'])
+    : undefined;
   // A dynamic import: neither this file nor bootstrap-prod.ts may load demo/ statically (demo/run.test.ts).
   const demo =
     process.env['BOS_DEMO_SEED'] === '1'
