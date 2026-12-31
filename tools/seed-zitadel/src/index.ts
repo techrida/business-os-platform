@@ -339,6 +339,8 @@ export interface SeedDeps {
   log: (line: string) => void;
   issuer: string;
   workspaceUrl: string;
+  /** Public entry URL (MCP setup hub / callback), e.g. https://bos.localhost. Defaults to https://bos.localhost. */
+  mcpPublicUrl?: string;
   /**
    * Public origin of the customer portal (PORTAL_PUBLIC_URL), without a trailing slash. Unset: no portal
    * app and no `.dev/zitadel-portal.env`, exactly as before the portal app existed.
@@ -467,7 +469,10 @@ export async function runSeed(deps: SeedDeps): Promise<SeedResult> {
   if (!app) {
     app = await api.createOidcApp(projectId, {
       name: APP_NAME,
-      redirectUris: [`${deps.workspaceUrl}/auth/callback`],
+      redirectUris: [
+        `${deps.workspaceUrl}/auth/callback`,
+        `${(deps.mcpPublicUrl ?? 'https://bos.localhost').replace(/\/+$/, '')}/mcp/callback`,
+      ],
       postLogoutRedirectUris: [`${deps.workspaceUrl}/`],
     });
     changed(`created OIDC app "${APP_NAME}"`);
@@ -1595,6 +1600,11 @@ export async function main(): Promise<void> {
     /\/+$/,
     '',
   );
+  const entryHost = process.env['ENTRY_HOST'] ?? 'bos.localhost';
+  const mcpPublicUrl = (process.env['MCP_PUBLIC_URL']?.trim() || `https://${entryHost}`).replace(
+    /\/+$/,
+    '',
+  );
   // No default: without PORTAL_PUBLIC_URL the seed creates no portal app (see PORTAL_APP_NAME).
   const portalUrl = process.env['PORTAL_PUBLIC_URL']?.replace(/\/+$/, '') || undefined;
   // A dynamic import: neither this file nor bootstrap-prod.ts may load demo/ statically (demo/run.test.ts).
@@ -1614,6 +1624,7 @@ export async function main(): Promise<void> {
     log: (line) => console.log(line),
     issuer,
     workspaceUrl,
+    mcpPublicUrl,
     ...(portalUrl ? { portalUrl } : {}),
     webhookUrl: process.env['ZITADEL_WEBHOOK_URL'] ?? DEFAULT_WEBHOOK_URL,
     adminUsername: process.env['ZITADEL_ADMIN_USERNAME'] ?? DEFAULT_ADMIN_USERNAME,

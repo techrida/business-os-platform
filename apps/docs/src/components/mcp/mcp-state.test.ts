@@ -135,6 +135,18 @@ describe('parseCompleteResponse', () => {
     expect(parseCompleteResponse({ mode: 'browser_only' })).toEqual({ mode: 'browser_only' });
   });
 
+  it('parses a consent prompt response', () => {
+    expect(
+      parseCompleteResponse({
+        mode: 'consent_required',
+        consent: { clientName: 'T3 Code', redirectOrigin: 'http://127.0.0.1:43123' },
+      }),
+    ).toEqual({
+      mode: 'consent_required',
+      consent: { clientName: 'T3 Code', redirectOrigin: 'http://127.0.0.1:43123' },
+    });
+  });
+
   it('rejects malformed or unsafe responses', () => {
     expect(parseCompleteResponse(null)).toBeNull();
     expect(parseCompleteResponse({ mode: 'client_callback' })).toBeNull();
@@ -142,5 +154,14 @@ describe('parseCompleteResponse', () => {
       parseCompleteResponse({ mode: 'client_callback', redirectTo: 'javascript:alert(1)' }),
     ).toBeNull();
     expect(parseCompleteResponse({ mode: 'unknown' })).toBeNull();
+    expect(
+      parseCompleteResponse({
+        mode: 'consent_required',
+        consent: { clientName: 'T3', redirectOrigin: 'javascript:alert(1)' },
+      }),
+    ).toBeNull();
+    expect(
+      parseCompleteResponse({ mode: 'consent_required', consent: { clientName: '' } }),
+    ).toBeNull();
   });
 });

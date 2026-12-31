@@ -383,6 +383,9 @@ const apiShape = {
   // The workspace client's id. Part of the shared env contract, and the default for
   // OIDC_ALLOWED_AZP below.
   OIDC_CLIENT_ID: z.string().min(1).optional(),
+  // The workspace client's secret. The Workspace signs users in with it; the API's MCP OAuth bridge
+  // uses the same confidential client for its ZITADEL code exchange and refreshes (client secret basic).
+  OIDC_CLIENT_SECRET: blankAsUnset.pipe(z.string().min(1).optional()),
   // Comma-separated client ids whose tokens the API accepts (the token's `azp`). `aud` alone is
   // not enough: any client can ask ZITADEL to add our project to `aud`. Unset or blank means
   // [OIDC_CLIENT_ID]; with neither, the config is refused.
@@ -398,6 +401,8 @@ const apiShape = {
   ),
   // ZITADEL OIDC client id the MCP OAuth bridge signs users in with. Defaults to OIDC_CLIENT_ID.
   MCP_OIDC_CLIENT_ID: blankAsUnset.pipe(z.string().min(1).optional()),
+  // ZITADEL OIDC client secret the MCP OAuth bridge uses at the token endpoint. Defaults to OIDC_CLIENT_SECRET.
+  MCP_OIDC_CLIENT_SECRET: blankAsUnset.pipe(z.string().min(1).optional()),
   // API-only secrets (the worker neither signs links nor receives the ZITADEL webhook).
   // At least 32 characters when present; blank counts as unset (as in .env.example or compose `${VAR:-}`);
   // required in production (kernelProblems).
@@ -655,6 +660,7 @@ const apiSchema = z
       FIELD_ENC_KEYS: keyring,
       MCP_PUBLIC_URL: cfg.MCP_PUBLIC_URL ?? defaultMcpPublicUrl(cfg),
       MCP_OIDC_CLIENT_ID: cfg.MCP_OIDC_CLIENT_ID ?? cfg.OIDC_CLIENT_ID,
+      MCP_OIDC_CLIENT_SECRET: cfg.MCP_OIDC_CLIENT_SECRET ?? cfg.OIDC_CLIENT_SECRET,
     });
   });
 
@@ -721,10 +727,14 @@ export abstract class AppConfig extends CoreConfig {
   abstract readonly OIDC_ISSUER: string;
   abstract readonly OIDC_AUDIENCE: string;
   abstract readonly OIDC_CLIENT_ID?: string | undefined;
+  /** The workspace OIDC client secret; the API uses it for the MCP OAuth bridge's token exchange. */
+  abstract readonly OIDC_CLIENT_SECRET?: string | undefined;
   /** The public base URL MCP clients use (no trailing slash added here). */
   abstract readonly MCP_PUBLIC_URL: string;
   /** ZITADEL client id for the MCP sign-in flow; defaults to OIDC_CLIENT_ID. */
   abstract readonly MCP_OIDC_CLIENT_ID?: string | undefined;
+  /** ZITADEL client secret for the MCP sign-in flow; defaults to OIDC_CLIENT_SECRET. */
+  abstract readonly MCP_OIDC_CLIENT_SECRET?: string | undefined;
   /** Never empty: the `azp` values the verifier accepts. */
   abstract readonly OIDC_ALLOWED_AZP: readonly string[];
   /** API-only secrets: undefined outside production when unset (see CoreConfig's token). */

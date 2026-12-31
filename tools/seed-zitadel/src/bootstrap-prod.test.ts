@@ -787,6 +787,7 @@ describe('runProdBootstrap', () => {
     expect([...api.apps.keys()].sort()).toEqual([APP_NAME, PORTAL_APP_NAME].sort());
     expect(api.apps.get(APP_NAME)?.redirectUris).toEqual([
       'https://app.bos.techrida.com/auth/callback',
+      'https://bos.techrida.com/mcp/callback',
     ]);
     expect(api.apps.get(PORTAL_APP_NAME)?.redirectUris).toEqual([
       'https://portal.bos.techrida.com/auth/callback',
@@ -1258,6 +1259,7 @@ describe('runProdBootstrap', () => {
     await runProdBootstrap(deps);
     expect(api.apps.get(APP_NAME)?.redirectUris).toEqual([
       'https://app.bos.techrida.com/auth/callback',
+      'https://bos.techrida.com/mcp/callback',
     ]);
   });
 

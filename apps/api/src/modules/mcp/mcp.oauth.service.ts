@@ -17,12 +17,15 @@ export const MCP_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as co
 export const PENDING_SESSION_TTL_SECONDS = 600;
 /** How long a one-time MCP authorization code stays redeemable. */
 export const MCP_CODE_TTL_SECONDS = 300;
+/** How long an MCP refresh handle stays valid. Upstream ZITADEL refresh tokens stay server-side. */
+export const MCP_REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 /** Used when ZITADEL omits expires_in, and the conservative fallback. */
 const DEFAULT_EXPIRES_IN_SECONDS = 3600;
 
 const PENDING_PREFIX = 'pending:';
 const CLIENT_PREFIX = 'client:';
 const CODE_PREFIX = 'code:';
+const REFRESH_PREFIX = 'refresh:';
 
 export type CompletesMode = 'client_callback' | 'browser_only';
 
@@ -44,6 +47,7 @@ export interface RegisteredClientResponse {
 
 interface PendingSession {
   readonly clientId: string;
+  readonly clientName: string;
   readonly redirectUri: string;
   readonly clientState: string;
   readonly codeChallenge: string;
@@ -64,6 +68,11 @@ interface McpAuthCodeGrant {
   readonly idToken?: string | undefined;
 }
 
+interface McpRefreshGrant {
+  readonly clientId: string;
+  readonly upstreamRefreshToken: string;
+}
+
 export interface McpUserInfo {
   readonly sub: string;
   readonly name?: string;
@@ -71,10 +80,16 @@ export interface McpUserInfo {
   readonly preferred_username?: string;
 }
 
+export interface ConsentPrompt {
+  readonly clientName: string;
+  readonly redirectOrigin: string;
+}
+
 export interface CompleteResult {
-  readonly redirectTo: string;
-  readonly mode: CompletesMode;
+  readonly redirectTo?: string;
+  readonly mode: CompletesMode | 'consent_required';
   readonly user?: McpUserInfo;
+  readonly consent?: ConsentPrompt;
 }
 
 export interface TokenResponse {
@@ -110,6 +125,10 @@ const nonEmptyString = (value: unknown, max = 4096): string | undefined => {
 
 const invalidRequest = (description: string): McpOAuthError =>
   new McpOAuthError(400, 'invalid_request', description);
+
+/** application/x-www-form-urlencoded encoding of one value, as RFC 6749 §2.3.1 requires for Basic client auth. */
+const formUrlEncode = (value: string): string =>
+  new URLSearchParams([['value', value]]).toString().slice('value='.length);
 
 /**
  * A redirect URI an MCP client may use: HTTPS anywhere, or HTTP on loopback
@@ -228,6 +247,19 @@ export class McpOAuthService {
     return id;
   }
 
+  private oidcClientSecret(): string | undefined {
+    return this.config.MCP_OIDC_CLIENT_SECRET ?? this.config.OIDC_CLIENT_SECRET;
+  }
+
+  /** ZITADEL scopes the bridge requests: the MCP user scopes plus the project audience and org claims the API verifies. */
+  private upstreamScopes(): string {
+    return [
+      ...MCP_SCOPES,
+      `urn:zitadel:iam:org:project:id:${this.config.OIDC_AUDIENCE}:aud`,
+      'urn:zitadel:iam:user:resourceowner',
+    ].join(' ');
+  }
+
   private isInternalCallback(uri: string): boolean {
     return uri === this.internalCallback;
   }
@@ -312,12 +344,14 @@ export class McpOAuthService {
         query.code_challenge === undefined);
 
     let clientId: string;
+    let clientName: string;
     let redirectUri: string;
     let codeChallenge: string;
     let state: string;
 
     if (isBrowserOnly) {
       clientId = 'browser-only';
+      clientName = 'Business OS MCP setup';
       redirectUri = this.internalCallback;
       codeChallenge = createPkcePair().challenge;
       state = randomToken(16);
@@ -354,6 +388,7 @@ export class McpOAuthService {
       if (parsedState === undefined) throw invalidRequest('state is required');
 
       clientId = parsedClientId;
+      clientName = client.clientName;
       redirectUri = parsedRedirectUri;
       codeChallenge = parsedChallenge;
       state = parsedState;
@@ -364,6 +399,7 @@ export class McpOAuthService {
     const upstreamState = randomToken(32);
     const pending: PendingSession = {
       clientId,
+      clientName,
       redirectUri,
       clientState: state,
       codeChallenge,
@@ -377,14 +413,17 @@ export class McpOAuthService {
     url.searchParams.set('client_id', oidcClientId);
     url.searchParams.set('redirect_uri', this.internalCallback);
     url.searchParams.set('response_type', 'code');
-    url.searchParams.set('scope', MCP_SCOPES.join(' '));
+    url.searchParams.set('scope', this.upstreamScopes());
     url.searchParams.set('code_challenge', upstreamPkce.challenge);
     url.searchParams.set('code_challenge_method', 'S256');
     url.searchParams.set('state', upstreamState);
     return { redirectUrl: url.toString() };
   }
 
-  /** Complete the ZITADEL sign-in, mint a one-time MCP code and build the client redirect. */
+  /**
+   * Complete the ZITADEL sign-in. For a registered MCP client this first returns a consent prompt; the browser page
+   * calls again with approve: true (or false to deny) before any tokens are exchanged or a code is redirected.
+   */
   async complete(input: unknown): Promise<CompleteResult> {
     if (!isRecord(input)) throw invalidRequest('The callback body must be a JSON object');
     const code = nonEmptyString(input.code);
@@ -392,30 +431,50 @@ export class McpOAuthService {
     if (code === undefined || state === undefined) {
       throw invalidRequest('code and state are required');
     }
-    const pending = await this.store.take<PendingSession>(`${PENDING_PREFIX}${state}`);
+    const pendingKey = `${PENDING_PREFIX}${state}`;
+    const pending = await this.store.get<PendingSession>(pendingKey);
     if (pending === undefined) {
       throw new McpOAuthError(400, 'invalid_grant', 'The sign-in session is unknown or expired');
     }
+    if (!this.isInternalCallback(pending.redirectUri)) {
+      if (input.approve === false) {
+        await this.store.take<PendingSession>(pendingKey);
+        throw new McpOAuthError(400, 'access_denied', 'The user denied the connection');
+      }
+      if (input.approve !== true) {
+        return {
+          mode: 'consent_required',
+          consent: {
+            clientName: pending.clientName,
+            redirectOrigin: new URL(pending.redirectUri).origin,
+          },
+        };
+      }
+    }
+    const consumed = await this.store.take<PendingSession>(pendingKey);
+    if (consumed === undefined) {
+      throw new McpOAuthError(400, 'invalid_grant', 'The sign-in session is unknown or expired');
+    }
     const oidcClientId = this.oidcClientId();
-    const token = await this.exchangeZitadelCode(code, pending.upstreamVerifier, oidcClientId);
+    const token = await this.exchangeZitadelCode(code, consumed.upstreamVerifier, oidcClientId);
     const mcpCode = `mcp_${randomToken(32)}`;
     const grant: McpAuthCodeGrant = {
       code: mcpCode,
       accessToken: token.accessToken,
       ...(token.refreshToken === undefined ? {} : { refreshToken: token.refreshToken }),
       expiresIn: token.expiresIn,
-      clientId: pending.clientId,
-      redirectUri: pending.redirectUri,
-      codeChallenge: pending.codeChallenge,
-      clientState: pending.clientState,
+      clientId: consumed.clientId,
+      redirectUri: consumed.redirectUri,
+      codeChallenge: consumed.codeChallenge,
+      clientState: consumed.clientState,
       ...(token.idToken === undefined ? {} : { idToken: token.idToken }),
     };
     await this.store.set(`${CODE_PREFIX}${mcpCode}`, grant, MCP_CODE_TTL_SECONDS);
 
-    const destination = new URL(pending.redirectUri);
+    const destination = new URL(consumed.redirectUri);
     destination.searchParams.set('code', mcpCode);
-    destination.searchParams.set('state', pending.clientState);
-    const mode: CompletesMode = this.isInternalCallback(pending.redirectUri)
+    destination.searchParams.set('state', consumed.clientState);
+    const mode: CompletesMode = this.isInternalCallback(consumed.redirectUri)
       ? 'browser_only'
       : 'client_callback';
     const user = decodeIdTokenUser(token.idToken);
@@ -440,10 +499,9 @@ export class McpOAuthService {
       grant_type: 'authorization_code',
       code,
       redirect_uri: this.internalCallback,
-      client_id: clientId,
       code_verifier: verifier,
     });
-    const json = await this.postToken(form);
+    const json = await this.postToken(form, clientId, this.oidcClientSecret());
     const accessToken = json.access_token;
     if (typeof accessToken !== 'string' || accessToken.length === 0) {
       throw new McpOAuthError(
@@ -462,16 +520,29 @@ export class McpOAuthService {
     };
   }
 
-  private async postToken(form: URLSearchParams): Promise<Record<string, unknown>> {
+  private async postToken(
+    form: URLSearchParams,
+    clientId: string,
+    clientSecret: string | undefined,
+  ): Promise<Record<string, unknown>> {
+    const body = new URLSearchParams(form);
+    const headers: Record<string, string> = {
+      'content-type': 'application/x-www-form-urlencoded',
+      accept: 'application/json',
+    };
+    if (clientSecret === undefined) {
+      body.set('client_id', clientId);
+    } else {
+      // RFC 6749 §2.3.1: form-url-encode the id and secret before HTTP Basic encoding.
+      const credentials = `${formUrlEncode(clientId)}:${formUrlEncode(clientSecret)}`;
+      headers.authorization = `Basic ${Buffer.from(credentials).toString('base64')}`;
+    }
     let response: Response;
     try {
       response = await fetch(`${this.issuer}/oauth/v2/token`, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          accept: 'application/json',
-        },
-        body: form.toString(),
+        headers,
+        body: body.toString(),
       });
     } catch {
       throw new McpOAuthError(502, 'server_error', 'The identity provider could not be reached');
@@ -552,23 +623,58 @@ export class McpOAuthService {
     if (!verifyPkceS256(codeVerifier, grant.codeChallenge)) {
       throw new McpOAuthError(400, 'invalid_grant', 'PKCE verification failed');
     }
-    return {
+    const response: Record<string, unknown> = {
       access_token: grant.accessToken,
       token_type: 'Bearer',
       expires_in: grant.expiresIn,
-      ...(grant.refreshToken === undefined ? {} : { refresh_token: grant.refreshToken }),
     };
+    if (grant.refreshToken !== undefined) {
+      response.refresh_token = await this.issueRefreshHandle(clientId, grant.refreshToken);
+    }
+    return response;
   }
 
+  /** Store the upstream refresh token server-side and give the MCP client an opaque handle bound to its client id. */
+  private async issueRefreshHandle(
+    clientId: string,
+    upstreamRefreshToken: string,
+  ): Promise<string> {
+    const handle = `mcp_r_${randomToken(32)}`;
+    const grant: McpRefreshGrant = { clientId, upstreamRefreshToken };
+    await this.store.set(`${REFRESH_PREFIX}${handle}`, grant, MCP_REFRESH_TTL_SECONDS);
+    return handle;
+  }
+
+  /**
+   * Refresh through a rotating MCP handle. The raw ZITADEL refresh token never leaves the server, and a handle is
+   * single-use and bound to the public client that redeemed the authorization code.
+   */
   private async refreshToken(input: Record<string, unknown>): Promise<Record<string, unknown>> {
     const refreshToken = nonEmptyString(input.refresh_token, 8192);
     if (refreshToken === undefined) throw invalidRequest('refresh_token is required');
+    const clientId = nonEmptyString(input.client_id, 200);
+    if (clientId === undefined) throw invalidRequest('client_id is required');
+    const grant = await this.store.take<McpRefreshGrant>(`${REFRESH_PREFIX}${refreshToken}`);
+    if (grant === undefined || grant.clientId !== clientId) {
+      throw new McpOAuthError(
+        400,
+        'invalid_grant',
+        'The refresh token is unknown, expired or not for this client',
+      );
+    }
     const oidcClientId = this.oidcClientId();
     const form = new URLSearchParams({
       grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-      client_id: oidcClientId,
+      refresh_token: grant.upstreamRefreshToken,
     });
-    return this.postToken(form);
+    const json = await this.postToken(form, oidcClientId, this.oidcClientSecret());
+    const { refresh_token: rotated, ...rest } = json;
+    const nextUpstream =
+      typeof rotated === 'string' && rotated.length > 0 ? rotated : grant.upstreamRefreshToken;
+    return {
+      ...rest,
+      token_type: typeof rest.token_type === 'string' ? rest.token_type : 'Bearer',
+      refresh_token: await this.issueRefreshHandle(clientId, nextUpstream),
+    };
   }
 }

@@ -36,6 +36,7 @@ const config = {
   API_PORT: 3123,
   MCP_PUBLIC_URL: PUBLIC_URL,
   OIDC_ISSUER: ISSUER,
+  OIDC_AUDIENCE: 'project-1',
   OIDC_CLIENT_ID: 'workspace-client',
   MCP_OIDC_CLIENT_ID: OIDC_CLIENT,
 } as unknown as AppConfig;
@@ -231,9 +232,24 @@ describe('MCP HTTP surface', () => {
     expect(upstream.searchParams.get('redirect_uri')).toBe(`${PUBLIC_URL}/mcp/callback`);
     const upstreamState = upstream.searchParams.get('state') ?? '';
 
-    const complete = await http()
+    const tokenCallsBefore = fetchMock.mock.calls.filter(
+      ([url]) => url === `${ISSUER}/oauth/v2/token`,
+    ).length;
+    const consent = await http()
       .post('/v1/mcp/oauth/complete')
       .send({ code: 'zitadel-code', state: upstreamState });
+    expect(consent.status).toBe(200);
+    expect(consent.body).toEqual({
+      mode: 'consent_required',
+      consent: { clientName: 'Integration client', redirectOrigin: 'http://127.0.0.1:7777' },
+    });
+    expect(fetchMock.mock.calls.filter(([url]) => url === `${ISSUER}/oauth/v2/token`).length).toBe(
+      tokenCallsBefore,
+    );
+
+    const complete = await http()
+      .post('/v1/mcp/oauth/complete')
+      .send({ code: 'zitadel-code', state: upstreamState, approve: true });
     expect(complete.status).toBe(200);
     expect(complete.body).toMatchObject({
       mode: 'client_callback',
@@ -252,12 +268,12 @@ describe('MCP HTTP surface', () => {
     });
     expect(token.status).toBe(200);
     expect(token.headers['cache-control']).toBe('no-store');
-    expect(token.body).toEqual({
+    expect(token.body).toMatchObject({
       access_token: 'zitadel-access',
       token_type: 'Bearer',
       expires_in: 3600,
-      refresh_token: 'zitadel-refresh',
     });
+    expect((token.body as { refresh_token?: string }).refresh_token).toMatch(/^mcp_r_/);
 
     const replay = await http().post('/v1/mcp/oauth/token').type('form').send({
       grant_type: 'authorization_code',

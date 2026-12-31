@@ -649,15 +649,23 @@ services:
       ZITADEL_API_URL: https://${AUTH_HOST:-auth.localhost} # through Caddy, trusted via NODE_EXTRA_CA_CERTS
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost} # email links point at /inbox/<id> only
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost} # customer email links point at the portal
+      # MCP public origin and optional dedicated ZITADEL OAuth client (blank means derive/default).
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-https://${ENTRY_HOST:-bos.localhost}}
+      MCP_OIDC_CLIENT_ID: ${MCP_OIDC_CLIENT_ID:-}
+      MCP_OIDC_CLIENT_SECRET: ${MCP_OIDC_CLIENT_SECRET:-}
       # The API renders live document-template previews (C11/C12) through Gotenberg on the internal backend network.
       GOTENBERG_URL: http://gotenberg:3000
     # zitadel.env (OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, org ids) and zitadel-api.env (ZITADEL_PROVISIONER_TOKEN
     # and ZITADEL_ACTIONS_SIGNING_KEY) are the seed output. The token file goes to api and worker only: the web apps
-    # never see it. The root .env is deliberately not passed in: it holds host-side values (127.0.0.1 URLs).
+    # never see it. zitadel-workspace.env carries the workspace OIDC client secret: the workspace signs users in with
+    # it and the API's MCP OAuth bridge uses the same confidential client for its token exchange and refreshes.
+    # The root .env is deliberately not passed in: it holds host-side values (127.0.0.1 URLs).
     env_file:
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-api.env
+        required: false
+      - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel-workspace.env
         required: false
     volumes:
       - *ca-mount
@@ -793,8 +801,8 @@ services:
       BOS_HELP_URL: ${BOS_HELP_URL:-}
       BOS_PRIVACY_URL: ${BOS_PRIVACY_URL:-}
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
-    # zitadel.env (shared ids) and zitadel-workspace.env, the workspace's OIDC client secret, which no other service
-    # reads. The workspace refuses to start without OIDC_CLIENT_SECRET.
+    # zitadel.env (shared ids) and zitadel-workspace.env, the workspace's OIDC client secret, also read by the API's
+    # MCP OAuth bridge. The workspace refuses to start without OIDC_CLIENT_SECRET.
     env_file:
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false

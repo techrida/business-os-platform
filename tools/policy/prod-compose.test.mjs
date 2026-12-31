@@ -1638,7 +1638,7 @@ test(
       assert.equal(result.status, 0, 'docker compose config failed');
       const services = JSON.parse(result.stdout).services;
       const marks = {
-        api: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV'],
+        api: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV', 'BOS_TEST_FROM_WORKSPACE_ENV'],
         worker: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_API_ENV'],
         workspace: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_WORKSPACE_ENV'],
         portal: ['BOS_TEST_FROM_ZITADEL_ENV', 'BOS_TEST_FROM_PORTAL_ENV'],
@@ -1655,10 +1655,13 @@ test(
           );
         }
       }
-      // An OIDC client secret file reaches its own BFF only.
+      // An OIDC client secret file reaches only its own services (the API's MCP OAuth bridge
+      // uses the Workspace client for its token exchange).
       for (const [name, service] of Object.entries(services)) {
         const env = service.environment ?? {};
-        if (name !== 'workspace') assert.equal('BOS_TEST_FROM_WORKSPACE_ENV' in env, false, name);
+        if (name !== 'workspace' && name !== 'api') {
+          assert.equal('BOS_TEST_FROM_WORKSPACE_ENV' in env, false, name);
+        }
         if (name !== 'portal') assert.equal('BOS_TEST_FROM_PORTAL_ENV' in env, false, name);
       }
       for (const name of ['api', 'worker']) {
