@@ -33,6 +33,11 @@ function makeService() {
 const formOf = (body: unknown): URLSearchParams =>
   new URLSearchParams(typeof body === 'string' ? body : '');
 
+function redirectOf(result: { redirectTo?: string }): URL {
+  if (result.redirectTo === undefined) throw new Error('expected a redirectTo value');
+  return new URL(result.redirectTo);
+}
+
 function tokenFetchMock(overrides: Record<string, unknown> = {}) {
   return vi.fn((input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -91,7 +96,7 @@ async function obtainRefreshHandle(service: McpOAuthService) {
     state: upstreamState,
     approve: true,
   });
-  const mcpCode = new URL(completed.redirectTo).searchParams.get('code') ?? '';
+  const mcpCode = redirectOf(completed).searchParams.get('code') ?? '';
   const tokens = await service.token({
     grant_type: 'authorization_code',
     code: mcpCode,
@@ -278,7 +283,7 @@ describe('authorize, complete and token', () => {
       name: 'Ada',
       email: 'ada@example.com',
     });
-    const callback = new URL(completed.redirectTo);
+    const callback = redirectOf(completed);
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT);
     expect(callback.searchParams.get('state')).toBe('client-state');
     const mcpCode = callback.searchParams.get('code');
@@ -330,7 +335,7 @@ describe('authorize, complete and token', () => {
       state: upstreamState,
       approve: true,
     });
-    const mcpCode = new URL(completed.redirectTo).searchParams.get('code') ?? '';
+    const mcpCode = redirectOf(completed).searchParams.get('code') ?? '';
 
     const tokens = await service.token({
       grant_type: 'authorization_code',
@@ -369,7 +374,7 @@ describe('authorize, complete and token', () => {
       state: upstreamState,
       approve: true,
     });
-    const mcpCode = new URL(completed.redirectTo).searchParams.get('code') ?? '';
+    const mcpCode = redirectOf(completed).searchParams.get('code') ?? '';
     const wrongVerifier = createPkcePair().verifier;
     expect(createHash('sha256').update(wrongVerifier).digest('base64url')).not.toBe(challenge);
     await expect(
@@ -434,7 +439,7 @@ describe('authorize, complete and token', () => {
     const upstreamState = new URL(result.redirectUrl).searchParams.get('state');
     const completed = await service.complete({ code: 'c', state: upstreamState });
     expect(completed.mode).toBe('browser_only');
-    expect(completed.redirectTo.startsWith(`${PUBLIC_URL}/mcp/callback?`)).toBe(true);
+    expect(redirectOf(completed).toString().startsWith(`${PUBLIC_URL}/mcp/callback?`)).toBe(true);
   });
 
   it('refreshes through a rotating bound handle and keeps the upstream refresh token server-side', async () => {
