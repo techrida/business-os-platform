@@ -69,7 +69,7 @@ describe('(portal) quotations page', () => {
     expect(m.redirect).not.toHaveBeenCalled();
   });
 
-  it('offers Request a quote and shows the customer quote requests with Requested and Quoted', async () => {
+  it('merges open quote requests into the quotations table with Requested and an Edit link', async () => {
     m.getSession.mockResolvedValue(session('customer'));
     m.listPortalQuotations.mockResolvedValue([]);
     m.listPortalQuoteRequests.mockResolvedValue([
@@ -104,10 +104,20 @@ describe('(portal) quotations page', () => {
     const html = renderToStaticMarkup(await QuotationsPage());
     expect(html).toContain('Request a quote');
     expect(html).toContain('href="/quotations/request"');
-    expect(html).toContain('Quote requests');
+    expect(html).not.toContain('Quote requests');
+    expect(html).not.toContain('No quotations yet');
     expect(html).toContain('RQ-2082/83-00001');
     expect(html).toContain('Requested');
-    expect(html).toContain('RQ-2082/83-00002');
-    expect(html).toContain('Quoted');
+    expect(html).toContain('href="/quotations/request/10000000-0000-4000-8000-000000000001"');
+    expect(html).toContain('Edit');
+    expect(html).not.toContain('RQ-2082/83-00002');
+  });
+
+  it('shows the empty state only when both quotations and quote requests are empty', async () => {
+    m.getSession.mockResolvedValue(session('customer'));
+    m.listPortalQuotations.mockResolvedValue([]);
+    m.listPortalQuoteRequests.mockResolvedValue([]);
+    const html = renderToStaticMarkup(await QuotationsPage());
+    expect(html).toContain('No quotations yet');
   });
 });

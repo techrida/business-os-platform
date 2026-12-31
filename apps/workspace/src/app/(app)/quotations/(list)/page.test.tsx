@@ -20,8 +20,10 @@ const mocks = vi.hoisted(() => ({
   getQuotationsSummary: vi.fn(),
   listCustomers: vi.fn(),
   getOpportunity: vi.fn(),
+  listQuoteRequests: vi.fn(),
 }));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }));
+vi.mock('@/lib/api-quote-requests', () => ({ listQuoteRequests: mocks.listQuoteRequests }));
 vi.mock('@/components/p2/quotations/api', () => ({
   listQuotationsPage: mocks.listQuotationsPage,
   getQuotationsSummary: mocks.getQuotationsSummary,
@@ -117,6 +119,7 @@ beforeEach(() => {
     items: [{ id: CUSTOMER, legalName: 'Himal Traders' }],
     total: null,
   });
+  mocks.listQuoteRequests.mockReset().mockResolvedValue([]);
 });
 
 describe('quotations list', () => {
@@ -363,5 +366,74 @@ describe('quotations list', () => {
     const html = await render();
     expect(html).toContain('The quotations did not load');
     expect(html).toContain('Reload the quotations');
+  });
+
+  it('pins open quote requests at the top of the unified table with the Requested badge', async () => {
+    const request = {
+      id: '10000000-0000-4000-8000-000000000001',
+      requestNumber: 'RQ-2082/83-00001',
+      customerId: CUSTOMER,
+      customerName: 'Himal Traders',
+      status: 'requested',
+      notes: null,
+      currencyCode: 'NPR',
+      convertedQuotationId: null,
+      lineCount: 2,
+      createdAt: '2026-12-29T10:00:00.000Z',
+    };
+    mocks.listQuoteRequests.mockResolvedValue([
+      request,
+      { ...request, id: '10000000-0000-4000-8000-000000000002', status: 'converted' },
+    ]);
+    const html = await render();
+    expect(html).not.toContain('Requested quotes (');
+    expect(html).toContain('RQ-2082/83-00001');
+    expect(html).toContain('2 items');
+    expect(html).toContain('Requested');
+    expect(html).toContain('Create quote');
+    const href = `/quotations/new?quoteRequestId=${request.id}`;
+    expect(html).toContain(`href="${href}"`);
+    expect(html.indexOf('RQ-2082/83-00001')).toBeLessThan(html.indexOf('QT-2082-0001'));
+  });
+
+  it('skips the quotations API when only Requested is selected and still lists the requests', async () => {
+    mocks.listQuoteRequests.mockResolvedValue([
+      {
+        id: '10000000-0000-4000-8000-000000000001',
+        requestNumber: 'RQ-2082/83-00001',
+        customerId: CUSTOMER,
+        customerName: 'Himal Traders',
+        status: 'requested',
+        notes: null,
+        currencyCode: 'NPR',
+        convertedQuotationId: null,
+        lineCount: 1,
+        createdAt: '2026-12-29T10:00:00.000Z',
+      },
+    ]);
+    const html = await render({ status: 'requested' });
+    expect(mocks.listQuotationsPage).not.toHaveBeenCalled();
+    expect(html).toContain('RQ-2082/83-00001');
+    expect(html).toContain('Requested');
+  });
+
+  it('does not show quote requests for an opportunity scope or a status filter without Requested', async () => {
+    mocks.listQuoteRequests.mockResolvedValue([
+      {
+        id: '10000000-0000-4000-8000-000000000001',
+        requestNumber: 'RQ-2082/83-00001',
+        customerId: CUSTOMER,
+        customerName: 'Himal Traders',
+        status: 'requested',
+        notes: null,
+        currencyCode: 'NPR',
+        convertedQuotationId: null,
+        lineCount: 1,
+        createdAt: '2026-12-29T10:00:00.000Z',
+      },
+    ]);
+    expect(await render({ opportunityId: OPP })).not.toContain('RQ-2082/83-00001');
+    expect(await render({ status: 'draft' })).not.toContain('RQ-2082/83-00001');
+    expect(mocks.listQuoteRequests).not.toHaveBeenCalled();
   });
 });

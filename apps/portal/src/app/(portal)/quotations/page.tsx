@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 
 import styles from '@/components/portal/page.module.css';
 import { QuotationList } from '@/components/portal/quotation-list';
-import { QuoteRequestList } from '@/components/portal/quote-request-list';
 import { todayInKathmandu } from '@/components/portal/quotation-status';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -39,33 +38,35 @@ export default async function QuotationsPage() {
     throw err;
   }
 
+  const openRequests = requests.filter((request) => request.status === 'requested');
+  const nothingYet = items.length === 0 && openRequests.length === 0;
+
   return (
     <main className={styles.main}>
       <div className={styles.head}>
         <div className={styles.headRow}>
           <div>
             <h1 className={styles.title}>Your quotations</h1>
-            <p className={styles.lede}>Quotations we have sent you appear here.</p>
+            <p className={styles.lede}>
+              Quotations we have sent you, and the quote requests you have submitted, appear here.
+            </p>
           </div>
           <LinkButton href="/quotations/request" variant="primary">
             Request a quote
           </LinkButton>
         </div>
       </div>
-      {requests.length > 0 ? (
-        <section className={styles.requests} aria-labelledby="quote-requests-heading">
-          <h2 id="quote-requests-heading" className={styles.sectionTitle}>
-            Quote requests
-          </h2>
-          <QuoteRequestList requests={requests} display={display} />
-        </section>
-      ) : null}
-      {items.length === 0 ? (
+      {nothingYet ? (
         <EmptyState title="No quotations yet" icon="file-text">
           When we send you a quotation, it will be listed here for you to review.
         </EmptyState>
       ) : (
-        <QuotationList items={items} today={todayInKathmandu()} display={display} />
+        <QuotationList
+          items={items}
+          today={todayInKathmandu()}
+          display={display}
+          requests={openRequests}
+        />
       )}
     </main>
   );

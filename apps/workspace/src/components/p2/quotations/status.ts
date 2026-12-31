@@ -38,9 +38,14 @@ export function quotationStatusMeta(status: QuotationStatus): QuotationStatusMet
   return META[status];
 }
 
-/** The filter's options, one per status in the contract's order. */
-export const STATUS_FILTER_OPTIONS: readonly { value: QuotationStatus; label: string }[] =
-  QUOTATION_STATUSES.map((value) => ({ value, label: META[value].label }));
+/** The filter's options: the open portal requests first, then one per quotation status in contract order. */
+export const STATUS_FILTER_OPTIONS: readonly {
+  value: QuotationStatus | 'requested';
+  label: string;
+}[] = [
+  { value: 'requested', label: 'Requested' },
+  ...QUOTATION_STATUSES.map((value) => ({ value, label: META[value].label })),
+];
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,7 +60,7 @@ export const QUOTATION_DEFAULT_ROWS = 5;
  * Clear filters leaves it in place.
  */
 export const QUOTATION_LIST_SPEC = {
-  multi: { status: QUOTATION_STATUSES, customerId: GUID },
+  multi: { status: [...QUOTATION_STATUSES, 'requested'], customerId: GUID },
   single: { opportunityId: GUID, sort: QUOTATION_SORT_KEYS, dir: SORT_DIRECTIONS },
   rows: { allowed: QUOTATION_ROW_OPTIONS, default: QUOTATION_DEFAULT_ROWS },
 } as const;

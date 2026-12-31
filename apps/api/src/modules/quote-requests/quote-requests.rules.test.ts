@@ -92,9 +92,10 @@ describe('quote request rules', () => {
     );
   });
 
-  it('maps converted to quoted and requested to requested', () => {
+  it('maps converted to quoted, requested to requested and dismissed to dismissed', () => {
     expect(toPortalStatus('requested')).toBe('requested');
     expect(toPortalStatus('converted')).toBe('quoted');
+    expect(toPortalStatus('dismissed')).toBe('dismissed');
     const request = toPortalQuoteRequest({
       id: '3d000000-0000-4000-8000-000000000001',
       tenantId: '0a000000-0000-4000-8000-000000000001',

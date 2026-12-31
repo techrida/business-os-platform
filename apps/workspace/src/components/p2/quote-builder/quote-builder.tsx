@@ -3,7 +3,7 @@
 import { validateSalesLines } from '@/lib/sales-line-validation';
 import type { SalesLineOptions } from '@bos/contracts';
 import type { TermPreset, TermsDeviation } from '@bos/contracts';
-import { Dec, formatMoney } from '@bos/locale';
+import { Dec } from '@bos/locale';
 import { unstable_rethrow, useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -30,7 +30,12 @@ import { Panel } from '@/components/ui/panel';
 import { toast } from '@/components/ui/toast';
 import { currencyChoices } from '@/lib/enabled-currencies';
 
-import { previewQuoteAction, saveDraftAction, submitQuoteAction } from './actions';
+import {
+  dismissQuoteRequestAction,
+  previewQuoteAction,
+  saveDraftAction,
+  submitQuoteAction,
+} from './actions';
 import { ApprovalPanel, ApprovalSteps } from './approval-panel';
 import type { FailureKind } from './failure';
 import { leaveAction } from './leave-link';
@@ -40,6 +45,7 @@ import {
   billedMilestones,
   currencyChoiceText,
   currencyProblem,
+  moneyOrDash,
   newMilestone,
   plainNumber,
   scheduleMessage,
@@ -537,6 +543,8 @@ export function QuoteBuilder({
   }
 
   const frozenUntyped = target.mode === 'edit' && !lockedType && !classificationEligible;
+  const quoteRequestId =
+    target.mode === 'create' && 'quoteRequestId' in target ? target.quoteRequestId : null;
 
   /** Save and submit refuse the same untyped quotation: one the type can still be set on. */
   function supplyTypeMissing() {
@@ -688,6 +696,29 @@ export function QuoteBuilder({
           status={status}
           actions={
             <>
+              {quoteRequestId !== null ? (
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="secondary" disabled={busy !== null}>
+                      Reject / Cancel request
+                    </Button>
+                  }
+                  title="Reject this quote request?"
+                  description="The request is closed and removed from the quotations list. The customer can no longer edit it."
+                  confirmLabel="Reject / Cancel request"
+                  cancelLabel="Keep editing"
+                  destructive
+                  onConfirm={async () => {
+                    const res = await dismissQuoteRequestAction(quoteRequestId);
+                    if (!res.ok) {
+                      toast.error(res.message, { id: 'quotation-action-error' });
+                      return false;
+                    }
+                    leaving.current = true;
+                    router.push('/quotations');
+                  }}
+                />
+              ) : null}
               {dirty ? (
                 <ConfirmDialog
                   trigger={
@@ -955,7 +986,7 @@ export function QuoteBuilder({
                 error={
                   values.discountMode === 'amount'
                     ? pair.overBase && base !== null
-                      ? `The discount cannot be more than the subtotal of ${formatMoney(base.toFixed(2), values.currency)}.`
+                      ? `The discount cannot be more than the subtotal of ${moneyOrDash(base.toFixed(2), values.currency)}.`
                       : discountError
                     : undefined
                 }

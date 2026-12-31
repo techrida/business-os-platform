@@ -1,5 +1,6 @@
 // Unit tests of the portal and staff quote request services with fake stores: customer isolation, server
 // price snapshots, staff review/dismiss/convert transitions, and the staff/customer door.
+import type { RoleKey } from '@bos/contracts';
 import {
   BadRequestException,
   ConflictException,
@@ -10,7 +11,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
+import type { UserDirectory } from '../../platform/authz/user-directory';
 import type { Db } from '../../platform/db/db.module';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import type { NumberingService } from '../../platform/settings/numbering.service';
 import type { SellableCatalogItem } from '../client-catalog/catalog-items';
 import { PortalQuoteRequestsService } from './portal-quote-requests.service';
@@ -24,6 +27,10 @@ const ORG = '0a000000-0000-4000-8000-000000000002';
 const CUSTOMER = '0a000000-0000-4000-8000-000000000003';
 const OTHER_CUSTOMER = '0a000000-0000-4000-8000-000000000004';
 const USER = '0a000000-0000-4000-8000-000000000009';
+const OWNER = '0a000000-0000-4000-8000-000000000011';
+const SALES = '0a000000-0000-4000-8000-000000000012';
+const MANAGER = '0a000000-0000-4000-8000-000000000013';
+const FOUNDER = '0a000000-0000-4000-8000-000000000014';
 const ITEM_ID = '1b000000-0000-4000-8000-000000000001';
 const HIDDEN_ITEM_ID = '1b000000-0000-4000-8000-000000000002';
 const QUOTATION_ID = '4e000000-0000-4000-8000-000000000001';
@@ -84,6 +91,9 @@ function makeStore() {
     requests: [] as QuoteRequestWithLines[],
     config: { useCustomItems: false, itemIds: [ITEM_ID] },
     quotationCustomers: new Map<string, string | null>([[QUOTATION_ID, CUSTOMER]]),
+    ownerUserId: null as string | null,
+    roleHolders: {} as Partial<Record<RoleKey, string[]>>,
+    rolesGranting: [] as RoleKey[],
     seq: 0,
   };
   const nextId = (prefix: string) => {
@@ -163,6 +173,24 @@ function makeStore() {
     quotationCustomer: vi.fn<QuoteRequestStore['quotationCustomer']>((_tx, _scope, id) =>
       Promise.resolve(state.quotationCustomers.get(id)),
     ),
+    updateRequest: vi.fn<QuoteRequestStore['updateRequest']>((_tx, _scope, id, input) => {
+      const request = state.requests.find((row) => row.id === id);
+      if (request === undefined) throw new Error('missing request');
+      request.notes = input.notes;
+      request.updatedAt = input.now;
+      return Promise.resolve({ ...request });
+    }),
+    deleteLines: vi.fn<QuoteRequestStore['deleteLines']>((_tx, _scope, id) => {
+      const request = state.requests.find((row) => row.id === id);
+      if (request !== undefined) request.lines = [];
+      return Promise.resolve();
+    }),
+    customerOwnerUserId: vi.fn<QuoteRequestStore['customerOwnerUserId']>(() =>
+      Promise.resolve(state.ownerUserId),
+    ),
+    rolesGranting: vi.fn<QuoteRequestStore['rolesGranting']>(() =>
+      Promise.resolve(state.rolesGranting),
+    ),
   };
   return { store, state };
 }
@@ -175,14 +203,51 @@ function portalSetup(principal: Principal = principalOf()) {
     ),
   };
   const audit = { record: vi.fn<AuditService['record']>(() => Promise.resolve()) };
+  const users = {
+    userIdsWithRole: vi.fn((_scope: unknown, role: RoleKey) =>
+      Promise.resolve(state.roleHolders[role] ?? []),
+    ),
+    userIdsWithRoles: vi.fn((_scope: unknown, roles: readonly RoleKey[]) =>
+      Promise.resolve(new Map(roles.map((role) => [role, state.roleHolders[role] ?? []]))),
+    ),
+    emailOf: vi.fn(() => Promise.resolve(null)),
+  } as unknown as UserDirectory;
+  const notify = {
+    notifyUser: vi.fn(() => Promise.resolve()),
+    nudge: vi.fn(() => Promise.resolve()),
+  } as unknown as NotifyService;
   const service = new PortalQuoteRequestsService(
     db,
     store,
     makeCaller(principal),
     numbering as unknown as NumberingService,
     audit as unknown as AuditService,
+    users,
+    notify,
   );
-  return { service, store, state, numbering, audit };
+  return { service, store, state, numbering, audit, users, notify };
+}
+
+const REQUEST_ID = '10000000-0000-4000-8000-000000000001';
+
+function requestRecord(over: Partial<QuoteRequestWithLines> = {}): QuoteRequestWithLines {
+  return {
+    id: REQUEST_ID,
+    tenantId: TENANT,
+    organizationId: ORG,
+    customerId: CUSTOMER,
+    requestNumber: 'RQ-2082/83-00001',
+    status: 'requested',
+    notes: null,
+    currencyCode: 'NPR',
+    convertedQuotationId: null,
+    requestedByUserId: USER,
+    createdAt: new Date('2026-12-29T10:00:00.000Z'),
+    updatedAt: new Date('2026-12-29T10:00:00.000Z'),
+    customerName: 'Acme',
+    lines: [],
+    ...over,
+  };
 }
 
 function staffSetup(principal: Principal = principalOf({ orgKind: 'staff', partyId: null })) {
@@ -325,6 +390,156 @@ describe('PortalQuoteRequestsService', () => {
       ['RQ-1', 'requested'],
       ['RQ-2', 'quoted'],
     ]);
+  });
+
+  it('reads one of the caller own requests and refuses another customer or unknown id', async () => {
+    const { service, state } = portalSetup();
+    state.requests.push(requestRecord());
+    expect(await service.get(REQUEST_ID)).toMatchObject({
+      id: REQUEST_ID,
+      requestNumber: 'RQ-2082/83-00001',
+      status: 'requested',
+    });
+    state.requests.push(
+      requestRecord({ id: '10000000-0000-4000-8000-000000000002', customerId: OTHER_CUSTOMER }),
+    );
+    await expect(service.get('10000000-0000-4000-8000-000000000002')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.get('10000000-0000-4000-8000-000000000099')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('edits an open request with server price snapshots, replacing its lines and notes', async () => {
+    const { service, state, audit } = portalSetup();
+    state.requests.push(
+      requestRecord({
+        lines: [
+          {
+            id: '20000000-0000-4000-8000-000000000001',
+            lineOrder: 1,
+            catalogItemId: ITEM_ID,
+            itemName: 'Steel pipe',
+            quantity: '2',
+            unitPrice: '120.50',
+            notes: null,
+          },
+        ],
+      }),
+    );
+    const updated = await service.update(REQUEST_ID, {
+      notes: '  Updated request  ',
+      lines: [
+        { catalogItemId: ITEM_ID, itemName: 'Whatever', quantity: '3' },
+        { itemName: 'Labour', quantity: '1.5' },
+      ],
+    });
+    expect(updated).toMatchObject({
+      id: REQUEST_ID,
+      status: 'requested',
+      notes: 'Updated request',
+      lines: [
+        { catalogItemId: ITEM_ID, itemName: 'Steel pipe', quantity: '3', unitPrice: '120.50' },
+        { catalogItemId: null, itemName: 'Labour', quantity: '1.5', unitPrice: null },
+      ],
+    });
+    expect(state.requests[0]!.lines).toHaveLength(2);
+    expect(audit.record).toHaveBeenCalledWith(expect.anything(), {
+      action: 'quote_request.updated',
+      entityType: 'quote_requests',
+      entityId: REQUEST_ID,
+      before: { status: 'requested', notes: null },
+      after: { status: 'requested', notes: 'Updated request', lineCount: 2 },
+    });
+  });
+
+  it('refuses to edit a converted, dismissed or another customer request', async () => {
+    const { service, state } = portalSetup();
+    state.requests.push(
+      requestRecord({
+        id: '10000000-0000-4000-8000-000000000001',
+        status: 'converted',
+        convertedQuotationId: QUOTATION_ID,
+      }),
+      requestRecord({ id: '10000000-0000-4000-8000-000000000002', status: 'dismissed' }),
+      requestRecord({
+        id: '10000000-0000-4000-8000-000000000003',
+        customerId: OTHER_CUSTOMER,
+      }),
+    );
+    const body = { lines: [{ itemName: 'Thing', quantity: '1' }] };
+    await expect(service.update('10000000-0000-4000-8000-000000000001', body)).rejects.toThrow(
+      'Only open quote requests can be edited.',
+    );
+    await expect(service.update('10000000-0000-4000-8000-000000000002', body)).rejects.toThrow(
+      'Only open quote requests can be edited.',
+    );
+    await expect(
+      service.update('10000000-0000-4000-8000-000000000003', body),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('notifies the customer owner and active sales staff, not the founder', async () => {
+    const { service, state, notify } = portalSetup();
+    state.ownerUserId = OWNER;
+    state.roleHolders = { sales: [SALES], founder: [FOUNDER], management: [MANAGER] };
+    const created = await service.create({ lines: [{ itemName: 'Thing', quantity: '1' }] });
+    const notifyUser = vi.mocked(notify.notifyUser);
+    expect(notifyUser.mock.calls.map((call) => call[1].userId)).toEqual([OWNER, SALES]);
+    for (const call of notifyUser.mock.calls) {
+      expect(call[1]).toMatchObject({
+        link: `/quotations/new?quoteRequestId=${created.id}`,
+        dedupeKey: `quote_request.created:${created.id}`,
+      });
+    }
+    expect(notifyUser).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ userId: FOUNDER }),
+    );
+    expect(notify.nudge).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to staff whose role grants quotation.draft when there is no owner or sales', async () => {
+    const { service, state, notify } = portalSetup();
+    state.ownerUserId = null;
+    state.roleHolders = { management: [MANAGER], founder: [FOUNDER] };
+    state.rolesGranting = ['sales', 'management', 'founder'];
+    await service.create({ lines: [{ itemName: 'Thing', quantity: '1' }] });
+    const recipients = vi.mocked(notify.notifyUser).mock.calls.map((call) => call[1].userId);
+    expect(recipients).toEqual([MANAGER]);
+    expect(notify.nudge).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to the founder when no owner, sales or other quotation.draft staff exist', async () => {
+    const { service, state, notify } = portalSetup();
+    state.ownerUserId = null;
+    state.roleHolders = { founder: [FOUNDER] };
+    state.rolesGranting = ['sales', 'founder'];
+    await service.create({ lines: [{ itemName: 'Thing', quantity: '1' }] });
+    const recipients = vi.mocked(notify.notifyUser).mock.calls.map((call) => call[1].userId);
+    expect(recipients).toEqual([FOUNDER]);
+    expect(notify.nudge).toHaveBeenCalledOnce();
+  });
+
+  it('notifies staff when an open request is updated', async () => {
+    const { service, state, notify } = portalSetup();
+    state.requests.push(requestRecord());
+    state.ownerUserId = OWNER;
+    state.roleHolders = { sales: [SALES], founder: [FOUNDER] };
+    await service.update(REQUEST_ID, {
+      notes: 'Changed',
+      lines: [{ itemName: 'Thing', quantity: '2' }],
+    });
+    const notifyUser = vi.mocked(notify.notifyUser);
+    expect(notifyUser.mock.calls.map((call) => call[1].userId)).toEqual([OWNER, SALES]);
+    for (const call of notifyUser.mock.calls) {
+      expect(call[1]).toMatchObject({
+        link: `/quotations/new?quoteRequestId=${REQUEST_ID}`,
+      });
+      expect(call[1].dedupeKey).toContain(`quote_request.updated:${REQUEST_ID}:`);
+    }
+    expect(notify.nudge).toHaveBeenCalledOnce();
   });
 });
 

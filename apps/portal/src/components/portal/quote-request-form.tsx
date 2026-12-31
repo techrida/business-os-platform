@@ -4,7 +4,10 @@ import type { PortalDisplay, PortalQuoteRequestCatalogItem } from '@bos/contract
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 
-import { submitQuoteRequestAction } from '@/app/(portal)/quotations/request/actions';
+import {
+  submitQuoteRequestAction,
+  updateQuoteRequestAction,
+} from '@/app/(portal)/quotations/request/actions';
 import { Alert } from '@/components/portal/alert';
 import {
   emptyLine,
@@ -25,20 +28,35 @@ import styles from './quote-request-form.module.css';
 export interface QuoteRequestFormProps {
   catalog: readonly PortalQuoteRequestCatalogItem[];
   display: PortalDisplay;
+  /** When set, edit this open request instead of submitting a new one. */
+  editing?:
+    | {
+        requestId: string;
+        lines: readonly QuoteRequestLineDraft[];
+        notes: string;
+      }
+    | undefined;
 }
 
 /**
- * The portal's request-a-quote form. Each line is a catalogue item (with its read-only rate) or a free-text custom
- * item ("To be quoted"). The portal never sends a rate; the API snapshots catalogue prices and generates no PDF.
+ * The portal's request-a-quote form, also used to edit an open request. Each line is a catalogue item (with its
+ * read-only rate) or a free-text custom item ("To be quoted"). The portal never sends a rate; the API snapshots
+ * catalogue prices and generates no PDF.
  */
-export function QuoteRequestForm({ catalog, display }: QuoteRequestFormProps) {
+export function QuoteRequestForm({ catalog, display, editing }: QuoteRequestFormProps) {
   const router = useRouter();
   const money = displayFormat(display).money;
-  const [lines, setLines] = useState<QuoteRequestLineDraft[]>(() => [emptyLine('line-1')]);
-  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState<QuoteRequestLineDraft[]>(() =>
+    editing !== undefined && editing.lines.length > 0
+      ? editing.lines.map((line) => ({ ...line }))
+      : [emptyLine('line-1')],
+  );
+  const [notes, setNotes] = useState(editing?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const counter = useRef(1);
+  const counter = useRef(
+    editing !== undefined && editing.lines.length > 0 ? editing.lines.length : 1,
+  );
   const currency = catalog[0]?.currencyCode ?? 'NPR';
   const byId = new Map(catalog.map((item) => [item.id, item]));
   const options = catalog.map((item) => ({ id: item.id, label: item.name, detail: item.code }));
@@ -85,7 +103,11 @@ export function QuoteRequestForm({ catalog, display }: QuoteRequestFormProps) {
     }
     setError(null);
     startTransition(async () => {
-      const result = await submitQuoteRequestAction(payloadOf(lines, notes));
+      const payload = payloadOf(lines, notes);
+      const result =
+        editing !== undefined
+          ? await updateQuoteRequestAction(editing.requestId, payload)
+          : await submitQuoteRequestAction(payload);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -207,7 +229,13 @@ export function QuoteRequestForm({ catalog, display }: QuoteRequestFormProps) {
 
       <div className={styles.actions}>
         <Button type="submit" size="medium" disabled={pending}>
-          {pending ? 'Submitting…' : 'Submit quote request'}
+          {pending
+            ? editing !== undefined
+              ? 'Saving…'
+              : 'Submitting…'
+            : editing !== undefined
+              ? 'Save changes'
+              : 'Submit quote request'}
         </Button>
       </div>
     </form>

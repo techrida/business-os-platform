@@ -1,6 +1,12 @@
 // Reads and writes of the quote request tables (0984). Every query runs on the caller's transaction and names
 // tenant_id in its where() (RLS is the outer guard; the filter keeps the rule local too).
-import type { QuoteRequestStatus } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  ROLE_KEYS,
+  type Permission,
+  type QuoteRequestStatus,
+  type RoleKey,
+} from '@bos/contracts';
 import {
   clientCatalogItems,
   clientCatalogSettings,
@@ -79,6 +85,23 @@ export interface QuoteRequestStore {
     convertedQuotationId: string | null,
     now: Date,
   ): Promise<void>;
+  /** Replace the editable fields of an open request. */
+  updateRequest(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+    input: { notes: string | null; now: Date },
+  ): Promise<QuoteRequestRowRecord>;
+  /** Remove every line of a request before the new set is inserted. */
+  deleteLines(tx: DbTransaction, scope: TxScope, quoteRequestId: string): Promise<void>;
+  /** The customer's owner in the acting entity, when set and active; null otherwise. */
+  customerOwnerUserId(
+    tx: DbTransaction,
+    scope: TxScope,
+    customerId: string,
+  ): Promise<string | null>;
+  /** Roles whose base grants in the tenant carry `permission`. */
+  rolesGranting(tx: DbTransaction, scope: TxScope, permission: Permission): Promise<RoleKey[]>;
   /** The customer of a quotation in the acting entity, null when it has none, undefined when not found. */
   quotationCustomer(
     tx: DbTransaction,
@@ -317,6 +340,87 @@ export class DrizzleQuoteRequestStore implements QuoteRequestStore {
           eq(quoteRequests.id, id),
         ),
       );
+  }
+
+  async updateRequest(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+    input: { notes: string | null; now: Date },
+  ): Promise<QuoteRequestRowRecord> {
+    const [row] = await tx
+      .update(quoteRequests)
+      .set({ notes: input.notes, updatedAt: input.now })
+      .where(
+        and(
+          eq(quoteRequests.tenantId, scope.tenantId),
+          eq(quoteRequests.organizationId, scope.organizationId),
+          eq(quoteRequests.id, id),
+        ),
+      )
+      .returning();
+    return row!;
+  }
+
+  async deleteLines(tx: DbTransaction, scope: TxScope, quoteRequestId: string): Promise<void> {
+    await tx
+      .delete(quoteRequestLines)
+      .where(
+        and(
+          eq(quoteRequestLines.tenantId, scope.tenantId),
+          eq(quoteRequestLines.quoteRequestId, quoteRequestId),
+        ),
+      );
+  }
+
+  async customerOwnerUserId(
+    tx: DbTransaction,
+    scope: TxScope,
+    customerId: string,
+  ): Promise<string | null> {
+    const result = await tx.execute<{ userId: string }>(sql`
+      SELECT u.id AS "userId"
+      FROM app.users u
+      WHERE u.tenant_id = ${scope.tenantId}
+        AND u.status = 'active'
+        AND u.id = COALESCE(
+          (SELECT pa.owner_user_id FROM app.party_accounts pa
+            WHERE pa.tenant_id = ${scope.tenantId}
+              AND pa.organization_id = ${scope.organizationId}
+              AND pa.party_id = ${customerId}),
+          (SELECT c.owner_user_id FROM app.customers c
+            WHERE c.tenant_id = ${scope.tenantId}
+              AND c.id = ${customerId})
+        )
+      LIMIT 1
+    `);
+    return result.rows[0]?.userId ?? null;
+  }
+
+  async rolesGranting(
+    tx: DbTransaction,
+    scope: TxScope,
+    permission: Permission,
+  ): Promise<RoleKey[]> {
+    const result = await tx.execute<{ total: number; roles: string[] | null }>(sql`
+      WITH grants AS (
+        SELECT role_key, permission
+        FROM app.role_permissions
+        WHERE tenant_id = ${scope.tenantId}
+      )
+      SELECT (SELECT count(*)::int FROM grants) AS total,
+             COALESCE(array_agg(DISTINCT role_key) FILTER (WHERE permission = ${permission}),
+                      ARRAY[]::text[]) AS roles
+      FROM grants
+    `);
+    const row = result.rows[0];
+    const raw =
+      row !== undefined && row.total > 0
+        ? (row.roles ?? [])
+        : Object.entries(DEFAULT_ROLE_PERMISSIONS)
+            .filter(([, grants]) => grants[permission] !== undefined)
+            .map(([role]) => role);
+    return raw.filter((role): role is RoleKey => (ROLE_KEYS as readonly string[]).includes(role));
   }
 
   async quotationCustomer(

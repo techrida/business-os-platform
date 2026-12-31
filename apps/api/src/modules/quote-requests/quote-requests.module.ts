@@ -2,6 +2,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
+import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { PortalQuoteRequestsController } from './portal-quote-requests.controller';
 import { PortalQuoteRequestsService } from './portal-quote-requests.service';
@@ -11,7 +12,7 @@ import { QUOTE_REQUEST_STORE, DrizzleQuoteRequestStore } from './quote-requests.
 import { StaffQuoteRequestsService } from './staff-quote-requests.service';
 
 @Module({
-  imports: [AuditModule, SettingsModule],
+  imports: [AuditModule, NotifyModule, SettingsModule],
   controllers: [PortalQuoteRequestsController, QuoteRequestsController],
   providers: [
     PortalQuoteRequestsService,

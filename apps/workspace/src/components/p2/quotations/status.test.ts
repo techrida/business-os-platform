@@ -39,8 +39,8 @@ describe('QUOTATION_LIST_SPEC', () => {
     expect(state.multi.status).toEqual(['draft', 'sent']);
   });
 
-  it('keeps a single status and drops values that are not contract statuses', () => {
-    for (const status of QUOTATION_STATUSES) {
+  it('keeps a single status, including requested, and drops values that are not list statuses', () => {
+    for (const status of [...QUOTATION_STATUSES, 'requested']) {
       expect(readList({ status }, QUOTATION_LIST_SPEC).multi.status).toEqual([status]);
     }
     for (const bad of [
@@ -82,7 +82,7 @@ describe('QUOTATION_LIST_SPEC', () => {
 });
 
 describe('STATUS_FILTER_OPTIONS', () => {
-  it('lists every status once, in the contract order', () => {
-    expect(STATUS_FILTER_OPTIONS.map((o) => o.value)).toEqual([...QUOTATION_STATUSES]);
+  it('lists the portal request status first, then every quotation status once in contract order', () => {
+    expect(STATUS_FILTER_OPTIONS.map((o) => o.value)).toEqual(['requested', ...QUOTATION_STATUSES]);
   });
 });
