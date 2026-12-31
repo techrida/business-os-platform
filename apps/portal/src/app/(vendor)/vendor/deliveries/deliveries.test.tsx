@@ -51,7 +51,7 @@ const { default: DeliveriesPage } = await import('./page');
 const { default: NewDeliveryNoticePage } = await import('./new/page');
 const { loadOrderLinesAction, submitDeliveryNoticeAction } = await import('./new/actions');
 const { ApiError } = await import('@/lib/api');
-const { VendorNav } = await import('@/components/vendor/vendor-nav');
+const { visibleVendorLinks } = await import('@/components/vendor/vendor-nav');
 
 const notice = (id: string, status: 'submitted' | 'received', vendorReference: string) => ({
   id,
@@ -68,7 +68,6 @@ const notice = (id: string, status: 'submitted' | 'received', vendorReference: s
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const rows = (html: string) => html.split('<tr>').slice(2);
-const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
 
 beforeEach(() => {
   for (const fn of Object.values(m)) fn.mockReset();
@@ -131,10 +130,9 @@ describe('vendor deliveries pages', () => {
     expect(photoOnly.fieldErrors?.file).toBe('Add the challan as a PDF or a picture.');
     expect(m.submitVendorDeliveryNotice).not.toHaveBeenCalled();
 
-    const nav = renderToStaticMarkup(<VendorNav capability="full" />);
-    const links = hrefs(nav);
+    const links = visibleVendorLinks('full').map((link) => link.href);
     expect(links.indexOf('/vendor/deliveries')).toBe(links.indexOf('/vendor/bills') + 1);
-    expect(hrefs(renderToStaticMarkup(<VendorNav capability="read_only" />))).not.toContain(
+    expect(visibleVendorLinks('read_only').map((link) => link.href)).not.toContain(
       '/vendor/deliveries',
     );
   });

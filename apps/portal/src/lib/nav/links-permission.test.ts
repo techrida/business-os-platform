@@ -4,11 +4,20 @@ import { visiblePortalLinks } from './links';
 
 vi.mock('./commercial', () => ({
   COMMERCIAL_PORTAL_LINKS: [
-    { id: 'commercial.a', label: 'A', href: '/a', owns: ['/a'], order: 60, ready: false },
+    {
+      id: 'commercial.a',
+      label: 'A',
+      href: '/a',
+      icon: 'home',
+      owns: ['/a'],
+      order: 60,
+      ready: false,
+    },
     {
       id: 'commercial.b',
       label: 'B',
       href: '/b',
+      icon: 'home',
       owns: ['/b'],
       order: 15,
       ready: true,

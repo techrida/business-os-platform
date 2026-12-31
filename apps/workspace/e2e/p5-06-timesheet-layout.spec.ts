@@ -16,10 +16,6 @@ test('staff can open My time on desktop and mobile', async ({ browser, baseURL }
       await page.setViewportSize({ width, height: 844 });
       await expect(page.getByRole('heading', { name: 'Timesheets', level: 1 })).toBeVisible();
       await expect(page.getByRole('link', { name: 'My time', exact: true })).toBeInViewport();
-      if (width === 1280)
-        await expect(
-          page.getByRole('link', { name: 'Source code (AGPL-3.0)' }).filter({ visible: true }),
-        ).toHaveAttribute('href', 'https://github.com/techrida/business-os-platform');
       const directory = process.env.BOS_E2E_P5_EVIDENCE_DIR;
       if (directory)
         await page.screenshot({

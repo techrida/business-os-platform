@@ -7,14 +7,12 @@ import { BillView } from './bill-view';
 import { OnboardingView } from './onboarding-view';
 import { PurchaseOrderList } from './po-list';
 import { PurchaseOrderView } from './po-view';
-import { VendorNav } from './vendor-nav';
+import { ownsVendorArea, visibleVendorLinks } from './vendor-nav';
 import { VendorNoAccess } from './vendor-no-access';
 import { VendorNotFound } from './vendor-not-found';
 import { sampleBill, sampleOnboarding, samplePo, samplePoListItem } from './vendor-fixtures';
-import { TopBar } from '../portal/top-bar';
 
-let pathname = '/vendor';
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/vendor' }));
 
 // The real viewer, with the download route it was given written beside it: its Download is a button that fetches
 // (R4c2, TR-Q4), so the route no longer shows as a link.
@@ -304,39 +302,30 @@ describe('VendorNoAccess and VendorNotFound', () => {
   });
 });
 
-describe('VendorNav and TopBar', () => {
+describe('Vendor navigation links', () => {
   it('a vendor who can only onboard sees the onboarding link and nothing else', () => {
-    pathname = '/vendor';
-    const html = renderToStaticMarkup(<VendorNav capability="onboarding_only" />);
-    expect(text(html)).toContain('Home');
-    expect(text(html)).not.toContain('Purchase orders');
-    expect(text(html)).not.toContain('Bills');
-    expect(html).toContain('aria-current="page"');
+    const labels = visibleVendorLinks('onboarding_only').map((link) => link.label);
+    expect(labels).toEqual(['Home']);
   });
 
-  it('an approved or suspended vendor sees orders and bills, and the current area is marked', () => {
-    pathname = '/vendor/purchase-orders/0f8fad5b-d9cb-469f-a165-70867728950e';
+  it('an approved or suspended vendor sees orders and bills', () => {
+    const pathname = '/vendor/purchase-orders/0f8fad5b-d9cb-469f-a165-70867728950e';
     for (const capability of ['full', 'read_only'] as const) {
-      const html = renderToStaticMarkup(<VendorNav capability={capability} />);
-      expect(text(html)).toContain('Purchase orders');
-      expect(text(html)).toContain('Bills');
-      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-      expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>Purchase orders<\/a>/);
+      const links = visibleVendorLinks(capability);
+      const labels = links.map((link) => link.label);
+      expect(labels).toContain('Purchase orders');
+      expect(labels).toContain('Bills');
+      const current = links.filter((link) =>
+        ownsVendorArea(
+          { href: link.href, exact: link.exact ?? false, also: link.owns.slice(1) },
+          pathname,
+        ),
+      );
+      expect(current.map((link) => link.label)).toEqual(['Purchase orders']);
     }
   });
 
   it('a blocked vendor gets no links at all', () => {
-    expect(renderToStaticMarkup(<VendorNav capability="none" />)).toBe('');
-  });
-
-  it('the top bar shows vendor links only for vendors, and customers keep their bar', () => {
-    pathname = '/vendor';
-    const vendor = renderToStaticMarkup(<TopBar kind="vendor" capability="full" />);
-    expect(text(vendor)).toContain('Vendor portal');
-    expect(text(vendor)).toContain('Purchase orders');
-    expect(vendor).toContain('action="/auth/logout"');
-    const customer = renderToStaticMarkup(<TopBar />);
-    expect(text(customer)).toContain('Customer portal');
-    expect(text(customer)).not.toContain('Purchase orders');
+    expect(visibleVendorLinks('none')).toEqual([]);
   });
 });

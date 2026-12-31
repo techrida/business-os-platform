@@ -1,14 +1,12 @@
-'use client';
-
 import type { VendorPortalCapability } from '@bos/contracts';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 
-import styles from './vendor.module.css';
+import type { SidebarLink } from '@/components/shell/nav-link';
+import type { IconName } from '@/components/ui/icon';
 
 interface Area {
   label: string;
   href: string;
+  icon: IconName;
   /** Home owns `/vendor` only; the others own everything under them. */
   exact: boolean;
   /** Pages that write (RFQ answers, bank change): a read-only vendor does not see them. */
@@ -17,15 +15,16 @@ interface Area {
   also?: readonly string[];
 }
 
-const AREAS: readonly Area[] = [
-  { label: 'Home', href: '/vendor', exact: true },
-  { label: 'RFQs', href: '/vendor/rfqs', exact: false, fullOnly: true },
-  { label: 'Purchase orders', href: '/vendor/purchase-orders', exact: false },
-  { label: 'Bills', href: '/vendor/bills', exact: false },
-  { label: 'Deliveries', href: '/vendor/deliveries', exact: false, fullOnly: true },
+export const VENDOR_AREAS: readonly Area[] = [
+  { label: 'Home', href: '/vendor', icon: 'home', exact: true },
+  { label: 'RFQs', href: '/vendor/rfqs', icon: 'file-text', exact: false, fullOnly: true },
+  { label: 'Purchase orders', href: '/vendor/purchase-orders', icon: 'briefcase', exact: false },
+  { label: 'Bills', href: '/vendor/bills', icon: 'receipt', exact: false },
+  { label: 'Deliveries', href: '/vendor/deliveries', icon: 'repeat', exact: false, fullOnly: true },
   {
     label: 'Account',
     href: '/vendor/account',
+    icon: 'building',
     exact: false,
     also: ['/vendor/bank-account', '/vendor/onboarding'],
   },
@@ -43,33 +42,21 @@ export function ownsVendorArea(
 }
 
 /**
- * The vendor links in the top bar, by what the vendor may do. A vendor who can only onboard sees
- * Home and nothing that would answer 403; a read-only one sees the same minus the
- * full-only areas; a blocked one sees no links. A Client Component
- * only to know the current path, for the highlight and `aria-current`.
+ * The vendor sidebar links, by what the vendor may do. A vendor who can only onboard sees Home and
+ * nothing that would answer 403; a read-only one sees the same minus the full-only areas; a
+ * blocked one sees no links.
  */
-export function VendorNav({ capability }: { capability: VendorPortalCapability }) {
-  const pathname = usePathname();
-  if (capability === 'none') return null;
+export function visibleVendorLinks(capability: VendorPortalCapability): readonly SidebarLink[] {
+  if (capability === 'none') return [];
   const areas =
     capability === 'onboarding_only'
-      ? AREAS.slice(0, 1)
-      : AREAS.filter((area) => capability === 'full' || !area.fullOnly);
-  return (
-    <nav className={styles.nav} aria-label="Vendor portal">
-      {areas.map((area) => {
-        const active = ownsVendorArea(area, pathname);
-        return (
-          <Link
-            key={area.href}
-            href={area.href}
-            className={`${styles.link}${active ? ` ${styles.active}` : ''}`}
-            aria-current={active ? 'page' : undefined}
-          >
-            {area.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+      ? VENDOR_AREAS.slice(0, 1)
+      : VENDOR_AREAS.filter((area) => capability === 'full' || !area.fullOnly);
+  return areas.map((area) => ({
+    label: area.label,
+    href: area.href,
+    icon: area.icon,
+    owns: [area.href, ...(area.also ?? [])],
+    ...(area.exact ? { exact: true } : {}),
+  }));
 }

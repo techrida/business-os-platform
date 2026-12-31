@@ -141,6 +141,16 @@ describe('ProfileDialog header', () => {
     expect(dialog().querySelector('[data-testid="security"]')).not.toBeNull();
   });
 
+  it('shows the AGPL source link inside the dialog', async () => {
+    await open();
+    const link = dialog().querySelector(
+      'a[href="https://github.com/techrida/business-os-platform"]',
+    );
+    expect(link?.textContent).toBe('Source code (AGPL-3.0)');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
   it('lets an editable picture change, through the shared upload', async () => {
     await open();
     expect(seen.uploads.at(-1)).toMatchObject({

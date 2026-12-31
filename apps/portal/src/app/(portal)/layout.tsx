@@ -3,11 +3,13 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
-import { PortalFooter } from '@/components/portal/portal-footer';
 import { SessionWatch } from '@/components/portal/session-watch';
-import { TopBar } from '@/components/portal/top-bar';
+import { PortalHeader } from '@/components/shell/portal-header';
+import { PortalSidebar } from '@/components/shell/sidebar';
+import { ShellFrame, ShellMain } from '@/components/shell/shell-state';
 import { TutorialSidebar } from '@/components/tutorial/tutorial-sidebar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
+import { PORTAL_LABEL } from '@/lib/brand';
 import { visiblePortalLinks } from '@/lib/nav/links';
 import { getAccount } from '@/lib/portal-account';
 import { portalGrantCheck } from '@/lib/portal-grants';
@@ -36,9 +38,10 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   ]);
 
   return (
-    <div className={styles.shell}>
+    <ShellFrame>
       <SessionWatch />
-      <TopBar
+      <PortalSidebar
+        kind="customer"
         /* Users needs the role (the user actions still check it) and, when /v1/me sends them, the live grant. */
         links={visiblePortalLinks({
           isAdmin:
@@ -50,13 +53,15 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
       />
-      <div className={styles.contentRow}>
-        <div className={styles.content}>{children}</div>
-        <Suspense fallback={null}>
-          <TutorialSidebar app="portal" />
-        </Suspense>
-      </div>
-      <PortalFooter />
-    </div>
+      <ShellMain>
+        <PortalHeader label={PORTAL_LABEL} />
+        <div className={styles.contentRow}>
+          <div className={styles.content}>{children}</div>
+          <Suspense fallback={null}>
+            <TutorialSidebar app="portal" />
+          </Suspense>
+        </div>
+      </ShellMain>
+    </ShellFrame>
   );
 }

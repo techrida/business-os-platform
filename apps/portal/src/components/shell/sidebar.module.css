@@ -1,0 +1,282 @@
+/* Portal sidebar. 220px wide, 108px as the rail, matching the workspace shell. The sidebar is a
+   size container: when its column is narrow (the rail), the container query at the bottom hides
+   labels, so the toggle and the breakpoints only have to set the column width. */
+
+.sidebar {
+  container: sidebar / inline-size;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  /* Only .nav scrolls, so the brand and the account card stay put. */
+  overflow: hidden;
+  border-right: var(--border-width-thin) solid var(--border-default);
+  background: var(--surface-default);
+}
+
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--bos-header-height);
+  padding: 0 16px 0 20px;
+  border-bottom: var(--border-width-thin) solid var(--border-default);
+}
+
+.nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 12px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
+}
+
+.items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body-small);
+  text-decoration: none;
+}
+
+.icon {
+  flex: none;
+  color: var(--icon-default);
+  /* The Figma icons are drawn with a lighter stroke than the 2px default. */
+  stroke-width: 1.5;
+}
+
+.label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link:hover {
+  background: var(--interactive-hover);
+  color: var(--text-primary);
+}
+
+.link:active {
+  background: var(--interactive-pressed);
+}
+
+/* Current page: pale blue fill and a blue bar on the sidebar's left edge. */
+.active,
+.active:hover {
+  background: var(--interactive-selected);
+}
+
+.active::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  /* The nav pads its rows by 12px, so -12px puts the bar flush on the sidebar's edge. */
+  inset-inline-start: -12px;
+  width: 3px;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--action-primary);
+}
+
+/* Pinned below the scrolling nav. The rule marks where the scroll region ends. */
+.footer {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 12px;
+  border-top: var(--border-width-thin) solid var(--border-default);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-xl);
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+}
+
+.accountButton {
+  width: 100%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.accountButton:hover {
+  background: var(--interactive-hover);
+}
+
+.accountButton:focus-visible {
+  outline: none;
+  box-shadow: var(--bos-focus-shadow);
+}
+
+.accountName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signOutForm {
+  margin: 0;
+}
+
+.signOutButton {
+  width: 100%;
+}
+
+.signOutIcon {
+  flex: none;
+}
+
+.signOutLabel {
+  white-space: nowrap;
+}
+
+/* Collapsed rail: the brand mark is the expand button. Hovering or focusing swaps the star to the
+   open-sidebar icon. */
+.brandButton {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.brandButton:focus-visible {
+  outline: none;
+  box-shadow: var(--bos-focus-shadow);
+}
+
+.brandStar,
+.brandExpand {
+  grid-area: 1 / 1;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.brandStar {
+  fill: currentColor;
+}
+
+.brandExpand {
+  fill: none;
+  opacity: 0;
+  transform: scale(0.5) rotate(-45deg);
+}
+
+.brandButton:hover .brandStar,
+.brandButton:focus-visible .brandStar {
+  opacity: 0;
+  transform: scale(0.5) rotate(45deg);
+}
+
+.brandButton:hover .brandExpand,
+.brandButton:focus-visible .brandExpand {
+  opacity: 1;
+  transform: none;
+}
+
+/* The rail: icons only. Names stay available to assistive technology. */
+@container sidebar (max-width: 160px) {
+  .top {
+    justify-content: center;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .top [data-brand-name],
+  .label,
+  .accountName,
+  .signOutLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .item {
+    justify-content: center;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .account {
+    justify-content: center;
+    padding: 8px 0;
+    border-color: transparent;
+  }
+
+  .signOutButton {
+    width: 36px;
+    padding: 0;
+  }
+}
+
+/* Phones: the sidebar becomes a drawer over the page. Closed, it is hidden so its links cannot
+   be reached with the keyboard. */
+@media (max-width: 767.98px) {
+  .sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 50;
+    width: var(--bos-sidebar-width);
+    visibility: hidden;
+    transform: translateX(-100%);
+    /* Closes in 200ms and opens in 260ms: exits are quicker than entries. */
+    transition:
+      transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      visibility 0s linear 200ms;
+  }
+
+  :global([data-shell-drawer='open']) .sidebar {
+    visibility: visible;
+    transform: none;
+    transition:
+      transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+      visibility 0s;
+  }
+}

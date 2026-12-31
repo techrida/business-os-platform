@@ -49,9 +49,6 @@ test.describe('Company administrator', () => {
       await page.setViewportSize({ width, height: 844 });
       await expect(page.getByRole('heading', { name: 'Company users' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Invite user' })).toBeInViewport();
-      await expect(
-        page.getByRole('contentinfo').getByRole('link', { name: /Source code.*AGPL/ }),
-      ).toBeVisible();
       if (evidence)
         await page.screenshot({
           path: join(evidence, `01-company-users-${width}.png`),

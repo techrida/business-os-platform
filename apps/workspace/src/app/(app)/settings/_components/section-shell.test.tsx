@@ -91,12 +91,21 @@ describe('Settings one-page shell layout', () => {
     );
     expect(layoutHtml).toContain('<nav aria-label="Settings"');
     expect(layoutHtml).not.toContain('views"');
+    expect(layoutHtml).toContain('Source code (AGPL-3.0)');
+    expect(layoutHtml).toContain('href="https://github.com/techrida/business-os-platform"');
+    expect(layoutHtml.indexOf('<footer')).toBeGreaterThan(layoutHtml.indexOf('<p>index</p>'));
 
     const indexHtml = renderToStaticMarkup((await SettingsIndexPage()) as ReactElement);
     expect(indexHtml.match(/<h1\b/g)).toHaveLength(1);
     expect(indexHtml).toMatch(/<h1[^>]*>Settings<\/h1>/);
     expect(indexHtml).toContain('Organisation');
     expect(indexHtml).not.toContain('People and access');
+  });
+
+  it('shows the AGPL source link even when the person has no settings sections', async () => {
+    getMe.mockResolvedValue(live('customer.read'));
+    const html = await renderLayout('/settings/users', ['sales']);
+    expect(html).toContain('Source code (AGPL-3.0)');
   });
 
   it('gates left-hand sections and sub-tabs on live grants, hiding disallowed sections and tabs', async () => {

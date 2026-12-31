@@ -18,9 +18,6 @@ test.describe('Customer project', () => {
   test('the customer sees the milestone and can submit a change request', async ({ page }) => {
     await page.goto(url);
     const main = page.getByRole('main');
-    await expect(
-      page.getByRole('contentinfo').getByRole('link', { name: /Source code.*AGPL/ }),
-    ).toBeVisible();
     await expect(main.locator('header').getByText('In progress', { exact: true })).toBeVisible();
     const hidden = /Internal delivery task|cost rate|budget|margin|cost delta|effort hours/i;
     await expect(main.getByRole('heading', { name: 'Delivery acceptance' })).toBeVisible();

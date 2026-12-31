@@ -1,0 +1,36 @@
+/* Same bar as the workspace header: 65px, bottom border, pale surface, page-margin padding. */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--bos-header-height);
+  padding: 8px var(--margin-page);
+  border-bottom: var(--border-width-thin) solid var(--border-default);
+  background: var(--surface-subtle);
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}

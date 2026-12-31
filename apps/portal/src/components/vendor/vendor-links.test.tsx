@@ -9,7 +9,7 @@ import { Redirect, vendorSession } from '../../app/(vendor)/vendor/_upload/test-
 import { OnboardingView } from './onboarding-view';
 import { PurchaseOrderView } from './po-view';
 import { sampleBill, sampleOnboarding, samplePo } from './vendor-fixtures';
-import { ownsVendorArea, VendorNav } from './vendor-nav';
+import { ownsVendorArea, visibleVendorLinks } from './vendor-nav';
 
 const m = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -45,10 +45,10 @@ const { default: PurchaseOrderPage } =
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
 
-describe('VendorNav links', () => {
+describe('Vendor navigation links', () => {
   it('shows RFQs, Deliveries and Account to a full vendor only', () => {
-    const full = renderToStaticMarkup(<VendorNav capability="full" />);
-    expect(hrefs(full)).toEqual([
+    const full = visibleVendorLinks('full');
+    expect(full.map((link) => link.href)).toEqual([
       '/vendor',
       '/vendor/rfqs',
       '/vendor/purchase-orders',
@@ -56,20 +56,21 @@ describe('VendorNav links', () => {
       '/vendor/deliveries',
       '/vendor/account',
     ]);
-    expect(text(full)).toContain('RFQs');
-    expect(text(full)).toContain('Account');
+    expect(full.map((link) => link.label)).toContain('RFQs');
+    expect(full.map((link) => link.label)).toContain('Account');
+    expect(full.every((link) => link.icon)).toBe(true);
   });
 
   it('keeps read-only vendors on Purchase orders, Bills and Account, without RFQs', () => {
-    const html = renderToStaticMarkup(<VendorNav capability="read_only" />);
-    expect(hrefs(html)).toEqual([
+    const links = visibleVendorLinks('read_only');
+    expect(links.map((link) => link.href)).toEqual([
       '/vendor',
       '/vendor/purchase-orders',
       '/vendor/bills',
       '/vendor/account',
     ]);
-    expect(text(html)).not.toContain('RFQs');
-    expect(text(html)).toContain('Account');
+    expect(links.map((link) => link.label)).not.toContain('RFQs');
+    expect(links.map((link) => link.label)).toContain('Account');
   });
 
   it('Account is current on the bank-account and onboarding pages', () => {
@@ -86,12 +87,11 @@ describe('VendorNav links', () => {
   });
 
   it('shows an onboarding-only vendor the onboarding link alone', () => {
-    const html = renderToStaticMarkup(<VendorNav capability="onboarding_only" />);
-    expect(hrefs(html)).toEqual(['/vendor']);
+    expect(visibleVendorLinks('onboarding_only').map((link) => link.href)).toEqual(['/vendor']);
   });
 
   it('shows a blocked vendor nothing', () => {
-    expect(renderToStaticMarkup(<VendorNav capability="none" />)).toBe('');
+    expect(visibleVendorLinks('none')).toEqual([]);
   });
 });
 

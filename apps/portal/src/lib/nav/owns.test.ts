@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ownsPortalPath } from './top-bar-nav';
+import { ownsPortalPath } from './owns';
 
 const quotations = ['/', '/quotations'];
 

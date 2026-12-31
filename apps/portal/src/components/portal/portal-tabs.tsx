@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { ownsPortalPath } from '@/lib/nav/owns';
+
 import styles from './portal-tabs.module.css';
-import { ownsPortalPath } from './top-bar-nav';
 
 export interface PortalTab {
   label: string;
