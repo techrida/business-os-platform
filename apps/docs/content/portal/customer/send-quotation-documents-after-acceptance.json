@@ -33,7 +33,7 @@
     {
       "id": "open-accepted-quotation",
       "title": "Open the accepted quotation",
-      "summary": "Select Quotations in the top bar and open the quotation marked Accepted.",
+      "summary": "Select Quotations in the sidebar and open the quotation marked Accepted.",
       "uiTargets": ["Quotations", "Accepted"]
     },
     {

@@ -34,7 +34,7 @@
     {
       "id": "open-change-requests",
       "title": "Open the Change requests tab",
-      "summary": "Select Projects in the top bar, open your project, and choose the Change requests tab.",
+      "summary": "Select Projects in the sidebar, open your project, and choose the Change requests tab.",
       "uiTargets": ["Projects", "Change requests"]
     },
     {

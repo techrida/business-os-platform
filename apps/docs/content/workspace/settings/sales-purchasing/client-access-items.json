@@ -1,0 +1,148 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/sales-purchasing/client-access-items",
+    "title": "Client access items",
+    "shortTitle": "Client access items",
+    "description": "Choose which catalogue items each client can see and request in the Customer Portal, using the organisation default or a per-client custom list.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant", "procurement", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/settings/client-access-items",
+    "sidebarPath": "Settings → Sales and purchasing → Client access items",
+    "permissions": ["catalogue.read", "catalogue.write"],
+    "prerequisites": [],
+    "keywords": [
+      "client access items",
+      "portal catalog",
+      "transfer list",
+      "catalogue",
+      "customer portal",
+      "quote request"
+    ],
+    "lastVerified": "2026-12-31",
+    "order": 414,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Choosing portal catalogue items\n\nOpen **Settings → Sales and purchasing → Client access items**. The page description reads **Choose which catalogue items each client can see and request in the customer portal. The organisation default applies to every client that has no custom list.**\n\n### Scope\n\nUse **Apply to** to edit the **Organisation default (all clients)** or pick one client. For a single client, turn on **Use custom list for this client** to give that client its own list; until you do, an info notice explains that the client uses the organisation default.\n\n### Portal catalog transfer list\n\n**Only the items on the Visible side appear in the customer portal and can be requested. Nothing is visible until you pick items.** Move items between **Available** and **Visible**, then select **Save**. The summary shows how many items are visible, for example `4 of 12 items visible`.\n\n### Customer detail link\n\nA customer record shows a **Portal catalog** card with the count of visible items and whether it uses the organisation default or a custom list. Select **Manage portal catalog** to open this page scoped to that client.\n\n### Effect on quote requests\n\nThe visible list controls the Customer Portal **Request a quote** form: customers can only choose those catalogue items, and any custom item they type is sent to your team as **To be quoted**.",
+  "atAGlance": {
+    "where": "Settings → Sales and purchasing → Client access items (/settings/client-access-items) and Customer detail → Portal catalog",
+    "who": "Staff with catalogue.read view the lists; catalogue.write saves changes (Founder, Finance, Accountant, Procurement by default).",
+    "connectsTo": "Item catalogue, Customer detail, Customer Portal Request a quote, and BOS Quotations."
+  },
+  "stateFlow": [
+    {
+      "label": "Organisation default",
+      "tone": "info",
+      "branch": "main",
+      "note": "Every client without a custom list sees this Visible list."
+    },
+    {
+      "label": "Custom client list",
+      "tone": "success",
+      "branch": "main",
+      "note": "Use custom list for this client turned on; only this client uses its own Visible list."
+    },
+    {
+      "label": "Nothing visible",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "A client with no visible items sees no catalogue choices in the portal."
+    }
+  ],
+  "roleMatrix": [
+    {
+      "role": "founder",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Holds every permission."
+    },
+    {
+      "role": "finance",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can change client access lists by default."
+    },
+    {
+      "role": "accountant",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can change client access lists by default."
+    },
+    {
+      "role": "procurement",
+      "view": true,
+      "create": true,
+      "approve": false,
+      "note": "Can change client access lists by default."
+    },
+    {
+      "role": "management",
+      "view": true,
+      "create": false,
+      "approve": false,
+      "note": "Reads the list by default; saving needs catalogue.write."
+    }
+  ],
+  "keyRules": [
+    {
+      "title": "Visible means requestable",
+      "body": "Only items on the Visible side appear in the Customer Portal catalogue and can be requested. Nothing is visible until staff move items across."
+    },
+    {
+      "title": "Org default or one custom list",
+      "body": "Without a custom list, a client follows the organisation default. Turning on Use custom list for this client switches that client to its own saved list."
+    },
+    {
+      "title": "Saving replaces the list",
+      "body": "Select Save to replace the selected scope's list atomically; the toast confirms the saved state."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why can't I save client access items?",
+      "answer": "The page and API need catalogue.write. Ask an administrator to grant it in Settings → Access."
+    },
+    {
+      "question": "Why does my client's custom list have no effect?",
+      "answer": "Check that Use custom list for this client is turned on and saved. Without it, the client uses the organisation default list."
+    },
+    {
+      "question": "Why does the portal show no catalogue items to request?",
+      "answer": "Nothing is visible until staff move items to the Visible side of the relevant scope. Check both the organisation default and the client's custom list."
+    }
+  ],
+  "portalScope": {
+    "canDo": [],
+    "staysInternal": []
+  },
+  "related": [
+    {
+      "slug": "workspace/settings/sales-purchasing/sales-settings-overview",
+      "title": "Sales settings",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Configure sales defaults and quotation behaviour."
+    },
+    {
+      "slug": "workspace/crm/quotations/customer-quote-requests",
+      "title": "Customer quote requests in Quotations",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Review and convert incoming portal quote requests."
+    },
+    {
+      "slug": "portal/customer/quote-requests",
+      "title": "Request a quote and edit quote requests",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See how customers pick from your visible catalogue."
+    }
+  ]
+}

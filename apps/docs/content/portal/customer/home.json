@@ -103,7 +103,7 @@
       "title": "Portal Navigation and Account Menu",
       "type": "portal",
       "estimatedMinutes": 2,
-      "description": "Find every top bar link, profile menu, and install option."
+      "description": "Find every sidebar link, profile menu, and install option."
     }
   ]
 }

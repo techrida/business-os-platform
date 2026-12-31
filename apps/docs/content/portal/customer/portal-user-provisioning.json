@@ -32,7 +32,7 @@
     {
       "id": "company-prepares-access",
       "title": "The company prepares portal access",
-      "summary": "Before the first invitation, the company confirms your company account and its verification. The first invitation is for a portal administrator, and later invitations can be for portal users.",
+      "summary": "The company adds your contact details and invites the first portal administrator. KYB verification is not required to invite you; it is needed only before your company submits invoice payments.",
       "uiTargets": ["Customer Portal"]
     },
     {
@@ -44,7 +44,7 @@
     {
       "id": "open-users",
       "title": "Open Users as the first administrator",
-      "summary": "As the first portal administrator, select Users in the top bar to open Company users.",
+      "summary": "As the first portal administrator, select Users in the sidebar to open Company users.",
       "uiTargets": ["Users", "Company users"]
     },
     {
@@ -79,7 +79,7 @@
   "blockedIssues": [
     {
       "question": "Why is my first invitation blocked?",
-      "answer": "The company may still be completing its checks on your account, or the account owner may need to invite the first administrator. Contact your company contact for the current status."
+      "answer": "The first administrator must be invited by the customer account owner, and the contact must be on the customer record. KYB verification is not required for an invitation; only invoice payment submission waits for KYB approval."
     },
     {
       "question": "Why do I not see Users after signing in?",

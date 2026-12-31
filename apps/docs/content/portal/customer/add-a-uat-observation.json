@@ -27,7 +27,7 @@
     {
       "id": "open-uat-tab",
       "title": "Open Projects and the UAT tab",
-      "summary": "Select Projects in the top bar, open your project, and choose the UAT tab.",
+      "summary": "Select Projects in the sidebar, open your project, and choose the UAT tab.",
       "uiTargets": ["Projects", "UAT"]
     },
     {

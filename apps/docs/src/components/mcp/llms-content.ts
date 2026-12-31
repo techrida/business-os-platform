@@ -128,7 +128,7 @@ Use the remote MCP server URL ${endpoint} with Streamable HTTP and OAuth 2.1 aut
 
 ## Tools
 
-### Curated tools (12)
+### Curated tools (${CURATED_MCP_TOOLS.length})
 
 ${formatToolList(CURATED_MCP_TOOLS)}
 

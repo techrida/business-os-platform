@@ -222,6 +222,29 @@ export const CURATED_TOOLS: readonly McpToolDefinition[] = [
     },
   },
   {
+    name: 'bos_list_quote_requests',
+    description:
+      'List incoming customer quote requests visible to the caller in the acting entity.',
+    inputSchema: noArgsSchema,
+  },
+  {
+    name: 'bos_list_invite_requests',
+    description:
+      'List staff invitation approval requests visible to the caller, optionally filtered by employee, status or limit.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        employeeId: { type: 'string', description: 'Employee UUID.' },
+        status: {
+          type: 'string',
+          enum: ['pending_approval', 'approved_sending', 'sent', 'rejected', 'cancelled'],
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'bos_api_discover',
     description:
       'Discover Business OS API routes and tools by keyword, tag or HTTP method. Searches the published OpenAPI document and a concise built-in route index.',
@@ -235,7 +258,7 @@ export const CURATED_TOOLS: readonly McpToolDefinition[] = [
         tag: {
           type: 'string',
           description:
-            'Optional area tag such as projects, pm, leads, customers, invoices, approvals.',
+            'Optional area tag such as projects, pm, leads, customers, invoices, quotations, portal, admin, approvals.',
         },
         method: { type: 'string', enum: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
@@ -473,6 +496,138 @@ export const BOS_ROUTE_INDEX: readonly BosRouteIndexEntry[] = [
     path: '/v1/invoices/:id/due-date',
     tag: 'invoices',
     summary: 'Change an invoice due date.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/quote-requests',
+    tag: 'quotations',
+    summary: 'List incoming customer quote requests.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/quote-requests/:id',
+    tag: 'quotations',
+    summary: 'Read one customer quote request.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/quote-requests/:id/dismiss',
+    tag: 'quotations',
+    summary: 'Dismiss a customer quote request.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/quote-requests/:id/mark-converted',
+    tag: 'quotations',
+    summary: 'Mark a quote request converted to a quotation.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/portal/quote-requests/catalog',
+    tag: 'portal',
+    summary: 'List catalogue items visible to the customer portal caller.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/portal/quote-requests',
+    tag: 'portal',
+    summary: 'List the customer portal caller’s quote requests.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/portal/quote-requests',
+    tag: 'portal',
+    summary: 'Submit a customer portal quote request.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/portal/quote-requests/:id',
+    tag: 'portal',
+    summary: 'Read one of the customer portal caller’s quote requests.',
+  },
+  {
+    method: 'PATCH',
+    path: '/v1/portal/quote-requests/:id',
+    tag: 'portal',
+    summary: 'Edit an open customer portal quote request.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/settings/client-catalog',
+    tag: 'settings',
+    summary: 'Read the portal catalogue item visibility list.',
+  },
+  {
+    method: 'PUT',
+    path: '/v1/settings/client-catalog',
+    tag: 'settings',
+    summary: 'Replace the portal catalogue item visibility list.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/portal/kyb',
+    tag: 'portal',
+    summary: 'Read the customer portal KYB checklist and documents.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/portal/kyb/documents',
+    tag: 'portal',
+    summary: 'Upload a customer portal KYB document.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/portal/kyb/documents/:documentId/file',
+    tag: 'portal',
+    summary: 'Download a customer portal KYB document file.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/portal/kyb-status',
+    tag: 'portal',
+    summary: 'Check whether the customer portal caller’s KYB case is approved.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/employees/next-number',
+    tag: 'people',
+    summary: 'Preview the next employee number from the numbering pattern.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/admin/users/invite-requests',
+    tag: 'admin',
+    summary: 'List staff invitation approval requests.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/admin/users/invite-requests',
+    tag: 'admin',
+    summary: 'Submit a staff invitation through the approval flow.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/admin/users/invite-requests/:id/approve',
+    tag: 'admin',
+    summary: 'Approve a pending staff invitation request.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/admin/users/invite-requests/:id/reject',
+    tag: 'admin',
+    summary: 'Reject a pending staff invitation request.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/admin/users/invite-requests/:id/cancel',
+    tag: 'admin',
+    summary: 'Cancel a pending staff invitation request.',
+  },
+  {
+    method: 'POST',
+    path: '/v1/admin/users/:id/resend-invite',
+    tag: 'admin',
+    summary: 'Resend an invitation email to an invited staff user.',
   },
 ];
 

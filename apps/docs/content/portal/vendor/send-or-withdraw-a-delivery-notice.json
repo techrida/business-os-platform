@@ -34,7 +34,7 @@
   "steps": [
     {
       "id": "open-deliveries",
-      "title": "Select Deliveries in the top bar",
+      "title": "Select Deliveries in the sidebar",
       "summary": "Open the Deliveries list.",
       "uiTargets": ["Deliveries"]
     },

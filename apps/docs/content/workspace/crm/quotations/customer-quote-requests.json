@@ -1,0 +1,127 @@
+{
+  "frontmatter": {
+    "slug": "workspace/crm/quotations/customer-quote-requests",
+    "title": "Customer quote requests in Quotations",
+    "shortTitle": "Quote requests",
+    "description": "Review Requested quote requests from the customer portal in Quotations, create a quotation from one, or reject and cancel the request.",
+    "type": "overview",
+    "app": "workspace",
+    "module": "crm",
+    "roles": ["sales", "management", "founder"],
+    "estimatedMinutes": 3,
+    "appRoute": "/quotations",
+    "sidebarPath": "CRM → Quotations",
+    "permissions": ["quotation.read", "quotation.draft"],
+    "prerequisites": [
+      "You have quotation.read to see incoming customer quote requests.",
+      "You have quotation.draft to create a quotation from a request or reject and cancel it."
+    ],
+    "keywords": [
+      "quote request",
+      "RFQ",
+      "Requested",
+      "Create quote",
+      "Reject",
+      "Cancel request",
+      "customer portal"
+    ],
+    "lastVerified": "2026-12-31",
+    "order": 46,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Requested rows in Quotations\n\nQuote requests submitted from the Customer Portal appear in **CRM → Quotations** with the same **Requested** status used in the portal. The list puts open requests first in the Requested status filter. Each row shows the request number and item count, the customer, a **Requested** badge, the date submitted, and a **Create quote** action.\n\n### Create a quotation from a request\n\nSelect **Create quote** (or the request number) to open `/quotations/new?quoteRequestId=<id>`. The builder is titled **New quotation** and its description says **From quote request {number}. Saving the draft marks the request converted.** The customer, customer lines and quantities are prefilled from the request; catalogue-backed lines use the item's current price, rate, tax code, and unit details where available, and the request's custom items keep **To be quoted** until you enter rates and save the draft.\n\nSaving the draft creates the quotation and marks the request **converted**, so it no longer appears as a Requested row. The customer can edit the request only while it is Requested, so once it is converted the portal shows it read-only as **Quoted**.\n\n### Reject or cancel a request\n\nWhile you are building a quotation from a request, the header offers **Reject / Cancel request**. The confirmation asks **Reject this quote request?** and explains that the request is closed and removed from the quotations list and the customer can no longer edit it. Confirming closes the request as **dismissed** and returns you to **Quotations**.\n\n### Staff notifications\n\nWhen a customer submits or edits a quote request, the API notifies the customer's owner and active Sales staff. If neither exists, it notifies active staff whose role grants `quotation.draft` (excluding Founders and portal roles), and if that set is empty it notifies active Founders. The notification links straight to the quote builder for that request.",
+  "atAGlance": {
+    "where": "CRM → Quotations (Requested rows) and /quotations/new?quoteRequestId=<id>",
+    "who": "Sales, Management, and Founders with quotation.read; creating or rejecting needs quotation.draft.",
+    "connectsTo": "Customer Portal Quotations, quotation drafts, and the customer's visible catalogue items."
+  },
+  "stateFlow": [
+    {
+      "label": "Requested",
+      "tone": "info",
+      "branch": "main",
+      "note": "Submitted by the customer and still editable in the portal."
+    },
+    {
+      "label": "Converted",
+      "tone": "success",
+      "branch": "main",
+      "note": "A quotation draft was saved from the request; the portal shows it as Quoted."
+    },
+    {
+      "label": "Dismissed",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Reject / Cancel request closed it; removed from the BOS list and the customer can no longer edit it."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "One unified Requested status",
+      "body": "Customer Portal quote requests appear in BOS Quotations with a Requested badge, so staff do not need a separate screen to review them."
+    },
+    {
+      "title": "Saving the draft converts the request",
+      "body": "Opening Create quote pre-fills the builder from the request. Saving the quotation draft marks the request converted; no extra convert step is needed."
+    },
+    {
+      "title": "Reject / Cancel closes the request",
+      "body": "Reject / Cancel request inside the quote builder closes the request and returns to Quotations. The customer can no longer edit it and the portal hides it from the list."
+    },
+    {
+      "title": "The portal never sends a price",
+      "body": "Catalogue items show the server's catalogue rate to the customer and are snapshotted on save; custom items arrive with no rate for staff to price."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why can't I create a quote from a request?",
+      "answer": "Creating a quote from a request needs quotation.draft. Ask an administrator to grant it if you should be able to prepare quotations."
+    },
+    {
+      "question": "Why did a Requested row disappear?",
+      "answer": "The request was either converted by saving a quotation draft or dismissed with Reject / Cancel request. Open the quotation list to find the new quotation if it was converted."
+    },
+    {
+      "question": "Why does a request say This quote request is no longer open?",
+      "answer": "Someone already converted or dismissed the request. Return to Quotations to see the current list."
+    }
+  ],
+  "portalScope": {
+    "canDo": [],
+    "staysInternal": []
+  },
+  "related": [
+    {
+      "slug": "workspace/crm/quotations",
+      "title": "Quotations overview",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "See the quotation lifecycle, approval bands, and totals rules."
+    },
+    {
+      "slug": "workspace/crm/quotations/create-and-save-a-quotation-draft",
+      "title": "How to complete and save a quotation draft",
+      "type": "how-to",
+      "estimatedMinutes": 4,
+      "description": "Save a draft after checking dates, currency, and lines."
+    },
+    {
+      "slug": "workspace/settings/sales-purchasing/client-access-items",
+      "title": "Client access items",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Choose the catalogue items each client can see and request."
+    },
+    {
+      "slug": "portal/customer/quote-requests",
+      "title": "Request a quote and edit quote requests",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "See what the customer submits and edits in the portal."
+    }
+  ]
+}

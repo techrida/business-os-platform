@@ -29,17 +29,20 @@ describe('GET /mcp/llms.txt', () => {
     expect(body).toContain('https://bos.techrida.com/mcp/llms.txt');
   });
 
-  it('lists all 12 curated tools and both universal OpenAPI tools', async () => {
+  it('lists all 14 curated tools and both universal OpenAPI tools', async () => {
     delete process.env.DOCS_PUBLIC_URL;
     const response = getMcpLlms(new Request('https://bos.techrida.com/mcp/llms.txt'));
     const body = await response.text();
 
-    expect(CURATED_MCP_TOOLS).toHaveLength(12);
+    expect(CURATED_MCP_TOOLS).toHaveLength(14);
     expect(UNIVERSAL_MCP_TOOLS).toHaveLength(2);
     for (const tool of [...CURATED_MCP_TOOLS, ...UNIVERSAL_MCP_TOOLS]) {
       expect(body).toContain(`- ${tool.name}:`);
     }
+    expect(body).toContain('Curated tools (14)');
     expect(body).toContain('bos_whoami');
+    expect(body).toContain('bos_list_quote_requests');
+    expect(body).toContain('bos_list_invite_requests');
     expect(body).toContain('bos_api_discover');
     expect(body).toContain('bos_api_request');
     expect(body).toContain('confirm: true');

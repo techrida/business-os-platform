@@ -29,6 +29,7 @@ Follow [Getting started](docs/getting-started.md) to install Node.js 24, pnpm 11
 - **Database tenancy and audit**: New business tables in schema `app` must include `tenant_id` (and `organization_id` for entity-owned tables) and attach the `audit_capture` trigger. Verify both with `pnpm --filter @bos/db check-tenancy` and `pnpm --filter @bos/db check-audit`.
 - **Container images**: Pin every `image:` in Docker Compose files and every `FROM` in Dockerfiles by `@sha256` digest. CI verifies this with `node infra/scripts/check-image-pins.mjs`.
 - **Development-only tools**: Keep testing controls and debug helpers out of production builds. Production exclusion is checked automatically in `tools/gate.sh` and CI.
+- **Documentation**: When you add or change user flows or API endpoints, update `docs/` (including regenerating `docs/openapi.json` with `pnpm --filter @bos/contracts build && node tools/openapi/build.mjs` when public API routes change), the in-app help under `apps/docs/content/`, and the MCP tools and route index in `apps/api/src/modules/mcp/`.
 
 ## Running the local gate
 

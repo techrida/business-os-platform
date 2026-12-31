@@ -35,7 +35,7 @@
     {
       "id": "open-statement",
       "title": "Open Billing → Statement",
-      "summary": "In the top bar select Billing, then select Statement in the Billing tab bar. The page shows From and To date fields and Download statement.",
+      "summary": "In the sidebar select Billing, then select Statement in the Billing tab bar. The page shows From and To date fields and Download statement.",
       "uiTargets": ["Billing", "Statement", "From", "To", "Download statement"],
       "shot": {
         "id": "open-statement",

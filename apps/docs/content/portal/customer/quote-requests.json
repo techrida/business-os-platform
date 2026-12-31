@@ -1,0 +1,159 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/quote-requests",
+    "title": "Request a Quote and Edit Quote Requests",
+    "shortTitle": "Request a quote",
+    "description": "Request a quote from catalogue items your company can see or your own custom items, and edit the request while it is Requested.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin", "customer_user"],
+    "estimatedMinutes": 3,
+    "appRoute": "/quotations/request",
+    "sidebarPath": "Quotations -> Request a quote",
+    "permissions": [],
+    "prerequisites": [
+      "You are signed in to the Customer Portal.",
+      "Your account can submit or edit quote requests."
+    ],
+    "keywords": [
+      "request a quote",
+      "quote request",
+      "RFQ",
+      "Requested",
+      "edit quote request",
+      "catalogue",
+      "To be quoted"
+    ],
+    "lastVerified": "2026-12-31",
+    "order": 35,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## Requesting a quote\n\nOpen **Quotations** in the sidebar and select **Request a quote**. The form lists the catalogue items your company is allowed to request. In each **Item** row, choose a catalogue item or type your own item:\n\n- A catalogue item shows its **Rate** from the catalogue and a **Line total** based on your quantity.\n- An item of your own shows **To be quoted** for its rate and line total, and our team will price it when preparing your quotation.\n\nSet the **Quantity**, select **Add another item** for more rows, or **Remove** a row (at least one item is required). Optionally add **Notes** up to 4,000 characters. **Estimated total** sums the priced lines in NPR; items marked **To be quoted** add nothing. Select **Submit quote request**.\n\n### Requested rows and editing\n\nThe **Your quotations** table puts your open quote requests at the top with a **Requested** badge, the request number, item count, date submitted, and an **Edit** action. Select the request number or **Edit** to open **Edit quote request** while the status is Requested. Change the items, quantities, or notes, then select **Save changes**. Our team sees the updated request before preparing your quotation.\n\nOnce our team turns the request into a quotation, the request shows as a quotation in the list and can no longer be edited. If our team closes the request, the edit page shows a notice explaining that it can no longer be edited. Quote requests never have a PDF copy; a quotation PDF appears only after our team sends the quotation.",
+  "atAGlance": {
+    "where": "Customer Portal -> Quotations -> Request a quote",
+    "who": "Any signed-in customer portal user whose account can submit quote requests.",
+    "connectsTo": "Quotations, the catalogue items your company can see, and the company team preparing your quotation."
+  },
+  "stateFlow": [
+    {
+      "label": "Requested",
+      "tone": "info",
+      "branch": "main",
+      "note": "Submitted and open; you can edit items, quantities, or notes."
+    },
+    {
+      "label": "Quoted",
+      "tone": "success",
+      "branch": "main",
+      "note": "Our team turned the request into a quotation; the request is read-only."
+    },
+    {
+      "label": "Closed",
+      "tone": "neutral",
+      "branch": "exception",
+      "note": "Our team dismissed the request; it can no longer be edited and leaves the portal list."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Catalogue and custom items",
+      "body": "Catalogue items show a server rate and line total. Custom items show To be quoted and add nothing to the estimated total until our team prepares a quotation."
+    },
+    {
+      "title": "Edit only while Requested",
+      "body": "A quote request can be edited while it is Requested. Once converted or closed, the edit page is read-only or shows a notice."
+    },
+    {
+      "title": "No PDF for a quote request",
+      "body": "Quote requests do not generate a PDF. The PDF belongs to the quotation our team prepares and sends."
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-request-form",
+      "title": "Select Request a quote",
+      "summary": "Open Quotations from the sidebar and select Request a quote.",
+      "uiTargets": ["Quotations", "Request a quote"]
+    },
+    {
+      "id": "add-items",
+      "title": "Choose catalogue items or type your own",
+      "summary": "Pick an Item from the catalogue or type a custom item. Enter a Quantity above zero; select Add another item for more rows or Remove to drop one.",
+      "uiTargets": ["Item", "Quantity", "Add another item", "Remove"]
+    },
+    {
+      "id": "review-total-and-submit",
+      "title": "Optionally add Notes and submit",
+      "summary": "Check the Rate and Line total shown for each priced item and the Estimated total. Optionally enter Notes, then select Submit quote request.",
+      "uiTargets": ["Rate", "Line total", "Estimated total", "Notes", "Submit quote request"]
+    },
+    {
+      "id": "edit-while-requested",
+      "title": "Edit a Requested quote request",
+      "summary": "In Your quotations select the request number or Edit. Change the items, quantities, or notes and select Save changes. This works only while the request shows Requested.",
+      "uiTargets": ["Requested", "Edit", "Save changes"]
+    }
+  ],
+  "outcome": {
+    "stateChange": "New quote request: Requested; edit while Requested updates the same request",
+    "toastCopy": "Quote request submitted. / Quote request updated.",
+    "redirectPath": "/quotations",
+    "downstreamEffects": [
+      "The request appears at the top of Your quotations with a Requested badge.",
+      "Our team is notified and prepares a quotation from the request.",
+      "Once converted to a quotation, the request becomes read-only and the quotation appears in Your quotations."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is Request a quote missing or the form closed?",
+      "answer": "Your account can view quotations but cannot submit quote requests. Ask your company's portal administrator if you need access."
+    },
+    {
+      "question": "Why is a catalogue item missing from my Item list?",
+      "answer": "Only items the company has made visible to your client appear in the catalogue. Ask your company contact to add the item under Client access items."
+    },
+    {
+      "question": "Why can I no longer edit my quote request?",
+      "answer": "The request is no longer Requested. It was either turned into a quotation or closed by our team."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "Request a quote with visible catalogue items or your own custom items.",
+      "See item rates from the catalogue and an estimated total for priced lines.",
+      "Add optional notes and submit the request.",
+      "Edit items, quantities, or notes while the request is Requested."
+    ],
+    "staysInternal": [
+      "How our team prepares and prices the quotation.",
+      "Internal review notes and approval steps behind the quotation."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/quotations",
+      "title": "Your Quotations",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Review every quotation sent to your company and its status."
+    },
+    {
+      "slug": "portal/customer/quotations-detail",
+      "title": "Quotation Detail and Response Panel",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Understand the quotation page and how to respond."
+    },
+    {
+      "slug": "portal/customer/navigation-profile",
+      "title": "Portal Navigation and Account Menu",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find your way around the portal sidebar and profile."
+    }
+  ]
+}

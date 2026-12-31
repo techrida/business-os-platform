@@ -27,8 +27,8 @@
   "steps": [
     {
       "id": "open-rfqs",
-      "title": "Select RFQs in the top bar",
-      "summary": "Open Requests for quotation from the top bar.",
+      "title": "Select RFQs in the sidebar",
+      "summary": "Open Requests for quotation from the sidebar.",
       "uiTargets": ["RFQs"]
     },
     {

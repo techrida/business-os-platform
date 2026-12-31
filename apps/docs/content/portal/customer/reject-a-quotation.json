@@ -27,7 +27,7 @@
     {
       "id": "open-quotation",
       "title": "Open the quotation you want to decline",
-      "summary": "Select Quotations in the top bar and open the quotation awaiting your response.",
+      "summary": "Select Quotations in the sidebar and open the quotation awaiting your response.",
       "uiTargets": ["Quotations"]
     },
     {

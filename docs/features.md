@@ -48,6 +48,21 @@ Thirteen built-in roles are seeded by default and can be adjusted in **Settings 
 - Track onboarding compliance cases across `draft`, `submitted`, `approved`, `rejected`, and `expired` states.
 - Review required checklist documents (such as registration certificate, PAN/VAT certificate, authorized signatory ID, and address proof) with per-item statuses (`missing`, `provided`, `accepted`, `rejected`).
 - Enforce separation of duties so the person who prepared a vendor case does not decide its approval.
+- Customers can be invited to the Customer Portal before KYB verification; only invoice payment submission is blocked until the customer's KYB case is approved (`kyb_not_verified`).
+- Company portal administrators can upload or replace KYB documents from the admin-only **KYB** tab in the Customer Portal; replacing a document on an approved case resets the case to **Under review** for re-verification.
+
+### Client access items
+
+- Choose which catalogue items each client sees and can request in the Customer Portal from **Settings > Sales and purchasing > Client access items**, or from the **Portal catalog** card on a customer record.
+- Set an organisation-wide default list, or turn on **Use custom list for this client** and move items between the **Available** and **Visible** sides of the transfer list for one client.
+- Only items on the Visible side appear in the Customer Portal quote request form; a client without a custom list follows the organisation default.
+
+### Quote requests (customer RFQs)
+
+- Customers submit **Request a quote** from Customer Portal **Quotations**: they pick visible catalogue items (priced from the server's catalogue rate) or add custom items that show **To be quoted**, with quantities and notes. Quote requests do not generate a PDF.
+- Quote requests share the **Requested** status in Workspace **CRM > Quotations** and Customer Portal **Quotations**. Staff with `quotation.read` see incoming requests; staff with `quotation.draft` use **Create quote** to open the quote builder prefilled from the request, or **Reject / Cancel request** to close it.
+- Saving a draft quotation from a quote request marks the request converted. Customers can edit a request only while it is **Requested**; after conversion or dismissal the portal shows it read-only, and dismissed requests leave the portal list.
+- A submitted or edited quote request notifies the customer's owner and active Sales staff, falling back to staff whose role grants `quotation.draft`, then to active Founders when none of those exist.
 
 ### Quotations
 
@@ -135,6 +150,17 @@ Thirteen built-in roles are seeded by default and can be adjusted in **Settings 
 - Manage permissions in **Settings > Access** across four views: **By area**, **By role**, **Check a person** (inspect effective reach and why an assignment is allowed or denied), and **History**.
 - Enforce assignment rules automatically so staff cannot assign work upward or across departments unless a configured handover rule allows it.
 
+### Users, invitations, and approvals
+
+- Invite staff from **Settings > Organisation > Users** with an optional Department and Level; placing a person or granting roles needs `admin.roles.write`.
+- Resend the invitation email for an **Invited** user from the row action on `/settings/users` or the **Resend invite** button in the header of an employee record at `/people/[id]`.
+- On **Add employee** (`/people/new`), ticking **Invite to Business OS** creates the employee and requests a login in one flow. If the requested roles exceed the caller's live grants (or the caller lacks `admin.roles.write`, or requests Founder without being a Founder), the invite is queued as `pending_approval`; an eligible approver (an active Founder, or active staff holding `admin.users.invite` and `admin.roles.write` with a superset of the requested grants) decides it from the **Pending invite approvals** panel on `/settings/users`. Otherwise the invitation email is sent immediately.
+- Every invite-request decision is audited, and the requester cannot approve their own request.
+
+### List table sorting
+
+- Main Workspace list tables — Quotations, Customers, Invoices, Sales Orders, Leads, Opportunities, and Projects — support accessible ascending/descending column sorting. Each sortable header exposes `aria-sort`, toggles ascending → descending → ascending via `?sort=<key>&dir=<asc|desc>`, preserves other filters, and resets pagination to the first page.
+
 ### Approval engine and memos
 
 - Manage versioned approval workflow definitions in **Settings > Workflows** with two-person draft-and-publish governance (the editor who saves a draft cannot publish it).
@@ -160,19 +186,28 @@ Configure organization behavior under **Settings** with every change recorded in
 
 - **Company**: Company profile and logo, quotation document templates, South Asian or international number and date formats, and saved rich-text terms.
 - **Organisation**: Users and invitations, departments, access policies, approval workflows, and email delivery logs.
-- **Finance**: Currencies and FX rates, tax and TDS codes, document numbering series, and company bank and expense accounts.
-- **Sales and purchasing**: Credit, delivery-hold, and procurement tolerance settings.
+- **Finance**: Currencies and FX rates, tax and TDS codes, document numbering series (including the `numbering.employee_pattern` employee numbering pattern, default `E-{SEQ:4}`, with non-fiscal-year auto-increment and editable pre-fill on `/people/new`), and company bank and expense accounts.
+- **Sales and purchasing**: Credit, delivery-hold, procurement tolerance settings, and **Client access items** for each client's portal catalogue.
 
 ## Customer and vendor portal
 
 A dedicated Next.js application (`apps/portal`) isolates external users from internal staff screens, internal notes, and cost margins.
 
+### Navigation, layout, and sign-in
+
+- Both portals use a collapsible, Workspace-consistent sidebar: expanded on wide screens, a compact icon rail at medium widths, and a drawer from the header menu button on phones. A collapse toggle sits beside the brand; when collapsed to the rail, the brand mark itself expands the sidebar on hover or focus.
+- The slim top header holds the portal label, the mobile menu button, and **Install Business OS** when available. The account card in the sidebar footer opens **Your profile**; **Sign out** sits beside it.
+- **Source code (AGPL-3.0)** is no longer in a global portal footer; the link lives inside **Your profile** in the portal and in Workspace **Settings**.
+- Portal organisations pin a login policy with no mandatory second factor: customers and vendors can sign in with a password, and passkeys/security keys stay available as an optional, skippable method. Staff MFA policy is unchanged.
+
 ### Customer portal (`/`)
 
 - Review sent quotations, inspect PDFs, and accept or reject quotations with uploaded acceptance evidence.
+- Submit **Request a quote** from **Quotations** and edit the request while it is **Requested** (see Quote requests above).
 - Track sales-order billing milestones.
 - View issued invoices, download tax invoice PDFs, and see settlement status.
-- Upload payment proofs and track verification status.
+- Upload payment proofs and track verification status. Until the company's KYB case is approved, **Submit a payment** is unavailable and the portal explains that KYB verification must be completed; other customer portal features remain available.
+- Company portal administrators get an admin-only **KYB** sidebar tab to review the checklist and upload or replace KYB documents.
 
 ### Vendor portal (`/vendor`)
 

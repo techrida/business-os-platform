@@ -3,7 +3,7 @@
     "slug": "workspace/settings/finance/numbering-overview",
     "title": "Document numbering",
     "shortTitle": "Document numbering",
-    "description": "Understand how the system hands out document numbers from one counter per document kind and fiscal year, and set the memo number prefix.",
+    "description": "Understand how the system hands out document numbers from one counter per document kind and fiscal year, set the memo prefix, and set the employee numbering pattern.",
     "type": "overview",
     "app": "workspace",
     "module": "settings",
@@ -16,6 +16,8 @@
     "keywords": [
       "document numbering",
       "memo number prefix",
+      "employee numbering pattern",
+      "E-{SEQ:4}",
       "counters",
       "fiscal year",
       "BS",
@@ -85,6 +87,10 @@
       "body": "The Memos card has one field, Memo number prefix (kind prefix). It accepts uppercase characters, up to 10, with the hint \"Two to ten capitals or digits, as in MEMO-2082/83-00001.\""
     },
     {
+      "title": "Employee numbering pattern",
+      "body": "The Employees card has one field, Employee numbering pattern (setting numbering.employee_pattern). Its default is E-{SEQ:4}; the help reads \"Static text with {SEQ:N} (N from 1 to 8) for the running number, and optionally {FY} for the fiscal year, as in E-{SEQ:4}.\" Patterns without {FY} keep one counter across years; patterns with {FY} use a separate counter per Nepali fiscal year. The Add employee form pre-fills the next number and lets you edit it before saving."
+    },
+    {
       "title": "Counters are read-only",
       "body": "The Counters panel explains \"Read-only. A counter is created when its first document is numbered.\" Its table shows Document, Fiscal year, Prefix and Next number."
     },
@@ -93,8 +99,15 @@
       "body": "Before any document of a kind has been numbered the panel shows \"No counters yet — One appears when its first document is numbered.\""
     }
   ],
-  "bodyMarkdown": "## Fiscal years and prefixes\n\nA counter is kept per document kind and per fiscal year, so each Bikram Sambat (BS: Nepal's calendar) fiscal year starts its own sequence. The memo prefix becomes part of future memo numbers such as `MEMO-2082/83-00001`.",
+  "bodyMarkdown": "## Fiscal years and prefixes\n\nA counter is kept per document kind and per fiscal year, so each Bikram Sambat (BS: Nepal's calendar) fiscal year starts its own sequence. The memo prefix becomes part of future memo numbers such as `MEMO-2082/83-00001`.\n\n## Employee numbers\n\nEmployee numbers follow a configurable pattern instead of the fiscal-year counter format. The default `E-{SEQ:4}` produces numbers such as `E-0001` and uses one counter under All years; add `{FY}` for a separate counter per Nepali fiscal year. The next number is previewed on **Add employee** and can be edited before saving. Existing employee numbers that match the pattern also raise the counter floor so newly issued numbers never collide with them.",
   "related": [
+    {
+      "slug": "workspace/settings/finance/how-to-change-the-employee-numbering-pattern",
+      "title": "How to change the employee numbering pattern",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Set the pattern behind the pre-filled employee number."
+    },
     {
       "slug": "workspace/settings/finance/how-to-change-the-memo-number-prefix",
       "title": "How to change the memo number prefix",

@@ -33,7 +33,7 @@
     {
       "id": "open-payments",
       "title": "Open Billing and the Payments tab",
-      "summary": "Select Billing in the top bar and choose the Payments tab.",
+      "summary": "Select Billing in the sidebar and choose the Payments tab.",
       "uiTargets": ["Billing", "Payments"]
     },
     {

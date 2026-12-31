@@ -29,7 +29,7 @@
   "steps": [
     {
       "id": "open-users",
-      "title": "Open Users in the top bar",
+      "title": "Open Users in the sidebar",
       "summary": "Select Users to open the Company users page.",
       "uiTargets": ["Users", "Company users"]
     },

@@ -3,7 +3,7 @@
     "slug": "workspace/settings/organisation/users-overview",
     "title": "Users",
     "shortTitle": "Users",
-    "description": "Invite colleagues, review who has access, change roles and account status, and resolve flagged sign-in accounts.",
+    "description": "Invite colleagues, review who has access, approve pending invitations, resend invites, change roles and account status, and resolve flagged sign-in accounts.",
     "type": "overview",
     "app": "workspace",
     "module": "settings",
@@ -17,6 +17,8 @@
       "users",
       "invite",
       "roles",
+      "pending invite approvals",
+      "resend invitation",
       "deactivate",
       "lock",
       "flagged users",
@@ -35,6 +37,12 @@
     "connectsTo": "Departments, Access permissions, approval groups, the sign-in identity provider and every record a person created."
   },
   "stateFlow": [
+    {
+      "label": "Pending invite approval",
+      "tone": "warning",
+      "branch": "main",
+      "note": "Invite request awaits a Founder or Admin before the invitation email goes out."
+    },
     {
       "label": "Invited",
       "tone": "info",
@@ -106,7 +114,11 @@
     },
     {
       "title": "Row actions depend on grants",
-      "body": "Actions include Check access, Edit roles, picture editor, Send password reset email, Reset two-step sign-in, Lock or Unlock, Deactivate or Reactivate, Cancel invitation and Invite again. The API refuses self-account and last-admin changes."
+      "body": "Actions include Check access, Edit roles, picture editor, Send password reset email, Reset two-step sign-in, Lock or Unlock, Deactivate or Reactivate, Cancel invitation, Resend invitation email and Invite again. Sending a fresh invitation with Resend invitation email requires admin.users.invite. The API refuses self-account and last-admin changes."
+    },
+    {
+      "title": "Pending invite approvals",
+      "body": "Invitations whose requested roles exceed the requester's live grants wait in the Pending invite approvals panel. Eligible approvers (an active Founder, or active staff with invite and role-write grants covering the request) can Approve and send, Reject request, or Cancel where allowed. The requester cannot approve their own request."
     },
     {
       "title": "Self-profile setting",
@@ -117,7 +129,7 @@
       "body": "Flagged users lists people closed in Business OS because a change to their sign-in account may not have finished. Check the identity provider, fix any error, then Resolve the flag."
     }
   ],
-  "bodyMarkdown": "## Row actions and confirmations\n\nRole edits save with \"Roles saved.\" or \"All roles removed.\" Password resets ask \"Send a password reset email?\" and two-step resets ask \"Reset two-step sign-in?\". Deactivating asks \"Deactivate this user?\" and explains the person is signed out until reactivated while their records stay. Cancelling an invitation asks \"Cancel invitation?\" and explains the link stops working; **Invite again** prefills the Add user form.",
+  "bodyMarkdown": "## Row actions and confirmations\n\nRole edits save with \"Roles saved.\" or \"All roles removed.\" Password resets ask \"Send a password reset email?\" and two-step resets ask \"Reset two-step sign-in?\". Deactivating asks \"Deactivate this user?\" and explains the person is signed out until reactivated while their records stay. Cancelling an invitation asks \"Cancel invitation?\" and explains the link stops working; **Invite again** prefills the Add user form. For an Invited user, **Resend invitation email** asks \"Resend invitation email?\" and sends the email again with the toast \"Invitation email resent.\".\n\n## Pending invite approvals\n\nWhen an invitation from Add employee asks for roles or access beyond the requester's role, it appears in the **Pending invite approvals** panel for eligible approvers instead of sending immediately. Approve sends the invitation (\"Approve and send\"), Reject declines it (\"Reject request\"), and the requester can cancel a pending request.",
   "related": [
     {
       "slug": "workspace/settings/organisation/how-to-invite-a-new-user",
@@ -125,6 +137,13 @@
       "type": "how-to",
       "estimatedMinutes": 3,
       "description": "Add a colleague, assign roles and send the email invitation."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-invite-an-employee-and-approve",
+      "title": "How to invite an employee and approve the invitation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Invite from Add employee and decide pending invite approvals."
     },
     {
       "slug": "workspace/settings/organisation/how-to-change-user-roles-or-account-status",

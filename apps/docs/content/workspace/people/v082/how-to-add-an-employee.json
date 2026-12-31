@@ -3,7 +3,7 @@
     "slug": "workspace/people/v082/how-to-add-an-employee",
     "title": "How to add an employee",
     "shortTitle": "Add an employee",
-    "description": "Create an employee record with employee number, legal name, employment type, dates, and an optional linked login, then open the new record.",
+    "description": "Create an employee record with the pre-filled editable employee number, legal name, employment type, dates, and an optional linked login or Invite to Business OS.",
     "type": "how-to",
     "app": "workspace",
     "module": "people",
@@ -14,17 +14,21 @@
     "permissions": ["employee.write"],
     "prerequisites": [
       "You hold employee.write; otherwise /people/new returns not found.",
-      "The staff login exists already if you want to link one while creating the record."
+      "The staff login exists already if you want to link one while creating the record.",
+      "Inviting the employee to Business OS needs admin.users.invite."
     ],
     "keywords": [
       "add employee",
       "new employee",
       "employee number",
+      "employee numbering pattern",
       "legal name",
       "employment type",
       "probation",
       "join date",
-      "link login"
+      "link login",
+      "invite to business os",
+      "approval"
     ],
     "lastVerified": "2026-12-22",
     "order": 220,
@@ -42,7 +46,7 @@
     {
       "id": "fill-employment",
       "title": "Fill the Employment panel",
-      "summary": "Enter Employee number and Legal name (both required), then optional Preferred name, Work email, and Work phone. Choose Employment type: Permanent, Probation, Contract, Part time, Intern, or Consultant. Set optional Join date and Probation ends dates.",
+      "summary": "Employee number is pre-filled with the next number from the employee numbering pattern (default E-{SEQ:4}) and can be edited before saving. Enter Legal name (required), then optional Preferred name, Work email, and Work phone. Choose Employment type: Permanent, Probation, Contract, Part time, Intern, or Consultant. Set optional Join date and Probation ends dates.",
       "uiTargets": [
         "Employee number",
         "Legal name",
@@ -55,9 +59,20 @@
       ]
     },
     {
+      "id": "invite-to-business-os",
+      "title": "Optionally invite the employee to Business OS",
+      "summary": "If you hold admin.users.invite, tick Invite to Business OS. Enter a required Work email, tick Roles, and optionally choose Department and Access level (Staff, Manager, or Head of department). If the requested roles exceed your live grants, an Approval required alert says the invite waits for a Founder or Admin before the email goes out.",
+      "uiTargets": ["Invite to Business OS", "Work email", "Roles", "Department", "Access level"],
+      "callout": {
+        "tone": "info",
+        "title": "Approval required",
+        "body": "Includes permissions beyond your role — will be sent to a Founder/Admin for approval before the invitation email goes out."
+      }
+    },
+    {
       "id": "link-login-optional",
-      "title": "Optionally link a login",
-      "summary": "Use the Login picker to choose an active staff member if this employee should sign in immediately. Leave it empty to link a login later from the record.",
+      "title": "Or link an existing login",
+      "summary": "Leave Invite to Business OS unticked to use the Login picker and choose an active staff member to link, or leave it empty to link a login later from the record. The Login picker is hidden while Invite to Business OS is ticked.",
       "uiTargets": ["Login"],
       "callout": {
         "tone": "info",
@@ -80,7 +95,8 @@
       "The new employee opens on its record page with an Employee added notice.",
       "The employee appears in the directory with Onboarding status and is available in employee pickers.",
       "You can now assign a manager, assign a position, set personal details, identity numbers, and bank accounts.",
-      "The linked login, if chosen, connects the staff sign-in to this employee record."
+      "The linked login, if chosen, connects the staff sign-in to this employee record.",
+      "If Invite to Business OS was ticked, the invitation email is sent now or queued as Pending invite approval for a Founder or Admin."
     ]
   },
   "blockedIssues": [
@@ -94,7 +110,11 @@
     },
     {
       "question": "Why does the form show Check the highlighted fields or a server error?",
-      "answer": "A required field (Employee number or Legal name) is empty or a value is invalid. Fix the highlighted field; if the API refused a duplicate or conflicting value, its message shows at the top of the form."
+      "answer": "A required field (Legal name or Work email when inviting) is empty or a value is invalid. Fix the highlighted field; if the API refused a duplicate or conflicting value, its message shows at the top of the form."
+    },
+    {
+      "question": "Why does the invitation wait for approval?",
+      "answer": "The requested roles or access level exceed your live grants, or you lack admin.roles.write, or you requested Founder without being Founder. A Founder or Admin approves it from Pending invite approvals on Settings → Users."
     }
   ],
   "related": [
@@ -103,6 +123,18 @@
       "title": "Employees",
       "type": "overview",
       "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/people/v082/how-to-invite-an-employee-and-approve",
+      "title": "How to invite an employee and approve the invitation",
+      "type": "how-to",
+      "estimatedMinutes": 3
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-change-the-employee-numbering-pattern",
+      "title": "How to change the employee numbering pattern",
+      "type": "how-to",
+      "estimatedMinutes": 2
     },
     {
       "slug": "workspace/people/v082/how-to-manage-an-employee-record",

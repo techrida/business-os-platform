@@ -32,8 +32,8 @@
   "steps": [
     {
       "id": "open-quotations",
-      "title": "Open Quotations in the top bar",
-      "summary": "Sign in to the Customer Portal and select Quotations in the top bar.",
+      "title": "Open Quotations in the sidebar",
+      "summary": "Sign in to the Customer Portal and select Quotations in the sidebar.",
       "uiTargets": ["Quotations"]
     },
     {

@@ -60,7 +60,7 @@ External dependency versions are centralized in the `catalog:` section of `pnpm-
 The backend is organized into platform services (`apps/api/src/platform/*`) and business domain modules (`apps/api/src/modules/*`):
 
 - **Platform modules**: `auth`, `authz`, `audit`, `config`, `db`, `documents`, `health`, `notify`, `obs`, `queue`, `settings`, `tenancy`, and `users`.
-- **Domain modules**: `customers`, `leads`, `opportunities`, `activities`, `quotations`, `verification`, `sales-orders`, `invoices`, `payments`, `payment-proofs`, `receivables`, `ledger`, `vendors`, `procurement` (requests, sourcing, orders, receipts), `payables` (bills, bill submissions, payment requests), `approvals`, `access-settings`, `departments`, `company-accounts`, `party-imports`, `evidence`, `images`, `test-memo`, `portal`, `portal-billing`, `portal-vendor`, and `portal-access`.
+- **Domain modules**: `customers`, `leads`, `opportunities`, `activities`, `quotations`, `quote-requests`, `client-catalog`, `verification`, `sales-orders`, `invoices`, `payments`, `payment-proofs`, `receivables`, `ledger`, `vendors`, `procurement` (requests, sourcing, orders, receipts), `payables` (bills, bill submissions, payment requests), `approvals`, `employees`, `access-settings`, `departments`, `company-accounts`, `party-imports`, `evidence`, `images`, `test-memo`, `portal`, `portal-billing`, `portal-vendor`, and `portal-access`.
 
 `AppModule` (`apps/api/src/app.module.ts`) imports only HTTP modules and never runs BullMQ job processors. `WorkerModule` (`apps/api/src/worker.module.ts`) imports only `*WorkerModule` providers and has no HTTP controllers or user authentication routes. Background jobs cover:
 

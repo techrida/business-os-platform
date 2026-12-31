@@ -14,7 +14,8 @@
     "permissions": ["admin.users.invite"],
     "prerequisites": [
       "Your roles include inviting users.",
-      "You know the colleague's full name and work email address, and which roles they should hold."
+      "You know the colleague's full name and work email address, and which roles they should hold.",
+      "Choosing a Department or Level needs admin.roles.write."
     ],
     "keywords": [
       "invite user",
@@ -24,7 +25,9 @@
       "roles",
       "department",
       "level",
-      "invitation"
+      "invitation",
+      "resend invitation",
+      "pending invite approvals"
     ],
     "lastVerified": "2026-12-21",
     "order": 11,
@@ -48,7 +51,7 @@
     {
       "id": "choose-role-details",
       "title": "Optionally choose Department and Level, and tick Roles",
-      "summary": "In the 02 · Roles panel you may pick a Department (shown only when your roles allow changing access) and a Level of Staff, Manager or Head, then tick the Roles the person should hold.",
+      "summary": "In the 02 · Roles panel you may pick a Department (shown only when your roles allow changing access) and a Level of Staff, Manager or Head of department, then tick the Roles the person should hold. Leaving Department empty is allowed and means no department; leaving Level empty uses Staff.",
       "uiTargets": ["Department", "Level", "Roles"],
       "callout": {
         "tone": "info",
@@ -70,7 +73,8 @@
     "downstreamEffects": [
       "The person appears in the Users list with an Invited status badge and the roles you selected.",
       "The colleague receives an email invitation to set up their sign-in; the account is created in the identity provider (ZITADEL).",
-      "If they do not accept, you can cancel the invitation and later use Invite again to prefill the form."
+      "If they do not accept, you can cancel the invitation or select Resend invitation email to send it again, and later use Invite again to prefill the form.",
+      "With employee.write, a Create employee record button opens /people/new?userId=<id> prefilled with the new login."
     ]
   },
   "blockedIssues": [
@@ -85,6 +89,10 @@
     {
       "question": "Why is the invitation rejected for a Head?",
       "answer": "A person set to the Head level needs a department chosen. Pick a Department or change the Level before sending."
+    },
+    {
+      "question": "What should I do if the invitation email does not arrive?",
+      "answer": "Find the Invited person on Settings → Organisation → Users and select Resend invitation email (confirm Send email). The toast says Invitation email resent. If the person was invited from Add employee and exceeds their requester's role, a Founder or Admin must approve it in Pending invite approvals first."
     }
   ],
   "related": [
@@ -94,6 +102,13 @@
       "type": "overview",
       "estimatedMinutes": 4,
       "description": "Understand user statuses, actions and grants."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-invite-an-employee-and-approve",
+      "title": "How to invite an employee and approve the invitation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Invite from Add employee and decide pending invite approvals."
     },
     {
       "slug": "workspace/settings/organisation/how-to-change-user-roles-or-account-status",

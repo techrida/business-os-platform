@@ -27,7 +27,7 @@
     {
       "id": "open-bank-tab",
       "title": "Open Account and the Bank account tab",
-      "summary": "Select Account in the top bar, then choose the Bank account tab.",
+      "summary": "Select Account in the sidebar, then choose the Bank account tab.",
       "uiTargets": ["Account", "Bank account"]
     },
     {

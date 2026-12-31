@@ -3,7 +3,7 @@
     "slug": "portal/vendor/home-navigation",
     "title": "Vendor Portal Home and Navigation",
     "shortTitle": "Home & navigation",
-    "description": "Understand the Vendor Portal Home page, the to-do list, and how the top bar changes for onboarding, read-only, and fully approved vendor accounts.",
+    "description": "Understand the Vendor Portal Home page, the to-do list, and how the collapsible sidebar changes for onboarding, read-only, and fully approved vendor accounts.",
     "type": "portal",
     "app": "portal-vendor",
     "module": "portal",
@@ -13,13 +13,21 @@
     "sidebarPath": "Home",
     "permissions": [],
     "prerequisites": ["You are signed in to the Vendor Portal with your vendor account."],
-    "keywords": ["vendor portal", "home", "navigation", "to do", "onboarding", "purchase orders"],
-    "lastVerified": "2026-12-21",
+    "keywords": [
+      "vendor portal",
+      "home",
+      "navigation",
+      "sidebar",
+      "to do",
+      "onboarding",
+      "purchase orders"
+    ],
+    "lastVerified": "2026-12-31",
     "order": 10,
     "status": "published",
     "mediaStatus": "text-only"
   },
-  "bodyMarkdown": "## Vendor Portal Home\n\nWhen your onboarding is complete, Home shows a **To do** list with the count and action rows:\n\n- **RFQ closing soon** - opens the RFQ so you can submit a quotation before the deadline.\n- **Bill status or payment** - opens the bill detail for the latest status or payment update.\n- **Purchase order needs your answer** - appears for fully approved accounts when a purchase order is waiting for your acknowledgement.\n\nIf nothing is waiting, the list says **Nothing needs you right now.**\n\n### Top bar\n\nThe top bar shows your company brand and the label **Vendor portal**, your navigation links, an **Install Business OS** button when available, your profile menu, and **Sign out**.\n\n### Account and page errors\n\nIf your account cannot open a page, the page shows **Your vendor account cannot use this page** and asks you to contact the person you work with at the company. Use **Sign out** to switch accounts. A missing page shows **Page not found** with a **Back to your account** button. If a page fails to load, use **Try again**; if it keeps happening, contact your company contact.",
+  "bodyMarkdown": "## Vendor Portal Home\n\nWhen your onboarding is complete, Home shows a **To do** list with the count and action rows:\n\n- **RFQ closing soon** - opens the RFQ so you can submit a quotation before the deadline.\n- **Bill status or payment** - opens the bill detail for the latest status or payment update.\n- **Purchase order needs your answer** - appears for fully approved accounts when a purchase order is waiting for your acknowledgement.\n\nIf nothing is waiting, the list says **Nothing needs you right now.**\n\n### Sidebar\n\nThe Vendor Portal uses a collapsible sidebar that matches the Workspace. On wide screens, use the collapse toggle beside the company brand to shrink the sidebar to an icon rail, or select the brand mark while collapsed to expand it again; on phones the menu button in the top header opens the sidebar as a drawer. The slim top header also shows the **Vendor portal** label and **Install Business OS** when available.\n\nThe sidebar links depend on your account status. At the bottom, your account card opens **Your profile**, where you can update your picture, name, and security details and find the **Source code (AGPL-3.0)** link. **Sign out** sits beside the account card.\n\n### Account and page errors\n\nIf your account cannot open a page, the page shows **Your vendor account cannot use this page** and asks you to contact the person you work with at the company. Use **Sign out** to switch accounts. A missing page shows **Page not found** with a **Back to your account** button. If a page fails to load, use **Try again**; if it keeps happening, contact your company contact.",
   "atAGlance": {
     "where": "Vendor Portal -> Home",
     "who": "Signed-in vendor users. The pages you can open depend on your vendor account status.",
@@ -70,12 +78,16 @@
     {
       "title": "Account covers papers and bank",
       "body": "The Account link also covers Company papers and the Bank account tab when your account is fully approved."
+    },
+    {
+      "title": "Sidebar collapse and profile link",
+      "body": "The sidebar collapses to an icon rail on wide screens; when collapsed, the brand mark expands it on hover, focus, or select. On phones, the header menu button opens it as a drawer. The account card at the bottom opens Your profile, where the Source code (AGPL-3.0) link lives."
     }
   ],
   "steps": [],
   "blockedIssues": [
     {
-      "question": "Why do I only see Home in the top bar?",
+      "question": "Why do I only see Home in the sidebar?",
       "answer": "While your company is still onboarding, the portal shows Home only. RFQs, Purchase orders, Bills, Deliveries, and Account appear as your account status allows."
     },
     {
@@ -85,14 +97,19 @@
     {
       "question": "Why does a page say my vendor account cannot use this page?",
       "answer": "Your account is signed in but not set up for that part of the Vendor Portal. Contact the person you work with at the company to check your access."
+    },
+    {
+      "question": "Where did the Source code (AGPL-3.0) footer link go?",
+      "answer": "It moved into Your profile. Select your account card at the bottom of the sidebar to open Your profile."
     }
   ],
   "portalScope": {
     "canDo": [
       "See what needs your attention on Home: RFQs closing soon, purchase orders awaiting your answer, and bill or payment updates.",
-      "Move between Home, RFQs, Purchase orders, Bills, Deliveries, and Account using the links available to your account.",
+      "Move between Home, RFQs, Purchase orders, Bills, Deliveries, and Account from the sidebar.",
+      "Collapse or expand the sidebar, or open it as a drawer on phones.",
       "While onboarding is still in progress, land on Your account to see your checklist and status.",
-      "Sign out or open your profile from the top bar."
+      "Sign out or open your profile from the sidebar account card."
     ],
     "staysInternal": [
       "How the company sets up your vendor account and reviews your documents.",
@@ -120,6 +137,13 @@
       "type": "portal",
       "estimatedMinutes": 4,
       "description": "Review purchase orders and answer them."
+    },
+    {
+      "slug": "portal/vendor/account",
+      "title": "Vendor Account, Company Papers and Bank Account",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Manage company papers and request a bank account change."
     },
     {
       "slug": "portal/customer/access-and-session-states",
