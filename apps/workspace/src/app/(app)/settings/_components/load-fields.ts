@@ -8,6 +8,7 @@ import {
   type SettingKey,
   type SettingsPerson,
 } from '@bos/contracts';
+import { fiscalYearOf } from '@bos/locale';
 
 import { defaultText, isDefaultValue } from '@/components/settings/default-value';
 import { getSetting, type SettingCurrent } from '@/lib/api-admin';
@@ -99,6 +100,7 @@ function toSpec(
     ...(copy.numberBounds ? { numberBounds: copy.numberBounds } : {}),
     ...(options ? { options } : {}),
     ...(copy.kind === 'person' ? personFields(people, current.value) : {}),
+    ...(copy.kind === 'numberPattern' ? { previewFiscalYear: fiscalYearOf(new Date()) } : {}),
   };
 }
 

@@ -129,6 +129,7 @@ export * from './schema/people-structure.js';
 export * from './schema/people-retention.js';
 export * from './schema/people-documents.js';
 export * from './schema/work-calendar.js';
+export * from './schema/user-invite-requests.js';
 export * from './schema/leave.js';
 export * from './schema/leave-requests.js';
 export * from './schema/expenses.js';

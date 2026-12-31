@@ -29,6 +29,16 @@ describe('parseSettingInput (legacy raw string arrays)', () => {
     expect(parseSettingInput('numbering.memo_prefix', ['memo']).ok).toBe(false);
   });
 
+  it('checks the employee numbering pattern', () => {
+    expect(parseSettingInput('numbering.employee_pattern', ['E-{SEQ:4}'])).toEqual({
+      ok: true,
+      value: 'E-{SEQ:4}',
+    });
+    expect(parseSettingInput('numbering.employee_pattern', ['E-{FY}-{SEQ:8}']).ok).toBe(true);
+    expect(parseSettingInput('numbering.employee_pattern', ['E-{SEQ:9}']).ok).toBe(false);
+    expect(parseSettingInput('numbering.employee_pattern', ['E-{SEQ:4};drop']).ok).toBe(false);
+  });
+
   it('parses SLA defaults from JSON and fills the schema defaults', () => {
     const out = parseSettingInput('approvals.sla_defaults', [
       '{"remindAfterHours":12,"escalateAfterHours":48,"escalateTo":{"role":"management"}}',

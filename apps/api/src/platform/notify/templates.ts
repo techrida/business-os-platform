@@ -48,6 +48,9 @@ export const EMAIL_TEMPLATES = [
   'people.review.released',
   // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
   'payroll.payslip_ready',
+  // User invite approval (employee invite beyond the caller's permissions). Staff only; links to the workspace.
+  'users.invite_approval_needed',
+  'users.invite_approval_decided',
   // P7 Supply. The first four go to vendors and link to the vendor portal; inventory.reorder goes to staff.
   'procurement.rfq_invited',
   'procurement.po_issued',
@@ -108,6 +111,8 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
   'payroll.payslip_ready': ['periodName', 'linkPath'],
+  'users.invite_approval_needed': ['personName', 'requesterName', 'linkPath'],
+  'users.invite_approval_decided': ['personName', 'decision', 'deciderName', 'reason', 'linkPath'],
   'procurement.rfq_invited': ['rfqNumber', 'buyerName', 'deadline', 'linkPath'],
   'procurement.po_issued': ['poNumber', 'buyerName', 'linkPath'],
   'procurement.po_amended': ['poNumber', 'buyerName', 'versionNo', 'linkPath'],
@@ -169,6 +174,7 @@ const NEUTRAL_DEFAULTS: Readonly<Record<string, string>> = {
   dueCount: '0',
   overdueCount: '0',
   employeeName: 'an employee',
+  personName: 'a new colleague',
   actorName: 'a colleague',
   rfqNumber: 'shown in the portal',
   buyerName: 'a buyer',
@@ -310,6 +316,17 @@ const TEMPLATE_LINKS: Record<
   },
   // The person's own payslips; the email never names an amount.
   'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
+  // User invite approvals: Settings > Users, or the employee record the invite started from.
+  'users.invite_approval_needed': {
+    base: 'workspace',
+    areas: ['settings', 'people'],
+    fallback: '/settings/users',
+  },
+  'users.invite_approval_decided': {
+    base: 'workspace',
+    areas: ['settings', 'people'],
+    fallback: '/settings/users',
+  },
   // P7 Supply: a vendor opens the RFQ or the purchase order in the vendor portal (/vendor/rfqs/<id>,
   // /vendor/purchase-orders/<id>); staff open the reorder list.
   'procurement.rfq_invited': PORTAL_VENDOR_LINK,
@@ -635,6 +652,22 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         heading: 'Your payslip is ready',
         lines: [`Your payslip for ${v.periodName} is ready.`],
         linkLabel: 'Open your payslips',
+      };
+    case 'users.invite_approval_needed':
+      return {
+        subject: `Approval needed: invite ${v.personName}`,
+        heading: 'An invitation needs your approval',
+        lines: [
+          `${v.requesterName} asked to invite ${v.personName} with permissions beyond their own.`,
+        ],
+        linkLabel: 'Review the request',
+      };
+    case 'users.invite_approval_decided':
+      return {
+        subject: `Invitation ${v.decision}: ${v.personName}`,
+        heading: 'Your invitation request has a decision',
+        lines: [`${v.deciderName} marked the invitation for ${v.personName} as ${v.decision}.`],
+        linkLabel: 'Open the invitation requests',
       };
     case 'procurement.rfq_invited':
       return {

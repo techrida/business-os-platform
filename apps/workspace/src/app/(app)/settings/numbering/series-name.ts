@@ -10,6 +10,8 @@ const NAMES: Record<string, string> = {
   rfq: 'Requests for quotation',
   receipt: 'Receipts',
   bill: 'Bills',
+  emp: 'Employees',
+  employee: 'Employees',
 };
 
 /** A counter's product name ("Quotations"), never its storage key. Unknown keys read as words. */

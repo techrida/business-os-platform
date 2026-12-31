@@ -97,6 +97,8 @@ export const TENANT_SCOPED: readonly string[] = [
   'app.quote_request_lines',
   // P7 C08 (migration 0955): the sign-in log, one row per sign-in of a person.
   'app.user_sign_ins',
+  // Pending user invite approvals (migration 0985): tenant-level because the invite grants access in the tenant.
+  'app.user_invite_requests',
 ];
 
 /**

@@ -6,19 +6,22 @@ import { Global, Module } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
 import { UserDirectory } from '../authz/user-directory';
+import { NotifyModule } from '../notify/notify.module';
 import { AdminUsersController } from './admin-users.controller';
 import { HooksController } from './hooks.controller';
+import { InviteRequestsService } from './invite-requests.service';
 import { UserStatusService } from './user-status';
 import { UsersCoreModule } from './users.core.module';
 import { UsersService } from './users.service';
 
 @Global()
 @Module({
-  imports: [UsersCoreModule, AuditModule],
+  imports: [UsersCoreModule, AuditModule, NotifyModule],
   controllers: [HooksController, AdminUsersController],
   providers: [
     UsersService,
     UserStatusService,
+    InviteRequestsService,
     { provide: UserDirectory, useExisting: UsersService },
   ],
   exports: [UsersService, UserDirectory],

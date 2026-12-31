@@ -556,6 +556,42 @@ describe('E10 the directory filters never match a field the caller cannot see', 
   });
 });
 
+describe('E12 employee numbering pattern', () => {
+  it('continues after existing numbers with no counter row, auto-issues a blank number and advances on a manual one', async () => {
+    const scope = await createEntity(scopeA1.tenantId);
+    current.scope = scope;
+    current.grants = HR;
+    for (let i = 1; i <= 5; i += 1) {
+      await insertEmployee(scope, {
+        employeeNo: `E-000${i}`,
+        legalName: `Existing ${i}`,
+      });
+    }
+
+    expect(await service.nextNumber()).toEqual({
+      employeeNo: 'E-0006',
+      pattern: 'E-{SEQ:4}',
+    });
+
+    const auto = await service.create(
+      { legalName: 'Auto Number', employmentType: 'permanent' },
+      randomUUID(),
+    );
+    expect(auto.employeeNo).toBe('E-0006');
+    expect(await service.nextNumber()).toEqual({
+      employeeNo: 'E-0007',
+      pattern: 'E-{SEQ:4}',
+    });
+
+    const manual = await service.create(minimalBody('E-0010'), randomUUID());
+    expect(manual.employeeNo).toBe('E-0010');
+    expect(await service.nextNumber()).toEqual({
+      employeeNo: 'E-0011',
+      pattern: 'E-{SEQ:4}',
+    });
+  });
+});
+
 describe('E11 a replay answers with the field groups of the grants held at replay time', () => {
   const withoutPersonal = (): Grants =>
     new Map([...HR].filter(([permission]) => permission !== 'employee.personal.read'));

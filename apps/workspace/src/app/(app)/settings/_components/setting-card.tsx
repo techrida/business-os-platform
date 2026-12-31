@@ -4,6 +4,7 @@ import {
   CURRENCIES,
   MONEY_LIMITS,
   ROLE_KEYS,
+  formatNumberPattern,
   type Currency,
   type RoleKey,
   type ScheduleLineInput,
@@ -398,6 +399,32 @@ function Control({
               onChange={(e) =>
                 onChange({ kind: 'text', value: e.currentTarget.value.toUpperCase() })
               }
+              autoComplete="off"
+              spellCheck={false}
+              {...control}
+            />
+          )}
+        </Field>
+      );
+    }
+    case 'numberPattern': {
+      const textValue = value.kind === 'text' ? value.value : '';
+      const example = formatNumberPattern(textValue, 1, spec.previewFiscalYear ?? '2082/83');
+      const hint = [
+        spec.help,
+        example === null ? 'Example appears once the pattern is valid.' : `Example: ${example}`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return (
+        <Field label={spec.label} hint={hint} error={error}>
+          {(control) => (
+            <Input
+              name={`v:${spec.key}`}
+              type="text"
+              maxLength={40}
+              value={textValue}
+              onChange={(e) => onChange({ kind: 'text', value: e.currentTarget.value })}
               autoComplete="off"
               spellCheck={false}
               {...control}

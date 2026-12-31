@@ -46,3 +46,20 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
 }
+.inviteToggle {
+  display: flex;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+.checkLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-weight: 500;
+}
+.inviteFull {
+  display: grid;
+  gap: 0.75rem;
+  grid-column: 1 / -1;
+}

@@ -1,11 +1,14 @@
 'use server';
 
 import {
+  AccessLevelSchema,
   EmployeeIdentifierKindSchema,
   EmployeeStatusMoveBodySchema,
   LinkEmployeeUserBodySchema,
+  RoleKeySchema,
   SetEmployeeIdentifierBodySchema,
   EndAssignmentBodySchema,
+  type RoleKey,
 } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
 import { revalidatePath } from 'next/cache';
@@ -14,6 +17,7 @@ import { z } from 'zod';
 
 import { ApiError } from '@/lib/api';
 import { apiMessageOf, failureOf } from '@/lib/api-kernel';
+import { createInviteRequest, resendUserInvite } from '@/lib/api-admin';
 import {
   addEmployeeManager,
   addEmployeePosition,
@@ -132,18 +136,130 @@ export async function createEmployeeAction(
 ): Promise<EmployeeFormState> {
   const key = keyOf(form);
   const session = await requireStaffSession('/people/new');
-  if (!(await getPermissionCheck(session))('employee.write'))
+  const can = await getPermissionCheck(session);
+  if (!can('employee.write'))
     return { ...initialEmployeeFormState(key), error: 'Your roles do not include this change.' };
+  const inviteOpen = form.get('inviteToBusinessOs') === 'on';
+  if (inviteOpen && !can('admin.users.invite'))
+    return {
+      ...initialEmployeeFormState(key),
+      error: 'Your roles do not include inviting users.',
+    };
   const parsed = parseEmployeeForm(form);
   if (!parsed.ok) return { ...initialEmployeeFormState(key), errors: parsed.errors };
+
+  let invite:
+    | {
+        email: string;
+        givenName: string;
+        familyName: string;
+        roles: RoleKey[];
+        departmentId?: string;
+        level?: z.infer<typeof AccessLevelSchema>;
+      }
+    | undefined;
+  if (inviteOpen) {
+    const email = parsed.data.workEmail?.trim() ?? '';
+    if (email === '') {
+      return {
+        ...initialEmployeeFormState(key),
+        errors: { workEmail: 'Enter a work email to send the invitation.' },
+      };
+    }
+    const roles: RoleKey[] = [];
+    for (const entry of form.getAll('roles')) {
+      const role = RoleKeySchema.safeParse(entry);
+      if (role.success && !roles.includes(role.data)) roles.push(role.data);
+    }
+    const rawDepartment = value(form, 'inviteDepartmentId').trim();
+    if (rawDepartment !== '' && !ID.safeParse(rawDepartment).success) {
+      return {
+        ...initialEmployeeFormState(key),
+        errors: { inviteDepartmentId: 'Choose a department from the list.' },
+      };
+    }
+    const rawLevel = value(form, 'inviteLevel').trim();
+    const level = rawLevel === '' ? undefined : AccessLevelSchema.safeParse(rawLevel);
+    if (level !== undefined && !level.success) {
+      return {
+        ...initialEmployeeFormState(key),
+        errors: { inviteLevel: 'Choose a valid access level.' },
+      };
+    }
+    const departmentId = rawDepartment === '' ? undefined : rawDepartment;
+    if (level?.data === 'head' && departmentId === undefined) {
+      return {
+        ...initialEmployeeFormState(key),
+        errors: { inviteDepartmentId: 'Choose a department for a department head.' },
+      };
+    }
+    const legalName = parsed.data.legalName.trim();
+    const preferred = parsed.data.preferredName?.trim();
+    const words = legalName.split(/\s+/).filter(Boolean);
+    invite = {
+      email,
+      givenName: preferred || words[0] || legalName,
+      familyName: words.length > 1 ? words.slice(1).join(' ') : (words[0] ?? legalName),
+      roles,
+      ...(departmentId === undefined ? {} : { departmentId }),
+      ...(level?.success ? { level: level.data } : {}),
+    };
+  }
+
   let id: string;
   try {
-    id = (await createEmployee(session, parsed.data, key)).id;
+    id = (
+      await createEmployee(
+        session,
+        {
+          ...parsed.data,
+          ...(inviteOpen ? { userId: null } : {}),
+        },
+        key,
+      )
+    ).id;
   } catch (error) {
     return { key: nextKey(error, key), errors: {}, error: failure(error) };
   }
+  if (invite !== undefined) {
+    try {
+      await createInviteRequest(session, {
+        employeeId: id,
+        email: invite.email,
+        givenName: invite.givenName,
+        familyName: invite.familyName,
+        roles: invite.roles,
+        ...(invite.departmentId === undefined ? {} : { departmentId: invite.departmentId }),
+        ...(invite.level === undefined ? {} : { level: invite.level }),
+      });
+    } catch (error) {
+      return { key, errors: {}, error: failure(error) };
+    }
+    revalidatePath('/people');
+    revalidatePath(`/people/${id}`);
+    redirect(`/people/${encodeURIComponent(id)}?created=1`);
+  }
   revalidatePath('/people');
   redirect(`/people/${encodeURIComponent(id)}?created=1`);
+}
+
+export async function resendEmployeeInviteAction(
+  employeeId: string,
+  userId: string,
+): Promise<ActionState> {
+  if (!ID.safeParse(employeeId).success || !ID.safeParse(userId).success)
+    return fail('Reload the page and try again.');
+  const session = await requireStaffSession(`/people/${employeeId}`);
+  if (!(await getPermissionCheck(session))('admin.users.invite'))
+    return fail('Your roles do not include inviting users.');
+  try {
+    await resendUserInvite(session, userId);
+  } catch (error) {
+    return fail(failure(error));
+  }
+  revalidatePath('/people');
+  revalidatePath(`/people/${employeeId}`);
+  return ok('Invitation email resent.');
 }
 
 export async function updateEmployeeAction(

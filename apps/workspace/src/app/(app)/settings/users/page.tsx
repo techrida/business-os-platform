@@ -18,7 +18,7 @@ import { Page, PageHeader } from '@/components/ui/page';
 import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
-import { listUsers, summarizeUsers } from '@/lib/api-admin';
+import { listUsers, summarizeUsers, listInviteRequests } from '@/lib/api-admin';
 import { listEmployees } from '@/lib/api-employees';
 import { getGrants, grantScope } from '@/lib/grants';
 import {
@@ -41,6 +41,7 @@ import { requireSection } from '../guard';
 import { section } from '../section';
 import { SectionError } from '../ui';
 import { UsersFilters } from './filters';
+import { InviteApprovals } from './invite-approvals';
 import { PageSize } from './page-size';
 import { roleLabel } from './role-checkboxes';
 import { RowActions } from './row-actions';
@@ -115,6 +116,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   // "Check access" opens Settings > Access, which needs the access read permission.
   const canCheckAccess = can('admin.roles.read');
   const canOpenEmployees = can('employee.read');
+  const canInvite = can('admin.users.invite');
   // Whether people may change their own picture and name is a company setting: only a settings writer reads or
   // changes it, so the card is neither read nor shown to someone who only manages users.
   const canChangeProfiles = can('admin.settings.write');
@@ -133,6 +135,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         )
       : Promise.resolve(null),
   ]);
+  const pendingApprovals = canInvite
+    ? await section('view pending invite approvals', () =>
+        listInviteRequests(session, { status: 'pending_approval' }),
+      )
+    : null;
   const employeeByUser =
     employeesSection?.ok && grantScope(await getGrants(session), 'employee.read') === 'all'
       ? new Map(
@@ -224,6 +231,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           ) : (
             <SectionError message={summary.message} />
           )}
+          {pendingApprovals?.ok && pendingApprovals.data.items.length > 0 ? (
+            <InviteApprovals requests={pendingApprovals.data.items} />
+          ) : null}
           <UsersFilters
             rows={limit}
             statuses={statuses}
