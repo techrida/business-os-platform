@@ -69,6 +69,14 @@ export const CURATED_MCP_TOOLS: readonly McpToolDoc[] = [
     name: 'bos_list_approvals',
     description: 'List approval requests visible to your Business OS role.',
   },
+  {
+    name: 'bos_list_quote_requests',
+    description: 'List incoming customer quote requests visible to your Business OS role.',
+  },
+  {
+    name: 'bos_list_invite_requests',
+    description: 'List staff invitation approval requests visible to your Business OS role.',
+  },
 ];
 
 export const UNIVERSAL_MCP_TOOLS: readonly McpToolDoc[] = [

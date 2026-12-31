@@ -68,7 +68,7 @@
     },
     {
       "title": "Payment button rules",
-      "body": "Submit a payment appears for unpaid, partly paid, or overdue tax invoices and debit notes, and only when your account can submit payments."
+      "body": "Submit a payment appears for unpaid, partly paid, or overdue tax invoices and debit notes, and only when your account can submit payments and your company's KYB verification is approved. Until KYB is approved, the page shows the KYB notice instead."
     },
     {
       "title": "PDF delay notice",
@@ -79,7 +79,7 @@
   "blockedIssues": [
     {
       "question": "Why is the Submit a payment button missing?",
-      "answer": "The document may be a credit note, may already be paid or credited, or your account may not be enabled to submit payments. Ask your portal administrator if you need to pay."
+      "answer": "The document may be a credit note, may already be paid or credited, your account may not be enabled to submit payments, or your company's KYB verification is not approved yet. Company portal administrators can complete KYB from the KYB tab."
     },
     {
       "question": "Why does the invoice page show a warning about payment status?",

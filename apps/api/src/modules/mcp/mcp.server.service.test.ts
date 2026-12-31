@@ -86,7 +86,7 @@ describe('MCP JSON-RPC protocol', () => {
     });
   });
 
-  it('lists the 12 curated tools plus the 2 universal tools', async () => {
+  it('lists the 14 curated tools plus the 2 universal tools', async () => {
     const { service } = fakeFetch();
     const body = resultOf(await service.handlePost(rpc('tools/list'), CONTEXT));
     const tools = (body.result as { tools: { name: string; inputSchema: unknown }[] }).tools;
@@ -103,6 +103,8 @@ describe('MCP JSON-RPC protocol', () => {
       'bos_list_customers',
       'bos_list_invoices',
       'bos_list_approvals',
+      'bos_list_quote_requests',
+      'bos_list_invite_requests',
       'bos_api_discover',
       'bos_api_request',
     ]);
@@ -190,6 +192,18 @@ describe('curated tools and the local API bridge', () => {
         method: 'GET',
         path: '/v1/invoices?status=issued',
       },
+      {
+        name: 'bos_list_quote_requests',
+        args: {},
+        method: 'GET',
+        path: '/v1/quote-requests',
+      },
+      {
+        name: 'bos_list_invite_requests',
+        args: { status: 'pending_approval', limit: 25 },
+        method: 'GET',
+        path: '/v1/admin/users/invite-requests?status=pending_approval&limit=25',
+      },
     ];
     for (const testCase of cases) {
       const { service, fn } = fakeFetch(() => Response.json([]));
@@ -198,6 +212,21 @@ describe('curated tools and the local API bridge', () => {
       const [url, init] = fn.mock.calls[0] as [string, RequestInit];
       expect(url).toBe(`http://127.0.0.1:3123${testCase.path}`);
       expect(init.method).toBe(testCase.method);
+    }
+  });
+
+  it('forwards the caller tenant headers for new read tools without widening authz', async () => {
+    const { service, fn } = fakeFetch(() => Response.json({ items: [] }));
+    await service.handlePost(callTool('bos_list_quote_requests'), CONTEXT);
+    await service.handlePost(callTool('bos_list_invite_requests', { employeeId: 'e-1' }), CONTEXT);
+    expect(fn).toHaveBeenCalledTimes(2);
+    for (const [, init] of fn.mock.calls as [string, RequestInit][]) {
+      expect(init.method).toBe('GET');
+      expect(init.headers).toMatchObject({
+        authorization: AUTH,
+        'x-entity-id': CONTEXT.entityId,
+        'x-organization-id': CONTEXT.organizationId,
+      });
     }
   });
 
@@ -453,5 +482,44 @@ describe('bos_api_discover', () => {
       'bos_create_work_item',
     );
     expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('discovers the new quote-request, client-catalog, portal KYB, employee and invite-request routes', async () => {
+    const { service } = fakeFetch();
+    const queries = [
+      ['/v1/quote-requests', 'quote request'],
+      ['/v1/portal/quote-requests', 'portal quote request'],
+      ['/v1/settings/client-catalog', 'client-catalog'],
+      ['/v1/portal/kyb', 'KYB'],
+      ['/v1/portal/kyb-status', 'kyb-status'],
+      ['/v1/employees/next-number', 'employees/next-number'],
+      ['/v1/admin/users/invite-requests', 'invite-requests'],
+      ['/v1/admin/users/:id/resend-invite', 'resend-invite'],
+    ];
+    for (const [path, query] of queries) {
+      const payload = toolPayload(
+        await service.handlePost(callTool('bos_api_discover', { query }), CONTEXT),
+      );
+      const routes = payload.routes as { path: string; source: string }[];
+      expect(routes.some((route) => route.path === path)).toBe(true);
+    }
+
+    const admin = toolPayload(
+      await service.handlePost(callTool('bos_api_discover', { tag: 'admin' }), CONTEXT),
+    );
+    const adminRoutes = admin.routes as { path: string }[];
+    expect(adminRoutes.some((route) => route.path === '/v1/admin/users/invite-requests')).toBe(
+      true,
+    );
+    expect(adminRoutes.some((route) => route.path === '/v1/admin/users/:id/resend-invite')).toBe(
+      true,
+    );
+
+    const tools = toolPayload(
+      await service.handlePost(callTool('bos_api_discover', { query: 'quote request' }), CONTEXT),
+    );
+    expect((tools.tools as { name: string }[]).map((tool) => tool.name)).toContain(
+      'bos_list_quote_requests',
+    );
   });
 });

@@ -33,7 +33,7 @@
     {
       "id": "open-milestones",
       "title": "Open the Milestones tab",
-      "summary": "Select Projects in the top bar and choose the Milestones tab.",
+      "summary": "Select Projects in the sidebar and choose the Milestones tab.",
       "uiTargets": ["Projects", "Milestones"]
     },
     {

@@ -120,6 +120,13 @@
       "description": "Step through lead owner, quotation validity, billing schedules, delivery holds, and lost reasons."
     },
     {
+      "slug": "workspace/settings/sales-purchasing/client-access-items",
+      "title": "Client access items",
+      "type": "overview",
+      "estimatedMinutes": 3,
+      "description": "Choose the catalogue items each client can see and request in the portal."
+    },
+    {
       "slug": "workspace/settings/sales-purchasing/purchasing-settings-overview",
       "title": "Purchasing settings",
       "type": "overview",

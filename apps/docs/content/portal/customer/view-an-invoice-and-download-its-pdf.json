@@ -26,7 +26,7 @@
   "steps": [
     {
       "id": "open-billing",
-      "title": "Select Billing in the top bar",
+      "title": "Select Billing in the sidebar",
       "summary": "Select Billing to open the Invoices tab titled Your invoices.",
       "uiTargets": ["Billing", "Invoices"]
     },

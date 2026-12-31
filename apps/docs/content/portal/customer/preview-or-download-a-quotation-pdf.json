@@ -27,7 +27,7 @@
     {
       "id": "open-quotation",
       "title": "Open the quotation",
-      "summary": "Select Quotations in the top bar and choose the quotation number.",
+      "summary": "Select Quotations in the sidebar and choose the quotation number.",
       "uiTargets": ["Quotations", "Quotation number"]
     },
     {

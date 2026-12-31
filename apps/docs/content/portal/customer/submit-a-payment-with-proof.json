@@ -14,6 +14,7 @@
     "permissions": [],
     "prerequisites": [
       "Your account is enabled to submit payments.",
+      "Your company's KYB verification is approved.",
       "You have the bank slip or receipt ready as a PDF or picture, 25 MB or less."
     ],
     "keywords": ["submit payment", "proof of payment", "bank slip", "TDS", "customer portal"],
@@ -95,6 +96,10 @@
       "answer": "Your account can view payments but is not enabled to submit one. Ask your company portal administrator if you need to submit payments."
     },
     {
+      "question": "Why does the page say Complete KYB verification before submitting invoice payments?",
+      "answer": "Your company's KYB verification is not approved yet. A company portal administrator can open the KYB tab to upload the required documents; payment submission unlocks once verification is approved."
+    },
+    {
       "question": "Why was my proof file rejected?",
       "answer": "Each file must be a PDF or a picture (PNG, JPEG, or WebP), not empty, and 25 MB or less. You can attach up to 10 files."
     },
@@ -120,6 +125,13 @@
     ]
   },
   "related": [
+    {
+      "slug": "portal/customer/kyb",
+      "title": "Customer Portal KYB documents",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Upload verification documents and unlock invoice payments."
+    },
     {
       "slug": "portal/customer/track-payment-verification-status",
       "title": "Track payment verification status",

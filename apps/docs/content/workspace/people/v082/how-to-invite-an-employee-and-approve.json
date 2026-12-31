@@ -1,0 +1,139 @@
+{
+  "frontmatter": {
+    "slug": "workspace/people/v082/how-to-invite-an-employee-and-approve",
+    "title": "How to invite an employee and approve the invitation",
+    "shortTitle": "Invite an employee",
+    "description": "Tick Invite to Business OS on Add employee, understand when the invitation needs permission-escalation approval, and resend an employee's invitation.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "people",
+    "roles": ["hr", "founder", "management"],
+    "estimatedMinutes": 3,
+    "appRoute": "/people/new",
+    "sidebarPath": "People → Employees → Add employee",
+    "permissions": ["employee.write", "admin.users.invite"],
+    "prerequisites": [
+      "You hold employee.write to open Add employee.",
+      "To invite a login you also need admin.users.invite.",
+      "Your roles need admin.roles.write or the requested roles must not exceed your live grants, otherwise a Founder or Admin approves first."
+    ],
+    "keywords": [
+      "invite employee",
+      "invite to business os",
+      "approval required",
+      "pending invite approval",
+      "resend invite",
+      "permission escalation"
+    ],
+    "lastVerified": "2026-12-31",
+    "order": 235,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## When approval is required\n\nInviting from Add employee uses the invite-request flow. The invitation is queued with **Pending invite approval** instead of sending immediately when the requested roles exceed what you hold: you lack `admin.roles.write`, any requested permission or scope is missing or wider than your live grants, or you request the Founder role without being a Founder. The Add employee form shows an **Approval required** alert: **Includes permissions beyond your role — will be sent to a Founder/Admin for approval before the invitation email goes out.** Otherwise the invitation email goes out immediately.\n\n### Pending invite approvals\n\nOn **Settings → Organisation → Users**, eligible approvers see a **Pending invite approvals** panel listing requests waiting to be sent. Approvers decide with **Approve** (confirm **Approve and send**), **Reject** (confirm **Reject request**), or **Cancel** for a request the approver can withdraw. The requester can cancel their own pending request, and the requester never approves their own request. Decisions are audited. An eligible approver is an active Founder, or active staff holding `admin.users.invite` and `admin.roles.write` with a superset of the requested grants.",
+  "steps": [
+    {
+      "id": "open-add-employee",
+      "title": "Open Add employee and tick Invite to Business OS",
+      "summary": "From People → Employees select Add employee at /people/new, then tick Invite to Business OS. The Work email field becomes required and the Login picker is replaced by Roles, Department, and Access level.",
+      "uiTargets": [
+        "Add employee",
+        "Invite to Business OS",
+        "Work email",
+        "Roles",
+        "Department",
+        "Access level"
+      ]
+    },
+    {
+      "id": "choose-invite-access",
+      "title": "Choose roles, department, and access level",
+      "summary": "Tick the Roles the person should hold, and optionally choose Department and Access level (Staff, Manager, or Head of department). A Head of department needs a department. If the choice exceeds your role, an Approval required alert appears before you save.",
+      "uiTargets": ["Roles", "Department", "Access level"],
+      "callout": {
+        "tone": "info",
+        "title": "Approval required alert",
+        "body": "Includes permissions beyond your role — will be sent to a Founder/Admin for approval before the invitation email goes out."
+      }
+    },
+    {
+      "id": "save-and-check-state",
+      "title": "Save the employee",
+      "summary": "Select Save. The employee record opens with an Employee added notice. If the invite was queued, the record header shows Pending invite approval; if the email went out, it shows Invited.",
+      "uiTargets": ["Save", "Pending invite approval", "Invited"]
+    },
+    {
+      "id": "approve-or-resend",
+      "title": "Approve the invite or resend it later",
+      "summary": "On Settings → Organisation → Users, an eligible approver opens Pending invite approvals and selects Approve and send or Reject request. For an Invited user, select Resend invitation email in the row (or Resend invite in the employee record header) and confirm Send email; the toast says Invitation email resent.",
+      "uiTargets": [
+        "Settings → Organisation → Users",
+        "Pending invite approvals",
+        "Approve and send",
+        "Reject request",
+        "Resend invitation email",
+        "Resend invite",
+        "Send email"
+      ]
+    }
+  ],
+  "outcome": {
+    "stateChange": "Employee created; invite sent immediately or pending_approval until approved",
+    "toastCopy": "Employee added. / Invitation email resent.",
+    "redirectPath": "/people/[id]?created=1",
+    "downstreamEffects": [
+      "A sent invitation creates the sign-in account in ZITADEL and links it to the employee record.",
+      "A pending invitation appears in Pending invite approvals on Settings → Users for eligible approvers.",
+      "Rejecting a pending request records the decision in the audit trail and sends no invitation.",
+      "Resend invite sends a fresh invitation email to an invited staff user who has not accepted yet."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why do I not see Invite to Business OS on Add employee?",
+      "answer": "The checkbox appears only when you hold admin.users.invite and have employee.write. Ask an administrator to grant the invite permission."
+    },
+    {
+      "question": "Why did my invitation wait for approval instead of sending?",
+      "answer": "The requested roles or access level exceed your own live grants, or you lack admin.roles.write, or you requested Founder without being a Founder. A Founder or Admin must approve it in Pending invite approvals."
+    },
+    {
+      "question": "Why can't I approve a pending invitation?",
+      "answer": "Approving needs admin.users.invite and admin.roles.write with a superset of the requested grants, or the Founder role, and the requester cannot approve their own request."
+    },
+    {
+      "question": "Why is Resend invite missing on the employee record?",
+      "answer": "The button appears for an Invited employee whose login is linked, and only when you hold admin.users.invite. Pending approvals must be approved before the invite exists to resend."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/people/v082/how-to-add-an-employee",
+      "title": "How to add an employee",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create an employee record with the pre-filled employee number."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-change-the-employee-numbering-pattern",
+      "title": "How to change the employee numbering pattern",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Set the pattern behind the pre-filled employee number."
+    },
+    {
+      "slug": "workspace/settings/organisation/users-overview",
+      "title": "Users",
+      "type": "overview",
+      "estimatedMinutes": 4,
+      "description": "Understand user statuses, invite approvals, and actions."
+    },
+    {
+      "slug": "workspace/settings/organisation/how-to-invite-a-new-user",
+      "title": "How to invite a new user",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Invite a colleague from Settings → Users with optional department and level."
+    }
+  ]
+}

@@ -27,7 +27,7 @@
     {
       "id": "open-files-tab",
       "title": "Open the project Files tab",
-      "summary": "Select Projects in the top bar, open your project, and choose the Files tab.",
+      "summary": "Select Projects in the sidebar, open your project, and choose the Files tab.",
       "uiTargets": ["Projects", "Files"]
     },
     {

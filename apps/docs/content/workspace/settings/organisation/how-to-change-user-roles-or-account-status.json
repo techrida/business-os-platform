@@ -24,6 +24,7 @@
       "password reset",
       "two-step reset",
       "cancel invitation",
+      "resend invitation",
       "invite again"
     ],
     "lastVerified": "2026-12-21",
@@ -59,9 +60,15 @@
     },
     {
       "id": "handle-invitation",
-      "title": "Cancel a pending invitation or invite again",
-      "summary": "For an Invited person click Cancel invitation and confirm Cancel invitation; the link stops working. Use Invite again later to prefill the Add user form.",
-      "uiTargets": ["Cancel invitation", "Keep invitation", "Invite again"]
+      "title": "Resend an invitation, cancel it, or invite again",
+      "summary": "For an Invited person, click Resend invitation email and confirm Send email to send the invitation again; the toast says Invitation email resent. Click Cancel invitation and confirm Cancel invitation to stop the link working. Use Invite again later to prefill the Add user form.",
+      "uiTargets": [
+        "Resend invitation email",
+        "Send email",
+        "Cancel invitation",
+        "Keep invitation",
+        "Invite again"
+      ]
     }
   ],
   "outcome": {
@@ -71,7 +78,8 @@
     "downstreamEffects": [
       "Role badges update in the list and the new permissions apply to the person's access.",
       "A deactivated or locked person cannot sign in; reactivating or unlocking restores access.",
-      "A cancelled invitation makes the invitation link unusable until you invite the person again."
+      "A cancelled invitation makes the invitation link unusable until you invite the person again.",
+      "Resending an invitation sends a fresh email to an invited person who has not accepted yet."
     ]
   },
   "blockedIssues": [

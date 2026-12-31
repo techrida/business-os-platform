@@ -3,30 +3,43 @@
     "slug": "portal/customer/navigation-profile",
     "title": "Portal Navigation and Account Menu",
     "shortTitle": "Navigation & profile",
-    "description": "Find your way around the Customer Portal top bar, switch between sections, open your profile, sign out, and install the portal as an app.",
+    "description": "Find your way around the Customer Portal collapsible sidebar, switch between sections, open your profile, sign out, and install the portal as an app.",
     "type": "portal",
     "app": "portal-customer",
     "module": "portal",
     "roles": ["customer_admin", "customer_user"],
     "estimatedMinutes": 2,
     "appRoute": "/",
-    "sidebarPath": "Top bar",
+    "sidebarPath": "Sidebar",
     "permissions": [],
     "prerequisites": ["You are signed in to the Customer Portal."],
-    "keywords": ["navigation", "top bar", "profile", "sign out", "install app", "PWA"],
-    "lastVerified": "2026-12-21",
+    "keywords": [
+      "navigation",
+      "sidebar",
+      "profile",
+      "sign out",
+      "install app",
+      "PWA",
+      "KYB",
+      "AGPL"
+    ],
+    "lastVerified": "2026-12-31",
     "order": 110,
     "status": "published",
     "mediaStatus": "text-only"
   },
-  "bodyMarkdown": "## Top bar\n\nThe top bar shows your company name or logo and the label **Customer portal**. The main links are **Home**, **Quotations**, **Projects**, **Billing**, and, for company portal administrators, **Users**.\n\nOn the right you can find **Install Business OS** when your browser offers installation, your account button with your picture or initials and name, and **Sign out**. Selecting your account opens **Your profile**, where you can update your profile picture, name, and security details.\n\n### Footer\n\nThe footer includes a **Source code (AGPL-3.0)** link.",
+  "bodyMarkdown": "## Sidebar\n\nThe Customer Portal uses a collapsible sidebar that matches the staff Workspace. On wide screens, use the collapse toggle beside the company brand to shrink the sidebar to an icon rail; select the toggle again to expand it. On narrower screens the sidebar stays a rail, and on phones the menu button in the top header opens it as a drawer. When the sidebar is collapsed, hovering or focusing the brand mark swaps it to the expand icon; select it to reopen the full sidebar.\n\nThe sidebar links are **Home**, **Quotations**, **Contracts** when your company can use contracts, **Projects**, **Billing**, **KYB** for company portal administrators, and **Users** for company portal administrators.\n\n### Header, profile, and sign out\n\nThe slim top header shows the **Customer portal** label, the menu button on phones, and **Install Business OS** when your browser offers installation. At the bottom of the sidebar, your account card shows your picture or initials and name; selecting it opens **Your profile**, where you can update your profile picture, name, and security details. The **Source code (AGPL-3.0)** link is inside **Your profile** rather than in a global footer. **Sign out** sits beside the account card.\n\n### Highlighted areas\n\n**Projects** stays highlighted on Projects, Milestones, and project detail pages. **Billing** stays highlighted on Invoices, Payments, and statement pages. **Quotations** stays highlighted for the quotation list, quote requests, and quotation detail pages.",
   "atAGlance": {
-    "where": "Customer Portal top bar on every page",
-    "who": "Any signed-in customer portal user. The Users link appears only for company portal administrators.",
+    "where": "Customer Portal sidebar on every page",
+    "who": "Any signed-in customer portal user. The KYB and Users links appear only for company portal administrators.",
     "connectsTo": "Every Customer Portal section plus your profile and sign-out controls."
   },
   "roleMatrix": [],
   "keyRules": [
+    {
+      "title": "Collapse the sidebar or use the phone drawer",
+      "body": "Wide screens can collapse the sidebar to an icon rail with the toggle beside the brand. When collapsed, the brand mark expands the sidebar on hover, focus, or select. On phones, the header menu button opens the sidebar as a drawer."
+    },
     {
       "title": "Projects tab covers Milestones",
       "body": "Projects stays highlighted while you are in the Projects section, including the Milestones tab."
@@ -36,20 +49,32 @@
       "body": "Billing stays highlighted on Invoices, Payments, and statement pages."
     },
     {
+      "title": "Admin-only KYB and Users",
+      "body": "KYB and Users appear in the sidebar only for company portal administrators. Other users do not see those links."
+    },
+    {
+      "title": "Source code link lives in Your profile",
+      "body": "The portal footer no longer shows the Source code (AGPL-3.0) link globally. Open Your profile from the sidebar account card to find it."
+    },
+    {
       "title": "Only live links appear",
-      "body": "Links for features that are not yet available, such as Contracts, are not shown in the navigation."
+      "body": "Links for features your company cannot use, such as Contracts without contract access, are not shown in the sidebar."
     }
   ],
   "stateFlow": [],
   "steps": [],
   "blockedIssues": [
     {
-      "question": "Why do I not see the Users link?",
-      "answer": "The Users section is available only to company portal administrators. Ask your administrator if you need access."
+      "question": "Why do I not see the KYB or Users link?",
+      "answer": "KYB and Users are available only to company portal administrators. Ask your administrator if you need access."
     },
     {
       "question": "Why is the Install Business OS button missing?",
       "answer": "The install option appears only when your browser supports it and offers installation on a wide screen."
+    },
+    {
+      "question": "Why can't I find the Source code (AGPL-3.0) link?",
+      "answer": "Select your account card at the bottom of the sidebar to open Your profile. The Source code (AGPL-3.0) link is at the bottom of that dialog."
     },
     {
       "question": "What should I do if a page fails to load?",
@@ -58,8 +83,9 @@
   ],
   "portalScope": {
     "canDo": [
-      "Move between Home, Quotations, Projects, Billing, and Users from the top bar.",
-      "Open your profile to update your picture, name, and security settings.",
+      "Move between Home, Quotations, Contracts, Projects, Billing, and admin tools from the sidebar.",
+      "Collapse or expand the sidebar on wide screens and open it as a drawer on phones.",
+      "Open your profile to update your picture, name, and security settings, or find the source-code link.",
       "Sign out of the portal.",
       "Install the portal as an app when your browser offers the option."
     ],
@@ -75,6 +101,20 @@
       "type": "portal",
       "estimatedMinutes": 2,
       "description": "See what needs your attention first."
+    },
+    {
+      "slug": "portal/customer/quote-requests",
+      "title": "Request a quote and edit quote requests",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Submit a quote request from visible catalogue items or your own items."
+    },
+    {
+      "slug": "portal/customer/kyb",
+      "title": "Customer Portal KYB documents",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Upload company verification documents and understand the payment-only KYB gate."
     },
     {
       "slug": "portal/customer/access-and-session-states",

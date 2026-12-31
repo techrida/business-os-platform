@@ -21,7 +21,7 @@
     "status": "published",
     "mediaStatus": "text-only"
   },
-  "bodyMarkdown": "## Sign-in and access notices\n\n- **Signed out:** you are redirected to sign in and then returned to the page you opened. Vendor links stay within the Vendor Portal.\n- **Staff account on the portal:** the page says **Use the Workspace instead** and explains that the portal is for customers. Use **Sign out** if this is not the account you meant to use.\n- **Account not available:** if your account is neither a customer nor a vendor account, the page says **This portal is not available for your account**.\n- **Vendor account without access to a page:** the page says **Your vendor account cannot use this page** and asks you to contact your company contact to check your access. Use **Sign out** to switch accounts.\n- **Customer account without access:** the page says **You do not have access to this page**, or **Your account is not set up yet** when your account is not linked to a company record. Use the return link to go back to the portal or **Sign out**.\n\n### Offline and errors\n\nWhen your connection drops, the portal shows **You are offline** and retries when the connection returns. If a page cannot load, it shows **Something went wrong** with **Try again** and asks you to contact your company contact if the problem continues.\n\n### Missing records\n\nQuotations, invoices, orders, and vendor records that are unknown or not available for your account show a not-found page with a button back to the relevant list or account page.",
+  "bodyMarkdown": "## Sign-in and access notices\n\n- **Signed out:** you are redirected to sign in and then returned to the page you opened. Vendor links stay within the Vendor Portal.\n- **Staff account on the portal:** the page says **Use the Workspace instead** and explains that the portal is for customers. Use **Sign out** if this is not the account you meant to use.\n- **Account not available:** if your account is neither a customer nor a vendor account, the page says **This portal is not available for your account**.\n- **Vendor account without access to a page:** the page says **Your vendor account cannot use this page** and asks you to contact your company contact to check your access. Use **Sign out** to switch accounts.\n- **Customer account without access:** the page says **You do not have access to this page**, or **Your account is not set up yet** when your account is not linked to a company record. Use the return link to go back to the portal or **Sign out**.\n\n### Sign-in methods and second factor\n\nCustomer and vendor portal accounts do not require a second factor: you can sign in with your password, and passkeys or security keys are optional and skippable. You can manage optional sign-in methods from **Your profile**. Staff accounts keep their own two-step sign-in policy.\n\n### Offline and errors\n\nWhen your connection drops, the portal shows **You are offline** and retries when the connection returns. If a page cannot load, it shows **Something went wrong** with **Try again** and asks you to contact your company contact if the problem continues.\n\n### Missing records\n\nQuotations, invoices, orders, and vendor records that are unknown or not available for your account show a not-found page with a button back to the relevant list or account page.",
   "atAGlance": {
     "where": "Sign-in pages and portal notice pages",
     "who": "All portal visitors and signed-in customer or vendor users.",
@@ -40,6 +40,10 @@
     {
       "title": "Unknown records look missing",
       "body": "A link to a record your account cannot see shows the same not-found page as an unknown link, so private records stay private."
+    },
+    {
+      "title": "No mandatory second factor on the portal",
+      "body": "Customer and vendor accounts can sign in with a password; passkeys and security keys are optional and skippable. Staff MFA policy is unchanged."
     }
   ],
   "stateFlow": [],
@@ -61,7 +65,7 @@
   "portalScope": {
     "canDo": [
       "Sign in to return to the page you originally opened.",
-      "Return to your portal Home or open the section you need from the top bar.",
+      "Return to your portal Home or open the section you need from the sidebar.",
       "Sign out and switch to a different account when prompted.",
       "Retry a page that failed to load or a connection that dropped."
     ],
@@ -76,7 +80,7 @@
       "title": "Portal Navigation and Account Menu",
       "type": "portal",
       "estimatedMinutes": 2,
-      "description": "Find the top bar links and sign-out button."
+      "description": "Find the sidebar links and sign-out button."
     },
     {
       "slug": "portal/vendor/home-navigation",

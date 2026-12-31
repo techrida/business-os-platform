@@ -27,7 +27,7 @@
     "status": "published",
     "mediaStatus": "text-only"
   },
-  "bodyMarkdown": "## Reading the quotation list\n\nThe page title is **Your quotations**. The table has these columns:\n\n- **Quotation** - the quotation number and revision, linked to the detail page.\n- **Status** - one of the badges described below.\n- **Issued** - the date the quotation was sent.\n- **Valid until** - the last date you can accept it.\n- **Total** - the quotation total, formatted in its currency.\n\n### Status badges\n\n- **Awaiting your response** - the quotation is open for you to accept or reject.\n- **Accepted** - your acceptance is recorded.\n- **Rejected** - you declined the quotation.\n- **Expired** - the validity date has passed.\n- **Replaced by a newer revision** - a newer revision is available in the list.\n\n### Empty state\n\nIf no quotations have been sent yet, the page says **No quotations yet** and explains that quotations will appear here to review.",
+  "bodyMarkdown": "## Reading the quotation list\n\nThe page title is **Your quotations**. Use **Request a quote** in the header to submit your own quote request; open requests also appear in this table with a **Requested** badge until our team converts or closes them. The table has these columns:\n\n- **Quotation** - the quotation number and revision, or the quote request number, linked to its page.\n- **Status** - one of the badges described below, or **Requested** for an open quote request.\n- **Issued** - the date the quotation was sent.\n- **Valid until** - the last date you can accept it.\n- **Total** - the quotation total, formatted in its currency.\n\n### Status badges\n\n- **Requested** - your quote request is open; select it or **Edit** to change it while it is still Requested.\n- **Awaiting your response** - the quotation is open for you to accept or reject.\n- **Accepted** - your acceptance is recorded.\n- **Rejected** - you declined the quotation.\n- **Expired** - the validity date has passed.\n- **Replaced by a newer revision** - a newer revision is available in the list.\n\n### Empty state\n\nIf no quotations or open quote requests exist yet, the page says **No quotations yet** and explains that quotations will appear here to review.",
   "atAGlance": {
     "where": "Customer Portal -> Quotations",
     "who": "Any signed-in customer portal user.",
@@ -78,6 +78,10 @@
     {
       "title": "Revision links",
       "body": "Each row links the quotation number and revision, for example QT-2083-0042 Rev 2, to the full quotation page."
+    },
+    {
+      "title": "Quote requests share the list",
+      "body": "Open quote requests sit at the top with a Requested badge and an Edit action until our team turns the request into a quotation or closes it."
     }
   ],
   "steps": [],
@@ -93,13 +97,18 @@
     {
       "question": "What does Replaced by a newer revision mean?",
       "answer": "A newer revision of the same quotation is in your list and replaces this one. Open the newer revision to respond."
+    },
+    {
+      "question": "Why can I not edit a Requested quote request?",
+      "answer": "Only open Requested quote requests can be edited. Once our team converts the request to a quotation or closes it, the edit page shows a read-only notice."
     }
   ],
   "portalScope": {
     "canDo": [
       "See every quotation your company has received, with issue date, validity date, total, and status.",
       "Open a quotation to review its parties, items, terms, payment schedule, and PDF copy.",
-      "Respond to a quotation that is waiting for your answer, when your account allows it."
+      "Respond to a quotation that is waiting for your answer, when your account allows it.",
+      "Select Request a quote to submit your own quote request, and edit it while it is Requested."
     ],
     "staysInternal": [
       "Draft quotations and revisions that have not been sent to you.",
@@ -107,6 +116,13 @@
     ]
   },
   "related": [
+    {
+      "slug": "portal/customer/quote-requests",
+      "title": "Request a quote and edit quote requests",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Submit a quote request and change it while it is Requested."
+    },
     {
       "slug": "portal/customer/quotes-and-approvals",
       "title": "Review and approve quotations",

@@ -25,8 +25,8 @@
   "steps": [
     {
       "id": "open-bills",
-      "title": "Select Bills in the top bar",
-      "summary": "Open Your bills from the top bar.",
+      "title": "Select Bills in the sidebar",
+      "summary": "Open Your bills from the sidebar.",
       "uiTargets": ["Bills"]
     },
     {

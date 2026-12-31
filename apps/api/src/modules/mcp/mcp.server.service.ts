@@ -567,6 +567,19 @@ export class McpServerService {
             context,
           }),
         );
+      case 'bos_list_quote_requests':
+        return apiToolResult(
+          await this.callApi({ method: 'GET', path: '/v1/quote-requests', context }),
+        );
+      case 'bos_list_invite_requests':
+        return apiToolResult(
+          await this.callApi({
+            method: 'GET',
+            path: '/v1/admin/users/invite-requests',
+            query: pickQuery(args, ['employeeId', 'status', 'limit']),
+            context,
+          }),
+        );
       default:
         throw new JsonRpcError(-32602, `Unknown tool: ${name}`);
     }

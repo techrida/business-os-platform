@@ -1,0 +1,152 @@
+{
+  "frontmatter": {
+    "slug": "portal/customer/kyb",
+    "title": "Customer Portal KYB Documents and Payment Gate",
+    "shortTitle": "KYB documents",
+    "description": "Upload or replace company verification documents in the admin-only KYB tab and understand why invoice payments wait for KYB approval.",
+    "type": "portal",
+    "app": "portal-customer",
+    "module": "portal",
+    "roles": ["customer_admin"],
+    "estimatedMinutes": 3,
+    "appRoute": "/kyb",
+    "sidebarPath": "KYB",
+    "permissions": [],
+    "prerequisites": [
+      "You are a company portal administrator for your customer account.",
+      "You are signed in to the Customer Portal."
+    ],
+    "keywords": [
+      "KYB",
+      "verification",
+      "documents",
+      "upload",
+      "replace",
+      "payment",
+      "not verified"
+    ],
+    "lastVerified": "2026-12-31",
+    "order": 95,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## KYB tab\n\nCompany portal administrators have a **KYB** link in the sidebar. Select it to open the **KYB** page, which shows your company's verification status and documents. Non-administrator users do not see the link and cannot open the page.\n\nThe **Verification status** card shows one of: **Not started**, **Draft**, **Under review**, **Verified**, **Rejected**, **Expired**, or **Withdrawn**. When a case is rejected, **Why it was rejected** shows the reviewer's note.\n\n### Required documents\n\nThe **Required documents** table lists each document type (Registration certificate, PAN / VAT certificate, Authorised signatory ID, Address proof, and optional Other document) with its Requirement, Status, current File, and Action. Select **Upload** or **Replace** to send a PDF, PNG, JPEG, or WebP file up to 25 MB. Statuses are **Not uploaded**, **Pending verification**, **Verified**, and **Rejected**; a rejection reason appears beside Rejected documents.\n\nThe **Uploaded documents** table lists every file with its type, file name, upload date in Asia/Kathmandu, scan status, and **View / Download** action. You can replace a document from either table.\n\n### Re-verification\n\nIf your KYB case is already **Verified**, uploading or replacing any document resets the status to **Under review** until our team verifies it again. The page warns you before you replace a document on a verified case, and the confirmation message says the status is now Under review.\n\n### Payment-only KYB gate\n\nThe customer portal stays usable while KYB is awaiting approval, but **Submit a payment** for invoices is blocked. On an open invoice or the Payments page, the portal shows **Complete KYB verification before submitting invoice payments.** Company portal administrators see a link to the **KYB** page; other users are asked to contact their company administrator.",
+  "atAGlance": {
+    "where": "Customer Portal -> KYB",
+    "who": "Company portal administrators only. Other customer portal users do not see the KYB link.",
+    "connectsTo": "Customer verification documents and invoice payment submission."
+  },
+  "stateFlow": [
+    {
+      "label": "Not started",
+      "tone": "neutral",
+      "branch": "main",
+      "note": "No verification case yet; upload the required documents to start."
+    },
+    {
+      "label": "Under review",
+      "tone": "info",
+      "branch": "main",
+      "note": "Documents are with our team for verification."
+    },
+    {
+      "label": "Verified",
+      "tone": "success",
+      "branch": "main",
+      "note": "Invoice payment submission is enabled; replacing a document returns to review."
+    },
+    {
+      "label": "Rejected",
+      "tone": "error",
+      "branch": "exception",
+      "note": "One or more documents were rejected; upload replacements."
+    },
+    {
+      "label": "Expired",
+      "tone": "warning",
+      "branch": "exception",
+      "note": "The previous verification expired; contact our team to restart it."
+    }
+  ],
+  "roleMatrix": [],
+  "keyRules": [
+    {
+      "title": "Administrators only",
+      "body": "KYB appears in the sidebar and opens at /kyb only for company portal administrators. Other users are sent to the no-access page."
+    },
+    {
+      "title": "File types and size",
+      "body": "Upload a PDF or a picture (PNG, JPEG, or WebP), non-empty and 25 MB or less. A file with no usable name is refused."
+    },
+    {
+      "title": "Uploading resets a verified case",
+      "body": "Uploading or replacing a document on a Verified case sets the status to Under review for re-verification."
+    },
+    {
+      "title": "Only invoice payment submission is blocked",
+      "body": "Until KYB is Verified, Submit a payment is hidden on invoices and payments and the page explains that KYB verification must be completed. Viewing quotations, projects, invoices, and payments still works."
+    }
+  ],
+  "steps": [],
+  "blockedIssues": [
+    {
+      "question": "Why do I not see the KYB link?",
+      "answer": "KYB is available only to company portal administrators. Ask your portal administrator if you need to review documents."
+    },
+    {
+      "question": "Why is Submit a payment missing on my invoice?",
+      "answer": "Your company's KYB verification is not approved yet. Company portal administrators can upload the required documents from KYB."
+    },
+    {
+      "question": "Why was my uploaded document rejected?",
+      "answer": "The file must be a PDF or picture (PNG, JPEG, or WebP), not empty, 25 MB or less, and have a usable file name. If the verification team rejects a document, its reason appears beside the Rejected status."
+    },
+    {
+      "question": "Why did my Verified status change after I uploaded a file?",
+      "answer": "Uploading or replacing a document starts re-verification, so the status returns to Under review until our team checks the new file."
+    }
+  ],
+  "portalScope": {
+    "canDo": [
+      "See your company's KYB status and required document checklist.",
+      "Upload or replace KYB documents as an administrator.",
+      "View or download uploaded KYB files.",
+      "See why a rejected document or case was rejected.",
+      "Understand when invoice payment submission is unlocked."
+    ],
+    "staysInternal": [
+      "How our team reviews and approves verification documents.",
+      "Internal reviewer notes and checks outside the rejection reason shown to you."
+    ]
+  },
+  "related": [
+    {
+      "slug": "portal/customer/submit-a-payment-with-proof",
+      "title": "Submit a payment with proof",
+      "type": "portal",
+      "estimatedMinutes": 4,
+      "description": "Submit a payment once KYB verification is approved."
+    },
+    {
+      "slug": "portal/customer/invoices",
+      "title": "Your Invoices",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Review invoices, open amounts, and the payment button."
+    },
+    {
+      "slug": "portal/customer/navigation-profile",
+      "title": "Portal Navigation and Account Menu",
+      "type": "portal",
+      "estimatedMinutes": 2,
+      "description": "Find the admin-only KYB tab in the sidebar."
+    },
+    {
+      "slug": "portal/customer/users",
+      "title": "Company Portal Users",
+      "type": "portal",
+      "estimatedMinutes": 3,
+      "description": "Manage company portal colleagues and roles."
+    }
+  ]
+}

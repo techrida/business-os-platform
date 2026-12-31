@@ -1,0 +1,109 @@
+{
+  "frontmatter": {
+    "slug": "workspace/settings/finance/how-to-change-the-employee-numbering-pattern",
+    "title": "How to change the employee numbering pattern",
+    "shortTitle": "Employee numbering pattern",
+    "description": "Set the pattern the API uses to issue employee numbers and the Add employee form pre-fills, with static text, {SEQ:N}, and optional {FY}.",
+    "type": "how-to",
+    "app": "workspace",
+    "module": "settings",
+    "roles": ["founder", "finance", "accountant"],
+    "estimatedMinutes": 2,
+    "appRoute": "/settings/numbering",
+    "sidebarPath": "Settings → Finance → Document numbering",
+    "permissions": ["settings.finance.write", "admin.settings.write"],
+    "prerequisites": [
+      "Your roles include finance settings write or the Founder settings write permission.",
+      "You opened Settings → Finance → Document numbering."
+    ],
+    "keywords": [
+      "employee numbering",
+      "employee pattern",
+      "numbering.employee_pattern",
+      "E-{SEQ:4}",
+      "document numbering"
+    ],
+    "lastVerified": "2026-12-31",
+    "order": 42,
+    "status": "published",
+    "mediaStatus": "text-only"
+  },
+  "bodyMarkdown": "## How the employee pattern works\n\nThe default pattern is `E-{SEQ:4}`, which pre-fills and issues numbers such as `E-0001`. A pattern is static text plus one `{SEQ:N}` token (N from 1 to 8) for the running number, and may include `{FY}` for the Nepali fiscal year. Patterns without `{FY}` use one counter across all years; patterns with `{FY}` use a separate counter per Nepali fiscal year. The highest existing employee number matching the pattern also sets the floor, so the next number never collides with numbers already entered.",
+  "steps": [
+    {
+      "id": "open-numbering",
+      "title": "Open Settings → Finance → Document numbering",
+      "summary": "In the Finance settings group choose Document numbering. The Employees card shows Employee numbering pattern with the hint \"Static text with {SEQ:N} (N from 1 to 8) for the running number, and optionally {FY} for the fiscal year, as in E-{SEQ:4}.\"",
+      "uiTargets": [
+        "Settings → Finance → Document numbering",
+        "Employees",
+        "Employee numbering pattern"
+      ]
+    },
+    {
+      "id": "edit-pattern-and-save",
+      "title": "Edit Employee numbering pattern and click Save",
+      "summary": "Enter a valid pattern such as E-{SEQ:4} or E-{FY}-{SEQ:4}, then click Save. The toast says Changes saved. The Counters table below remains read-only and shows the employee series prefix and next number.",
+      "uiTargets": ["Employee numbering pattern", "Save", "Counters"],
+      "callout": {
+        "tone": "info",
+        "title": "Add employee pre-fill",
+        "body": "The Add employee form at /people/new pre-fills the next number this pattern would issue, and you can edit the number before saving."
+      }
+    }
+  ],
+  "outcome": {
+    "stateChange": "Employee numbering pattern updated for future employee numbers",
+    "toastCopy": "Changes saved.",
+    "redirectPath": "/settings/numbering",
+    "downstreamEffects": [
+      "The next number shown on Add employee follows the new pattern.",
+      "Saving an employee with an empty Employee number issues the next number from the pattern.",
+      "If you type a matching employee number on Add employee, the API advances the counter floor so the next generated number stays above it."
+    ]
+  },
+  "blockedIssues": [
+    {
+      "question": "Why is my employee pattern rejected?",
+      "answer": "A pattern needs static text, exactly one {SEQ:N} token with N from 1 to 8, and optionally one {FY} token. It may not contain unsupported characters or more than one {SEQ:N}."
+    },
+    {
+      "question": "Why does the pre-filled employee number not reserve the number?",
+      "answer": "The pre-fill is read-only preview and does not take the counter. The API issues or validates the final number when you save the employee, so you can edit it before saving."
+    },
+    {
+      "question": "Why does an employee with no typed number still get one?",
+      "answer": "When Employee number is left empty, the API issues the next number from the current employee pattern."
+    }
+  ],
+  "related": [
+    {
+      "slug": "workspace/settings/finance/numbering-overview",
+      "title": "Document numbering",
+      "type": "overview",
+      "estimatedMinutes": 2,
+      "description": "Understand counters, prefixes and fiscal-year sequences."
+    },
+    {
+      "slug": "workspace/settings/finance/how-to-change-the-memo-number-prefix",
+      "title": "How to change the memo number prefix",
+      "type": "how-to",
+      "estimatedMinutes": 1,
+      "description": "Update the prefix for future memo numbers."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-add-an-employee",
+      "title": "How to add an employee",
+      "type": "how-to",
+      "estimatedMinutes": 2,
+      "description": "Create an employee record with the pre-filled number and optional login invite."
+    },
+    {
+      "slug": "workspace/people/v082/how-to-invite-an-employee-and-approve",
+      "title": "How to invite an employee and approve the invitation",
+      "type": "how-to",
+      "estimatedMinutes": 3,
+      "description": "Invite from Add employee and handle pending approval."
+    }
+  ]
+}

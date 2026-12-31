@@ -27,7 +27,7 @@
     {
       "id": "open-bills",
       "title": "Open Bills",
-      "summary": "Select Bills in the top bar, or open a billable purchase order and select Submit a bill.",
+      "summary": "Select Bills in the sidebar, or open a billable purchase order and select Submit a bill.",
       "uiTargets": ["Bills", "Submit a bill"]
     },
     {

@@ -87,7 +87,7 @@
     "downstreamEffects": [
       "The document moves to Received while the company checks it, then Accepted or Rejected.",
       "Once all documents are accepted and the company approves your account, your status becomes Approved.",
-      "Your top bar then opens RFQs, Purchase orders, Bills, Deliveries, and Account."
+      "Your sidebar then opens RFQs, Purchase orders, Bills, Deliveries, and Account."
     ]
   },
   "blockedIssues": [

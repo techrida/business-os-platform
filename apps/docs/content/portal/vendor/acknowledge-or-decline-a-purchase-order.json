@@ -33,7 +33,7 @@
     {
       "id": "open-orders",
       "title": "Open Purchase orders",
-      "summary": "Select Purchase orders in the top bar, or select Answer on the Home to-do item Purchase order PO-... needs your answer.",
+      "summary": "Select Purchase orders in the sidebar, or select Answer on the Home to-do item Purchase order PO-... needs your answer.",
       "uiTargets": ["Purchase orders", "Answer"]
     },
     {
