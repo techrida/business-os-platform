@@ -4,14 +4,37 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const actions = {
-  'approve-step-1': /^\/v1\/approvals\/requests\/[^/]+\/actions$/,
-  'submit-memo': /^\/v1\/test-memos\/[^/]+\/submit$/,
-  'save-quotation': /^\/v1\/quotations$/,
-  'issue-invoice': /^\/v1\/invoices\/[^/]+\/issue$/,
-  'record-payment': /^\/v1\/payments$/,
-  'submit-purchase-request': /^\/v1\/procurement\/purchase-requests\/[^/]+\/submit$/,
-  'enter-vendor-bill': /^\/v1\/payables\/bills$/,
+  'approve-step-1': { method: 'POST', path: /^\/v1\/approvals\/requests\/[^/]+\/actions$/ },
+  'submit-memo': { method: 'POST', path: /^\/v1\/test-memos\/[^/]+\/submit$/ },
+  'save-quotation': { method: 'POST', path: /^\/v1\/quotations$/ },
+  'issue-invoice': { method: 'POST', path: /^\/v1\/invoices\/[^/]+\/issue$/ },
+  'record-payment': { method: 'POST', path: /^\/v1\/payments$/ },
+  'submit-purchase-request': {
+    method: 'POST',
+    path: /^\/v1\/procurement\/purchase-requests\/[^/]+\/submit$/,
+  },
+  'enter-vendor-bill': { method: 'POST', path: /^\/v1\/payables\/bills$/ },
+  'confirm-receipt': { method: 'POST', path: /^\/v1\/procurement\/receipts\/[^/]+\/confirm$/ },
+  'dispatch-delivery': {
+    method: 'POST',
+    path: /^\/v1\/inventory\/delivery-orders\/[^/]+\/dispatch$/,
+  },
+  'open-commercial-dashboard': {
+    method: 'GET',
+    path: /^\/v1\/reports\/(?:pipeline|quotations|approval_aging|quotations_expiring)$/,
+  },
+  'create-lead': { method: 'POST', path: /^\/v1\/leads$/ },
+  'portal-invoices': { method: 'GET', path: /^\/v1\/portal\/invoices$/ },
+  'portal-submit-quotation': {
+    method: 'POST',
+    path: /^\/v1\/portal\/vendor\/quotation-submissions$/,
+  },
 };
+
+function stripQuery(url) {
+  const q = url.indexOf('?');
+  return q === -1 ? url : url.slice(0, q);
+}
 
 function* jsonLines(text) {
   for (const line of text.split('\n')) {
@@ -36,7 +59,11 @@ export function parseTimings(text) {
   );
 }
 
-/** Index the API's own pino-http request completions (req.id and responseTime in milliseconds). */
+/**
+ * Index the API's own pino-http request completions (req.id, method, path without query, and
+ * responseTime in milliseconds). Telemetry endpoints are excluded so activity uploads never
+ * inflate business flow timings. Query strings are stripped so values never enter artifacts.
+ */
 export function parseApiLog(text) {
   const byId = new Map();
   for (const row of jsonLines(text)) {
@@ -45,25 +72,29 @@ export function parseApiLog(text) {
       row?.msg !== 'request completed' ||
       !duration(row.responseTime) ||
       typeof req?.id !== 'string' ||
-      req.method !== 'POST' ||
-      typeof req.url !== 'string'
+      typeof req?.method !== 'string' ||
+      typeof req?.url !== 'string'
     )
       continue;
+    const path = stripQuery(req.url);
+    if (path.startsWith('/v1/telemetry/') || path.startsWith('/v1/diagnostics/')) continue;
     const requests = byId.get(req.id) ?? [];
-    requests.push({ url: req.url, ms: row.responseTime });
+    requests.push({ method: req.method.toUpperCase(), path, ms: row.responseTime });
     byId.set(req.id, requests);
   }
   return byId;
 }
 
-/** The sample's request IDs whose API completions include its flow's action call. */
+/** The sample's request IDs whose API completions include its flow's exact method + path match. */
 function actionMatches(sample, byId) {
   if (!Object.hasOwn(actions, sample.name)) return [];
   const action = actions[sample.name];
   return [...new Set(sample.requestIds)]
     .map((id) => ({
       id,
-      requests: (byId.get(id) ?? []).filter((request) => action.test(request.url)),
+      requests: (byId.get(id) ?? []).filter(
+        (request) => request.method === action.method && action.path.test(request.path),
+      ),
     }))
     .filter(({ requests }) => requests.length > 0);
 }
