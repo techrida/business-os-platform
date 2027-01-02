@@ -14,6 +14,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 
 const session = { accessToken: 'test-token' } as Session;
 const OWNER = '9b2c1d3e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+const CUSTOMER = '4a5b6c7d-8e9f-4a1b-9c2d-3e4f5a6b7c8d';
 
 const reply = (body: unknown, total?: string) =>
   Response.json(body, total === undefined ? {} : { headers: { 'x-total-count': total } });
@@ -24,6 +25,7 @@ it('sends repeated filters with paging and reads the total from the header', asy
     stage: ['new', 'contacted'],
     source: ['web'],
     ownerUserId: [OWNER],
+    customerId: CUSTOMER,
     q: 'North & West',
     sort: 'title',
     dir: 'asc',
@@ -33,13 +35,19 @@ it('sends repeated filters with paging and reads the total from the header', asy
   expect(page).toEqual({ items: [], total: 42 });
   expect(apiFetch).toHaveBeenLastCalledWith(
     session,
-    `/v1/leads?q=North+%26+West&source=web&ownerUserId=${OWNER}&stage=new&stage=contacted&sort=title&dir=asc&limit=20&offset=40`,
+    `/v1/leads?q=North+%26+West&source=web&ownerUserId=${OWNER}&customerId=${CUSTOMER}&stage=new&stage=contacted&sort=title&dir=asc&limit=20&offset=40`,
   );
 });
 
 it('omits empty filters and offset 0', async () => {
   vi.mocked(apiFetch).mockResolvedValue(reply([], '0'));
-  await listLeadsPage(session, { stage: [], source: [], ownerUserId: [], limit: 200 });
+  await listLeadsPage(session, {
+    stage: [],
+    source: [],
+    ownerUserId: [],
+    customerId: '',
+    limit: 200,
+  });
   expect(apiFetch).toHaveBeenLastCalledWith(session, '/v1/leads?limit=200');
 });
 
@@ -57,7 +65,7 @@ it('passes API errors through with their status', async () => {
 
 const zeroed = Object.fromEntries(LEAD_STAGES.map((stage) => [stage, 0]));
 
-it('parses the summary and sends only q, source and owner', async () => {
+it('parses the summary and sends only q, source, owner and customer', async () => {
   vi.mocked(apiFetch).mockImplementation(() =>
     Promise.resolve(Response.json({ total: 3, byStage: { ...zeroed, new: 3 } })),
   );
@@ -65,12 +73,13 @@ it('parses the summary and sends only q, source and owner', async () => {
     q: 'abc',
     source: ['web'],
     ownerUserId: [OWNER],
+    customerId: CUSTOMER,
   });
   expect(summary.total).toBe(3);
   expect(summary.byStage.new).toBe(3);
   expect(apiFetch).toHaveBeenLastCalledWith(
     session,
-    `/v1/leads/summary?q=abc&source=web&ownerUserId=${OWNER}`,
+    `/v1/leads/summary?q=abc&source=web&ownerUserId=${OWNER}&customerId=${CUSTOMER}`,
   );
   await getLeadSummary(session);
   expect(apiFetch).toHaveBeenLastCalledWith(session, '/v1/leads/summary');

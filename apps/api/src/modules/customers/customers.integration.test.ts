@@ -1404,6 +1404,7 @@ describe('detail can and verification presence (audit #6)', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      createLead: true,
       optOutReminders: false,
     });
     expect(body.verification).toEqual({ exists: false, approved: false });
@@ -1458,6 +1459,7 @@ describe('detail can and verification presence (audit #6)', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      createLead: true,
       optOutReminders: false,
     });
     // F1-Q31: only the account owner invites the first portal admin.

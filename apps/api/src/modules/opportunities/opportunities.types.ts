@@ -19,13 +19,15 @@ import { allowedOpportunityMoves, opportunityRef } from './opportunity-stage';
 import { mayStartQuotationOn } from './quotation-draft-reach';
 
 /**
- * `GET /v1/opportunities?q&stage&owner&limit&offset`. `stage` and `owner` may repeat (any of the selected values
- * matches). The board view asks for up to 200 rows at once, so the cap stays at 200 and the default at 50.
+ * `GET /v1/opportunities?q&stage&owner&customerId&limit&offset`. `stage`, `owner` and `customerId` may repeat (any
+ * of the selected values matches); `customerId` matches opportunities linked to one of the named customers exactly.
+ * The board view asks for up to 200 rows at once, so the cap stays at 200 and the default at 50.
  */
 export const ListOpportunitiesQuerySchema = z.strictObject({
   q: searchParam,
   stage: multi(OpportunityStageSchema),
   owner: multi(z.guid()),
+  customerId: multi(z.guid()),
   ...sortParams(OPPORTUNITY_SORT_KEYS),
   ...limitOffset({ max: 200, fallback: 50 }),
 });

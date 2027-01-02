@@ -435,6 +435,76 @@ describe('GET /v1/opportunities', () => {
     expect(byName).toContain(deal);
   });
 
+  it('filters by exact customerId under the caller scope before pagination, excluding unrelated and inaccessible deals', async () => {
+    const relatedCustomer = await seedCustomer(scopeA, 'Related Customer Pvt. Ltd.');
+    const otherCustomer = await seedCustomer(scopeA, 'Unrelated Customer Pvt. Ltd.');
+    const related: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      related.push(await seed({ name: `Customer deal ${i}`, customerId: relatedCustomer }));
+    }
+    const unrelated = await seed({ name: 'Other customer deal', customerId: otherCustomer });
+    const colleague = await seed({
+      name: 'Colleague customer deal',
+      customerId: relatedCustomer,
+      owner: U.salesB,
+    });
+    const otherEntity = await seed({
+      name: 'Other entity customer deal',
+      customerId: relatedCustomer,
+      entity: 'B',
+    });
+
+    const page = async (offset: number) => {
+      const res = await request(baseUrl).get(
+        `/v1/opportunities?customerId=${relatedCustomer}&limit=2&offset=${offset}`,
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return {
+        ids: z
+          .array(OpportunityDtoSchema)
+          .parse(res.body)
+          .map((o) => o.id),
+        total: res.headers['x-total-count'],
+      };
+    };
+    const first = await page(0);
+    const second = await page(2);
+    const third = await page(4);
+    expect([first.total, second.total, third.total]).toEqual(['3', '3', '3']);
+    expect([first.ids.length, second.ids.length, third.ids.length]).toEqual([2, 1, 0]);
+    const seen = [...first.ids, ...second.ids];
+    expect(new Set(seen).size).toBe(3);
+    expect([...seen].sort()).toEqual([...related].sort());
+    expect(seen).not.toContain(unrelated);
+    expect(seen).not.toContain(colleague);
+    expect(seen).not.toContain(otherEntity);
+
+    const other = await request(baseUrl).get(
+      `/v1/opportunities?customerId=${otherCustomer}&limit=200`,
+    );
+    expect(other.headers['x-total-count']).toBe('1');
+    expect(
+      z
+        .array(OpportunityDtoSchema)
+        .parse(other.body)
+        .map((o) => o.id),
+    ).toEqual([unrelated]);
+
+    // A wider reader still sees only the acting entity's deals for that customer.
+    as(U.boss, 'founder');
+    const all = await request(baseUrl).get(
+      `/v1/opportunities?customerId=${relatedCustomer}&limit=200`,
+    );
+    expect(all.headers['x-total-count']).toBe('4');
+    const allIds = z
+      .array(OpportunityDtoSchema)
+      .parse(all.body)
+      .map((o) => o.id);
+    expect(allIds).toEqual(expect.arrayContaining([...related, colleague]));
+    expect(allIds).not.toContain(otherEntity);
+    expect(allIds).not.toContain(unrelated);
+  });
+
   it('filters repeated stages together with search and scope before sorting and limiting', async () => {
     const name = 'North & West launch';
     const newest = new Date('2026-11-09T12:00:00Z');
@@ -556,7 +626,14 @@ describe('GET /v1/opportunities', () => {
   });
 
   it('refuses an unknown owner, a repeated q and an unknown param with 400', async () => {
-    for (const query of ['owner=nobody', 'q=ab&q=cd', 'bogus=1', 'sort=bogus', 'offset=-1']) {
+    for (const query of [
+      'owner=nobody',
+      'customerId=nobody',
+      'q=ab&q=cd',
+      'bogus=1',
+      'sort=bogus',
+      'offset=-1',
+    ]) {
       expect((await request(baseUrl).get(`/v1/opportunities?${query}`)).status, query).toBe(400);
     }
   });

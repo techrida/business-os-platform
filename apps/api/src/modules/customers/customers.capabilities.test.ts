@@ -48,6 +48,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      createLead: true,
       optOutReminders: false,
     });
   });
@@ -60,6 +61,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      createLead: true,
       optOutReminders: false,
     });
     expect(customerCapabilities(customer(null), as('sales')).openVerification).toBe(false);
@@ -73,6 +75,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: false,
+      createLead: true,
       optOutReminders: false,
     });
   });
@@ -96,8 +99,23 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: false,
+      createLead: false,
       optOutReminders: false,
     });
+  });
+
+  it('offers New Lead only to active staff holding crm.lead.write on a live customer', () => {
+    expect(customerCapabilities(customer(ME), as('sales')).createLead).toBe(true);
+    expect(customerCapabilities(customer(COLLEAGUE), as('sales')).createLead).toBe(true);
+    expect(customerCapabilities(customer(ME), as('management')).createLead).toBe(false);
+    expect(customerCapabilities(customer(ME, CUSTOMER), as('sales')).createLead).toBe(false);
+    expect(customerCapabilities(customer(ME), as('sales', { status: 'inactive' })).createLead).toBe(
+      false,
+    );
+    expect(
+      customerCapabilities(customer(ME), as('sales', { orgKind: 'customer', partyId: CUSTOMER }))
+        .createLead,
+    ).toBe(false);
   });
 });
 

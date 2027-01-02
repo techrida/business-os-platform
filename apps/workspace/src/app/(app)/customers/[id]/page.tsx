@@ -59,12 +59,20 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
 import { userNames } from '@/lib/business-labels';
+import type { RawParams } from '@/lib/list-params';
 
 import { OpenCaseForm } from '../../verification/open-case-form';
 import { CompanyLogoUpload } from '../_components/company-logo-upload';
 
 import { ContactRowActions } from './contact-row-actions';
 import { CustomerFeedback } from './customer-feedback';
+import {
+  loadCustomerLeads,
+  loadCustomerOpportunities,
+  parseRelatedPage,
+  RelatedLeadsPanel,
+  RelatedOpportunitiesPanel,
+} from './related-records';
 import { RemindersOptOutSwitch } from './reminders-opt-out-switch';
 import { kybBanner, kybStanding } from './verification-state';
 import styles from './customer.module.css';
@@ -420,7 +428,7 @@ export default async function CustomerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string | string[]; saved?: string | string[] }>;
+  searchParams: Promise<RawParams>;
 }) {
   const { id } = await params;
   // An id that is not a GUID cannot be a customer, so it never reaches the API.
@@ -471,20 +479,31 @@ export default async function CustomerPage({
   const merged = customer.mergedIntoId !== null;
   // The people list is asked for only when this person may change the owner (it is a 403 otherwise).
   const mayChangeOwner = can.owner === true && !merged;
-  const [readiness, contactsResult, cases, people, paymentTerms, owners, clientCatalog] =
-    await Promise.allSettled([
-      party !== null ? getPartyReadiness(session, id) : Promise.resolve<PartyReadinessDto[]>([]),
-      party === null
-        ? listContacts(session, id)
-        : Promise.resolve<Listing<ContactDto>>({ items: [], total: 0 }),
-      can.readVerification
-        ? listVerificationCases(session, { partyId: id })
-        : Promise.resolve<Listing<VerificationCaseDto>>({ items: [], total: 0 }),
-      userNames(session),
-      listCustomerPaymentTerms(session),
-      mayChangeOwner ? listCustomerOwners(session) : Promise.resolve([]),
-      !merged ? getClientCatalog(session, customer.id) : Promise.resolve(null),
-    ]);
+  const [
+    readiness,
+    contactsResult,
+    cases,
+    people,
+    paymentTerms,
+    owners,
+    clientCatalog,
+    leadsResult,
+    opportunitiesResult,
+  ] = await Promise.allSettled([
+    party !== null ? getPartyReadiness(session, id) : Promise.resolve<PartyReadinessDto[]>([]),
+    party === null
+      ? listContacts(session, id)
+      : Promise.resolve<Listing<ContactDto>>({ items: [], total: 0 }),
+    can.readVerification
+      ? listVerificationCases(session, { partyId: id })
+      : Promise.resolve<Listing<VerificationCaseDto>>({ items: [], total: 0 }),
+    userNames(session),
+    listCustomerPaymentTerms(session),
+    mayChangeOwner ? listCustomerOwners(session) : Promise.resolve([]),
+    !merged ? getClientCatalog(session, customer.id) : Promise.resolve(null),
+    loadCustomerLeads(session, id, parseRelatedPage(flags.leadsPage)),
+    loadCustomerOpportunities(session, id, parseRelatedPage(flags.opportunitiesPage)),
+  ]);
 
   const contacts: PartyContactDto[] =
     party !== null
@@ -723,6 +742,15 @@ export default async function CustomerPage({
                     Edit Details
                   </LinkButton>
                 ) : null}
+                {can.createLead && !merged ? (
+                  <LinkButton
+                    href={`/leads/new?${new URLSearchParams({ customerId: customer.id }).toString()}`}
+                    variant="secondary"
+                    className={styles.editLink}
+                  >
+                    New Lead
+                  </LinkButton>
+                ) : null}
                 <LinkButton href={partyHref} variant="secondary" className={styles.editLink}>
                   Open shared party page
                 </LinkButton>
@@ -812,6 +840,10 @@ export default async function CustomerPage({
           </div>
         </div>
       </Tabs>
+      <div className={styles.related}>
+        <RelatedLeadsPanel result={leadsResult} here={here} params={flags} />
+        <RelatedOpportunitiesPanel result={opportunitiesResult} here={here} params={flags} />
+      </div>
       <RecordComments subjectType="customer" subjectId={id} />
     </Page>
   );

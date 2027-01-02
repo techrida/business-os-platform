@@ -8,6 +8,7 @@ import {
   completeActivity,
   listActivities,
   listLeadOwners,
+  listLeads,
   listOpportunities,
   ownerFilterNames,
   rescheduleActivity,
@@ -64,6 +65,16 @@ it('serializes selected stages as repeated parameters and preserves single-stage
 
   await listOpportunities(session, { stage: [] });
   expect(apiFetch).toHaveBeenLastCalledWith(session, '/v1/opportunities', undefined);
+
+  const CUSTOMER = '4a5b6c7d-8e9f-4a1b-9c2d-3e4f5a6b7c8d';
+  await listLeads(session, { customerId: CUSTOMER });
+  expect(apiFetch).toHaveBeenLastCalledWith(session, `/v1/leads?customerId=${CUSTOMER}`, undefined);
+  await listOpportunities(session, { customerId: CUSTOMER });
+  expect(apiFetch).toHaveBeenLastCalledWith(
+    session,
+    `/v1/opportunities?customerId=${CUSTOMER}`,
+    undefined,
+  );
 });
 
 const ACTIVITY = {

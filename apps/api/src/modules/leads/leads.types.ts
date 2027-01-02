@@ -22,14 +22,16 @@ import { can, type Principal } from '../../platform/authz/can';
 import { allowedLeadMoves, leadRef } from './lead-stage';
 
 /**
- * `GET /v1/leads?q&stage&source&ownerUserId&limit&offset`. The three filters may repeat (any selected value
- * matches). The board view asks for up to 200 rows at once, so the cap stays at 200 and the default at 50.
+ * `GET /v1/leads?q&stage&source&ownerUserId&customerId&limit&offset`. The filters may repeat (any selected value
+ * matches); `customerId` matches leads linked to one of the named customers exactly. The board view asks for up to
+ * 200 rows at once, so the cap stays at 200 and the default at 50.
  */
 export const ListLeadsQuerySchema = z.strictObject({
   q: searchParam,
   stage: multi(LeadStageSchema),
   source: multi(LeadSourceSchema),
   ownerUserId: multi(z.guid()),
+  customerId: multi(z.guid()),
   ...sortParams(LEAD_SORT_KEYS),
   ...limitOffset({ max: 200, fallback: 50 }),
 });
@@ -40,6 +42,7 @@ export const LeadSummaryQuerySchema = z.strictObject({
   q: searchParam,
   source: multi(LeadSourceSchema),
   ownerUserId: multi(z.guid()),
+  customerId: multi(z.guid()),
 });
 export type LeadSummaryQuery = z.infer<typeof LeadSummaryQuerySchema>;
 

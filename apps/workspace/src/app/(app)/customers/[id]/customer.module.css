@@ -46,6 +46,12 @@
   margin-top: 0;
 }
 
+.related {
+  display: grid;
+  gap: var(--spacing-section);
+  margin-top: var(--spacing-section);
+}
+
 .profile.profile {
   display: grid;
   gap: var(--spacing-section);
@@ -199,6 +205,11 @@
       'main profile'
       'main verification';
     grid-template-rows: auto 1fr;
+  }
+
+  .related {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 
   .main {

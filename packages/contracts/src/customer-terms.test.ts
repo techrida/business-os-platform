@@ -61,6 +61,7 @@ describe('CustomerCanSchema terms flags', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: false,
+      createLead: false,
     });
   });
 });

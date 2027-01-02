@@ -535,7 +535,15 @@ export class McpServerService {
           await this.callApi({
             method: 'GET',
             path: '/v1/leads',
-            query: pickQuery(args, ['q', 'stage', 'source', 'ownerUserId', 'limit', 'offset']),
+            query: pickQuery(args, [
+              'q',
+              'stage',
+              'source',
+              'ownerUserId',
+              'customerId',
+              'limit',
+              'offset',
+            ]),
             context,
           }),
         );
