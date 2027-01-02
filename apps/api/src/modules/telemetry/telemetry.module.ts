@@ -2,6 +2,13 @@ import { Module } from '@nestjs/common';
 
 import { AlertsModule } from '../../platform/alerts/alerts.module';
 import { ServerErrorAlerter } from '../../platform/obs/server-error-alerter';
+import { ActivityAdminController } from './activity-admin.controller';
+import { DiagAlertsService } from './activity-alerts.service';
+import { ActivityListener } from './activity-listener';
+import { ActivityPolicyService } from './activity-policy.service';
+import { ActivityQueryService } from './activity-query.service';
+import { ActivityRepository } from './activity.repository';
+import { ActivityService } from './activity.service';
 import { TelemetryController } from './telemetry.controller';
 
 // MetricsService and ServerErrorWatch come from the global ObsModule, TenantRunner from the global DbModule.
@@ -10,7 +17,16 @@ import { TelemetryController } from './telemetry.controller';
 // dedupe store's Valkey connection and posts to Discord itself rather than waiting for a worker sweep.
 @Module({
   imports: [AlertsModule],
-  controllers: [TelemetryController],
-  providers: [ServerErrorAlerter],
+  controllers: [TelemetryController, ActivityAdminController],
+  providers: [
+    ServerErrorAlerter,
+    ActivityPolicyService,
+    ActivityRepository,
+    ActivityService,
+    ActivityListener,
+    ActivityQueryService,
+    DiagAlertsService,
+  ],
+  exports: [ActivityPolicyService, ActivityQueryService, DiagAlertsService],
 })
 export class TelemetryModule {}

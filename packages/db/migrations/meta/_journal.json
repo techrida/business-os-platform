@@ -2122,6 +2122,13 @@
       "when": 1783000001985,
       "tag": "0985_user_invite_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 986,
+      "version": "7",
+      "when": 1783000001986,
+      "tag": "0986_diagnostics_permissions_and_opt_in",
+      "breakpoints": true
     }
   ]
 }

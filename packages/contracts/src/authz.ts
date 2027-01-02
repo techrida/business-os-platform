@@ -304,6 +304,12 @@ export const PERMISSIONS = [
   'project.billing_rates.manage',
   'receivables.hold.manage',
   'receivables.reminder.send',
+  // Diagnostics (testing telemetry): Founder-only by default, plus runtime operator allowlist.
+  'diagnostics.read',
+  'diagnostics.portal.read',
+  'diagnostics.values.read',
+  'diagnostics.export',
+  'diagnostics.manage',
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;

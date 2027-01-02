@@ -1,12 +1,12 @@
 {
   "version": 1,
   "counts": {
-    "totalPages": 335,
-    "workspacePages": 297,
+    "totalPages": 337,
+    "workspacePages": 299,
     "portalPages": 38,
     "enforced": 9,
-    "baseline": 322,
-    "excluded": 4,
+    "baseline": 323,
+    "excluded": 5,
     "errorBoundaries": 14
   },
   "routes": [
@@ -5084,6 +5084,22 @@
     },
     {
       "surface": "workspace",
+      "routePattern": "/settings/diagnostics",
+      "routeCode": "ws.settings.diagnostics",
+      "file": "apps/workspace/src/app/(app)/settings/diagnostics/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "diagnostics_viewer",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
       "routePattern": "/settings/documents",
       "routeCode": "ws.settings.documents",
       "file": "apps/workspace/src/app/(app)/settings/documents/page.tsx",
@@ -5753,6 +5769,24 @@
       "routePattern": "/settings/tax",
       "routeCode": "ws.settings.tax",
       "file": "apps/workspace/src/app/(app)/settings/tax/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:view"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/telemetry",
+      "routeCode": "ws.settings.telemetry",
+      "file": "apps/workspace/src/app/(app)/settings/telemetry/page.tsx",
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [

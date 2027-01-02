@@ -33,6 +33,14 @@ export interface PortalEnv {
    * LOGIN_CLAIMS_PER_MINUTE (300).
    */
   BOS_LOGIN_CLAIMS_PER_MINUTE?: number | undefined;
+  /** Testing diagnostics (default off). */
+  DIAG_ACTIVITY_MODE?: 'off' | 'structured' | 'synthetic' | undefined;
+  DIAG_ENV?: string | undefined;
+  DIAG_BUILD_ID?: string | undefined;
+  DIAG_INGEST_URL?: string | undefined;
+  DIAG_MTLS_CERT_FILE?: string | undefined;
+  DIAG_MTLS_KEY_FILE?: string | undefined;
+  DIAG_MTLS_CA_FILE?: string | undefined;
 }
 
 const nonEmpty = z.string().trim().min(1, 'is required');
@@ -107,6 +115,13 @@ const EnvSchema = z.object({
   // `p1`, not the workspace's `k1`: the two apps never share a session key (or its id).
   SESSION_ENC_KEY_ID: keyId.default('p1'),
   BOS_LOGIN_CLAIMS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).optional(),
+  DIAG_ACTIVITY_MODE: z.enum(['off', 'structured', 'synthetic']).optional(),
+  DIAG_ENV: z.string().trim().max(32).optional(),
+  DIAG_BUILD_ID: z.string().trim().max(64).optional(),
+  DIAG_INGEST_URL: optionalHttpUrl,
+  DIAG_MTLS_CERT_FILE: z.string().trim().min(1).optional(),
+  DIAG_MTLS_KEY_FILE: z.string().trim().min(1).optional(),
+  DIAG_MTLS_CA_FILE: z.string().trim().min(1).optional(),
 });
 
 let cached: PortalEnv | undefined;

@@ -55,4 +55,5 @@ export const {
   sessionStatus,
   getSession,
   sessionTimes,
+  readForDiagnostics,
 } = store;

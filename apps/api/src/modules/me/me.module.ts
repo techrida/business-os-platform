@@ -15,6 +15,7 @@ import { MySecurityController } from './my-security.controller';
 import { MySecurityService } from './my-security.service';
 import { MySessionsController } from './my-sessions.controller';
 import { MySessionsService } from './my-sessions.service';
+import { MyTelemetryController } from './my-telemetry.controller';
 import { SessionDirectory, ValkeySessionDirectory } from './session-directory';
 import { ShellController } from './shell.controller';
 import { WorkSummaryController } from './work-summary.controller';
@@ -35,6 +36,7 @@ import { WorkSummaryModule } from './work-summary.module';
     MyProfileController,
     MySecurityController,
     MySessionsController,
+    MyTelemetryController,
     ShellController,
     MyEmployeeController,
     WorkSummaryController,

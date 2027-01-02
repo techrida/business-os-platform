@@ -56,4 +56,5 @@ export const {
   peekSession,
   sessionTimes,
   getSession,
+  readForDiagnostics,
 } = store;

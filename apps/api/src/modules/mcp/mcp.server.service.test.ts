@@ -522,4 +522,33 @@ describe('bos_api_discover', () => {
       'bos_list_quote_requests',
     );
   });
+
+  it('blocks /v1/diagnostics and /v1/telemetry including encoded and mixed-case variants', async () => {
+    const blocked = [
+      '/v1/diagnostics',
+      '/v1/diagnostics/search',
+      '/v1/diagnostics/export',
+      '/v1/diagnostics/policy',
+      '/v1/DIAGNOSTICS/search',
+      '/v1/%64iagnostics/search',
+      '/v1/telemetry',
+      '/v1/telemetry/activity',
+      '/v1/TELEMETRY/vitals',
+      '/v1/%74elemetry/errors',
+    ];
+    for (const path of blocked) {
+      expect(() => validateApiPath(path), path).toThrow();
+    }
+    expect(validateApiPath('/v1/diagnostics-docs')).toBe('/v1/diagnostics-docs');
+
+    const { service, fn } = fakeFetch();
+    const res = resultOf(
+      await service.handlePost(
+        callTool('bos_api_request', { method: 'POST', path: '/v1/diagnostics/search', body: {} }),
+        CONTEXT,
+      ),
+    );
+    expect(res.error).toMatchObject({ code: -32602 });
+    expect(fn).not.toHaveBeenCalled();
+  });
 });

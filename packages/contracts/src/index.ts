@@ -88,3 +88,4 @@ export * from './setup.js';
 export * from './client-catalog.js';
 export * from './quote-requests.js';
 export * from './user-invite-requests.js';
+export * from './activity.js';

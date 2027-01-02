@@ -15,6 +15,8 @@ export default defineConfig({
     alias: {
       // Before '@bos/db': an alias matches by prefix, so the longer name must come first.
       '@bos/db/testing': source('../../packages/db/src/testing/test-database.ts'),
+      // Before '@bos/contracts': an alias matches by prefix, so the longer name must come first.
+      '@bos/contracts/constants': source('../../packages/contracts/src/constants/index.ts'),
       '@bos/contracts': source('../../packages/contracts/src/index.ts'),
       '@bos/db': source('../../packages/db/src/index.ts'),
       '@bos/locale': source('../../packages/locale/src/index.ts'),

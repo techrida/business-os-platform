@@ -184,3 +184,16 @@ export * from './schema/webhooks.js';
 export * from './schema/api-clients.js';
 export * from './schema/integrations.js';
 export * from './schema/client-quote-requests.js';
+
+// Isolated diagnostics DB (`bos_diag`, UNLOGGED daily-partitioned tables).
+export {
+  DIAG_CONNECT_TIMEOUT_MS,
+  DIAG_READER_MAX_CONNECTIONS,
+  DIAG_STATEMENT_TIMEOUT_MS,
+  DIAG_WRITER_MAX_CONNECTIONS,
+  assertDiagDatabaseUrl,
+  createDiagPool,
+  type DiagPoolHandle,
+} from './diagnostics/client.js';
+export { checkDiagDatabase, type DiagCheckResult } from './diagnostics/checks.js';
+export { runDiagMigrations } from './diagnostics/migrate.js';

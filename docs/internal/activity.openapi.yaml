@@ -1,0 +1,43 @@
+openapi: 3.1.0
+info:
+  title: Business OS Internal Activity Diagnostics API
+  version: 1.0.0
+  description: >
+    Private internal contract for BFF-to-API activity ingestion and operator-only
+    diagnostics queries. Never published to docs/openapi.json or exposed to MCP.
+servers:
+  - url: https://api-diag.internal
+    description: Dedicated private mTLS listener (no Caddy route, no host publish)
+paths:
+  /internal/activity/v1/batches:
+    post:
+      summary: Ingest a verified, secret-scrubbed activity batch from Workspace or Portal BFF
+      responses:
+        '200': { description: Persisted receipt }
+        '400': { description: Invalid envelope or batch }
+        '401': { description: Unauthenticated }
+        '403': { description: Disabled, opted out, or missing alias }
+        '409': { description: Replay, clock skew, alias mismatch, or sequence conflict }
+        '413': { description: Envelope exceeds 15,360 bytes }
+        '415': { description: Unsupported content type or encoding }
+        '422': { description: Unsupported contract version }
+        '429': { description: Rate limited }
+        '503': { description: Replay store or bos_diag unavailable }
+  /v1/diagnostics/search:
+    post:
+      summary: Operator-only filtered timeline search (Founder grant + DIAG_OPERATOR_SUBS)
+      responses:
+        '200': { description: Bounded redacted event page }
+        '403': { description: Missing grant or operator enrollment }
+  /v1/diagnostics/export:
+    post:
+      summary: Operator-only JSONL export (capped at 5,000 rows / 5 MiB)
+      responses:
+        '200': { description: application/x-ndjson export }
+        '403': { description: Missing grant or operator enrollment }
+  /v1/diagnostics/policy:
+    post:
+      summary: Operator-only runtime policy update and emergency kill switch
+      responses:
+        '200': { description: Updated policy }
+        '403': { description: Missing grant or operator enrollment }

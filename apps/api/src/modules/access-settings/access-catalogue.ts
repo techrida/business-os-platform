@@ -611,6 +611,11 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'email_delivery.resend',
       'audit.export',
       'admin.alerts.write',
+      'diagnostics.read',
+      'diagnostics.portal.read',
+      'diagnostics.values.read',
+      'diagnostics.export',
+      'diagnostics.manage',
     ],
   },
   // P7 Platform (X-P10): webhooks, connections to outside services and API clients. Founder only by default.
@@ -1439,6 +1444,30 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     ON_OFF_STAFF,
     [],
   ),
+  // Testing diagnostics (Founder-only by default; also requires deployment operator allowlist)
+  perm('diagnostics.read', 'View testing diagnostics timeline', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'diagnostics.portal.read',
+    'View customer and vendor portal diagnostics',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm(
+    'diagnostics.values.read',
+    'View opted-in non-secret business field values in diagnostics',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('diagnostics.export', 'Export filtered testing diagnostics', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'diagnostics.manage',
+    'Change testing diagnostics policy and kill switch',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
   // P7 People (H01)
   perm('employee.directory.read', 'See the staff directory', 'onOff', ON_OFF_STAFF, []),
   perm('employee.read', 'See employee records', 'record', RECORD_NO_DEPT, []),
@@ -1676,6 +1705,11 @@ export const ADMIN_CONFIRM_PERMISSIONS: ReadonlySet<Permission> = new Set<Permis
   'integrations.api_clients.read',
   'integrations.api_clients.write',
   'admin.alerts.write',
+  'diagnostics.read',
+  'diagnostics.portal.read',
+  'diagnostics.values.read',
+  'diagnostics.export',
+  'diagnostics.manage',
 ]);
 
 /** Reach rank in strict order per Review R1 (`null < assigned < own < department < all`). */

@@ -198,6 +198,17 @@ export function validateApiPath(path: unknown): string {
   } catch {
     throw new JsonRpcError(-32602, 'path contains invalid percent-encoding');
   }
+  const lowerRaw = path.toLowerCase();
+  const lowerDecoded = decoded.toLowerCase();
+  const isDeniedPrefix = (value: string, prefix: string): boolean =>
+    value === prefix || value.startsWith(`${prefix}/`);
+  const targetsInternal =
+    lowerRaw.includes('/v1/mcp') ||
+    lowerDecoded.includes('/v1/mcp') ||
+    isDeniedPrefix(lowerRaw, '/v1/diagnostics') ||
+    isDeniedPrefix(lowerDecoded, '/v1/diagnostics') ||
+    isDeniedPrefix(lowerRaw, '/v1/telemetry') ||
+    isDeniedPrefix(lowerDecoded, '/v1/telemetry');
   const rejected =
     path.includes('..') ||
     path.includes('//') ||
@@ -209,12 +220,11 @@ export function validateApiPath(path: unknown): string {
     decoded.includes('\\') ||
     /[?#\s]/.test(decoded) ||
     hasControlChar(decoded) ||
-    path.toLowerCase().includes('/v1/mcp') ||
-    decoded.toLowerCase().includes('/v1/mcp');
+    targetsInternal;
   if (rejected) {
     throw new JsonRpcError(
       -32602,
-      'path must not contain .., //, backslashes, query/fragment characters or target /v1/mcp',
+      'path must not contain .., //, backslashes, query/fragment characters or target /v1/mcp, /v1/diagnostics, or /v1/telemetry',
     );
   }
   return path;

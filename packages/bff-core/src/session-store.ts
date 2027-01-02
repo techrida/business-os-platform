@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { sessionIndexKey, sessionRevokeKey, signOutMarkKey } from '@bos/contracts';
 import { Redis } from 'ioredis';
@@ -66,8 +66,37 @@ export interface Session {
   accessToken: string;
   refreshToken?: string;
   accessExp: number;
+  /** When the session was created and last seen (epoch seconds). */
   createdAt: number;
   lastSeenAt: number;
+  /** Random diagnostic alias separate from the session id and its Valkey lookup digest. */
+  diagAlias?: string;
+  /** Server-resolved internal UUID binding and opt-in flag (populated at bootstrap, zero warm DB hits). */
+  diagBinding?: {
+    tenantId: string;
+    organizationId: string;
+    userId: string;
+    optIn: boolean;
+  };
+}
+
+/** Token-free identity projection returned by `readForDiagnostics`. Never carries OIDC tokens. */
+export interface DiagnosticsSessionProjection {
+  sub: string;
+  orgId: string;
+  orgKind: OrgKind;
+  partyId?: string;
+  roles: string[];
+  diagAlias?: string;
+  diagBinding?: {
+    tenantId: string;
+    organizationId: string;
+    userId: string;
+    optIn: boolean;
+  };
+  createdAt: number;
+  lastSeenAt: number;
+  accessExp: number;
 }
 
 export interface SessionLimits {
@@ -157,6 +186,12 @@ export interface SessionStore<S extends Session> {
   readonly sessionTimes: (refs: readonly string[]) => Promise<Map<string, SessionTimes>>;
   readonly getSession: (options?: GetSessionOptions) => Promise<S | null>;
   readonly sessionStatus: () => Promise<'signed-in' | 'signed-out'>;
+  /**
+   * Verifies the session cookie, idle/absolute expiry (including privileged 900 s idle),
+   * sign-out mark and revoke key, returning a token-free identity projection without
+   * refreshing tokens, sliding TTL, or writing presence. Returns null when invalid/expired.
+   */
+  readonly readForDiagnostics: () => Promise<DiagnosticsSessionProjection | null>;
 }
 
 /** Sliding idle timeout: a session unused for this long is gone. */
@@ -214,8 +249,37 @@ export function sessionRef(id: string): string {
 
 /** Start and last-seen times of one session, epoch seconds (C08 session list). */
 export interface SessionTimes {
+  /** When the session was created and last seen (epoch seconds). */
   createdAt: number;
   lastSeenAt: number;
+  /** Random diagnostic alias separate from the session id and its Valkey lookup digest. */
+  diagAlias?: string;
+  /** Server-resolved internal UUID binding and opt-in flag (populated at bootstrap, zero warm DB hits). */
+  diagBinding?: {
+    tenantId: string;
+    organizationId: string;
+    userId: string;
+    optIn: boolean;
+  };
+}
+
+/** Token-free identity projection returned by `readForDiagnostics`. Never carries OIDC tokens. */
+export interface DiagnosticsSessionProjection {
+  sub: string;
+  orgId: string;
+  orgKind: OrgKind;
+  partyId?: string;
+  roles: string[];
+  diagAlias?: string;
+  diagBinding?: {
+    tenantId: string;
+    organizationId: string;
+    userId: string;
+    optIn: boolean;
+  };
+  createdAt: number;
+  lastSeenAt: number;
+  accessExp: number;
 }
 
 /** Reads `Date.now()` so tests control time with `vi.setSystemTime`. */
@@ -281,6 +345,15 @@ export function createSessionStore<S extends Session = Session>(
     app: z.enum(['workspace', 'portal']).optional(),
     ip: z.string().max(64).nullable().optional(),
     userAgent: z.string().max(500).nullable().optional(),
+    diagAlias: z.string().uuid().optional(),
+    diagBinding: z
+      .object({
+        tenantId: z.string().uuid(),
+        organizationId: z.string().uuid(),
+        userId: z.string().uuid(),
+        optIn: z.boolean(),
+      })
+      .optional(),
   });
 
   let redis: Redis | undefined;
@@ -333,6 +406,8 @@ export function createSessionStore<S extends Session = Session>(
       ...(data.app !== undefined ? { app: data.app } : {}),
       ...(data.ip !== undefined ? { ip: data.ip } : {}),
       ...(data.userAgent !== undefined ? { userAgent: data.userAgent } : {}),
+      ...(data.diagAlias !== undefined ? { diagAlias: data.diagAlias } : {}),
+      ...(data.diagBinding !== undefined ? { diagBinding: data.diagBinding } : {}),
     };
   }
 
@@ -346,8 +421,18 @@ export function createSessionStore<S extends Session = Session>(
     }
     const parsed = StoredSessionSchema.safeParse(json);
     if (!parsed.success) return null;
-    const { partyId, refreshToken, idToken, signOutMark, app, ip, userAgent, ...rest } =
-      parsed.data as z.infer<typeof StoredSessionSchema> & { partyId?: string };
+    const {
+      partyId,
+      refreshToken,
+      idToken,
+      signOutMark,
+      app,
+      ip,
+      userAgent,
+      diagAlias,
+      diagBinding,
+      ...rest
+    } = parsed.data as z.infer<typeof StoredSessionSchema> & { partyId?: string };
     return toRecord({
       ...rest,
       ...(partyId !== undefined ? { partyId } : {}),
@@ -357,6 +442,8 @@ export function createSessionStore<S extends Session = Session>(
       ...(app !== undefined ? { app } : {}),
       ...(ip !== undefined ? { ip } : {}),
       ...(userAgent !== undefined ? { userAgent } : {}),
+      ...(diagAlias !== undefined ? { diagAlias } : {}),
+      ...(diagBinding !== undefined ? { diagBinding } : {}),
     });
   }
 
@@ -450,6 +537,7 @@ export function createSessionStore<S extends Session = Session>(
         seen.userAgent === undefined || seen.userAgent === null
           ? null
           : seen.userAgent.slice(0, MAX_USER_AGENT_LENGTH),
+      diagAlias: data.diagAlias ?? randomUUID(),
     });
     // NX: a collision on 256 random bits is not a real risk, but never overwrite an existing session.
     const ok = await client.set(sessionKey(id), seal(id, record), 'EX', ttlFor(record, now), 'NX');
@@ -553,6 +641,29 @@ export function createSessionStore<S extends Session = Session>(
     const record = unseal(id, raw);
     if (!record || isExpired(record, nowSeconds())) return 'signed-out';
     return (await signedOutSince(id, record, started)) ? 'signed-out' : 'signed-in';
+  }
+
+  async function readForDiagnostics(): Promise<DiagnosticsSessionProjection | null> {
+    const id = (await config.cookies()).get(SESSION_COOKIE)?.value;
+    if (!id || !SESSION_ID_PATTERN.test(id)) return null;
+    const started = performance.now();
+    const raw = await readSessionValue(id, started);
+    if (raw === null) return null;
+    const record = unseal(id, raw);
+    if (!record || isExpired(record, nowSeconds())) return null;
+    if (await signedOutSince(id, record, started)) return null;
+    return {
+      sub: record.sub,
+      orgId: record.orgId,
+      orgKind: record.orgKind,
+      ...(record.partyId !== undefined ? { partyId: record.partyId } : {}),
+      roles: [...record.roles],
+      ...(record.diagAlias !== undefined ? { diagAlias: record.diagAlias } : {}),
+      ...(record.diagBinding !== undefined ? { diagBinding: record.diagBinding } : {}),
+      createdAt: record.createdAt,
+      lastSeenAt: record.lastSeenAt,
+      accessExp: record.accessExp,
+    };
   }
 
   /**
@@ -889,5 +1000,6 @@ export function createSessionStore<S extends Session = Session>(
     sessionTimes,
     getSession,
     sessionStatus,
+    readForDiagnostics,
   };
 }
