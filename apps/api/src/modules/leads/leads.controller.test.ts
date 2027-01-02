@@ -13,6 +13,7 @@ import { LeadsController } from './leads.controller';
 import { LeadsService } from './leads.service';
 
 const ID = '4f6c7a5e-0d52-4d1e-9d8a-3f1d2c3b4a5f';
+const CUSTOMER = '5a7d8b6f-1e63-4f2c-ae9b-4a2e3d4c5b6a';
 const LOST_REASON = '7b0e6c1a-2f4d-4c55-8a39-6d1f5e2c9b10';
 const VALID_LEAD = {
   title: 'Website for Acme',
@@ -128,6 +129,7 @@ describe('LeadsController', () => {
         stage: 'contacted',
         source: ['website', 'event', 'website'],
         ownerUserId: ID,
+        customerId: [CUSTOMER, CUSTOMER],
         limit: '20',
         offset: '40',
       },
@@ -138,6 +140,7 @@ describe('LeadsController', () => {
       stage: ['contacted'],
       source: ['website', 'event'],
       ownerUserId: [ID],
+      customerId: [CUSTOMER],
       limit: 20,
       offset: 40,
     });
@@ -175,6 +178,7 @@ describe('LeadsController', () => {
       { stage: ['new', 'nonsense'] },
       { source: 'telepathy' },
       { ownerUserId: 'not-a-uuid' },
+      { customerId: 'not-a-uuid' },
       { limit: '5000' },
       { limit: '0' },
       { offset: '-1' },
@@ -200,16 +204,28 @@ describe('LeadsController', () => {
 
   it('parses the summary query without a stage or paging, and refuses both', async () => {
     const { service, controller } = await setup();
-    await controller.summary({ q: 'acme', source: 'event', ownerUserId: [ID] });
+    await controller.summary({
+      q: 'acme',
+      source: 'event',
+      ownerUserId: [ID],
+      customerId: CUSTOMER,
+    });
     expect(service.summary).toHaveBeenCalledWith({
       q: 'acme',
       source: ['event'],
       ownerUserId: [ID],
+      customerId: [CUSTOMER],
     });
     await controller.summary({});
     expect(service.summary).toHaveBeenLastCalledWith({});
     service.summary.mockClear();
-    for (const query of [{ stage: 'new' }, { limit: '5' }, { offset: '0' }, { source: 'x' }]) {
+    for (const query of [
+      { stage: 'new' },
+      { limit: '5' },
+      { offset: '0' },
+      { source: 'x' },
+      { customerId: 'x' },
+    ]) {
       expect(() => controller.summary(query), JSON.stringify(query)).toThrow(BadRequestException);
     }
     expect(service.summary).not.toHaveBeenCalled();

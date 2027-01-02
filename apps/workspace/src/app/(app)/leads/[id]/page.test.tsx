@@ -24,9 +24,14 @@ const mocks = vi.hoisted(() => ({
   listLeadOwners: vi.fn(),
   listLeadLostReasonChoices: vi.fn(),
   userNames: vi.fn(),
+  grants: new Map<string, string>(),
 }));
 
 vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }));
+vi.mock('@/lib/grants', () => ({
+  getGrants: () => Promise.resolve(mocks.grants),
+  hasGrant: (g: Map<string, string>, p: string) => g.has(p),
+}));
 vi.mock('@/lib/api-lead-lost-reasons', () => ({
   listLeadLostReasonChoices: mocks.listLeadLostReasonChoices,
 }));
@@ -69,6 +74,7 @@ vi.mock('@/components/p2/crm/stage-confirm-dialog', async (importOriginal) => {
 });
 
 const LEAD = '11111111-1111-4111-8111-111111111111';
+const CUSTOMER = '66666666-6666-4666-8666-666666666666';
 const OWNER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '22222222-2222-4222-8222-222222222223';
 const WHEN = '2026-11-08T05:45:00.000Z';
@@ -178,6 +184,7 @@ function headerButtons(doc: Document): string[] {
 }
 
 beforeEach(() => {
+  mocks.grants = new Map();
   mocks.requireStaffSession.mockReset().mockResolvedValue({ accessToken: 'tok', roles: ['sales'] });
   mocks.getLead.mockReset().mockResolvedValue(lead());
   mocks.listActivities
@@ -198,6 +205,45 @@ beforeEach(() => {
   mocks.listLeadLostReasonChoices.mockReset().mockResolvedValue([]);
   vi.mocked(MarkContactedDialog).mockClear();
   vi.mocked(StageConfirmDialog).mockClear();
+});
+
+describe('new lead for this company', () => {
+  it('links a lead writer to a prefilled new lead with the linked customer id only', async () => {
+    mocks.grants = new Map([['crm.lead.write', 'all']]);
+    mocks.getLead.mockResolvedValue(
+      lead({ customerId: CUSTOMER, companyName: 'Himalayan Agro Foods Pvt. Ltd.' }),
+    );
+    const doc = await render();
+    const header = doc.querySelector('h1')?.parentElement?.parentElement?.parentElement;
+    const link = [...(header?.querySelectorAll('a') ?? [])].find(
+      (a) => a.textContent?.trim() === 'New lead for this company',
+    );
+    expect(link?.getAttribute('href')).toBe(`/leads/new?customerId=${CUSTOMER}`);
+    expect(link?.getAttribute('href')).not.toContain(LEAD);
+  });
+
+  it('carries the free-text company name without inventing a customer link', async () => {
+    mocks.grants = new Map([['crm.lead.write', 'all']]);
+    mocks.getLead.mockResolvedValue(
+      lead({ customerId: null, companyName: 'Himalaya Free Text Pvt. Ltd.' }),
+    );
+    const doc = await render();
+    const header = doc.querySelector('h1')?.parentElement?.parentElement?.parentElement;
+    const link = [...(header?.querySelectorAll('a') ?? [])].find(
+      (a) => a.textContent?.trim() === 'New lead for this company',
+    );
+    expect(link?.getAttribute('href')).toBe(
+      `/leads/new?${new URLSearchParams({ companyName: 'Himalaya Free Text Pvt. Ltd.' }).toString()}`,
+    );
+    expect(link?.getAttribute('href')).not.toContain('customerId');
+  });
+
+  it('shows no create shortcut without the write grant, even on an editable lead', async () => {
+    mocks.getLead.mockResolvedValue(lead({ customerId: CUSTOMER, canEdit: true }));
+    const doc = await render();
+    expect(headerButtons(doc)).not.toContain('New lead for this company');
+    expect(doc.querySelector('a[href^="/leads/new"]')).toBeNull();
+  });
 });
 
 describe('lead country and phones (FX9)', () => {

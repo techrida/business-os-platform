@@ -854,7 +854,7 @@ export class LeadsService {
 
   /** Scope first, then the filters, which only narrow it (never widen); search is added by searchPage. */
   private listWhere(
-    q: Pick<LeadSummaryQuery, 'source' | 'ownerUserId'>,
+    q: Pick<LeadSummaryQuery, 'source' | 'ownerUserId' | 'customerId'>,
     stage: LeadStage[] | undefined,
   ): SQL | undefined {
     const { principal } = this.caller.current();
@@ -865,6 +865,9 @@ export class LeadsService {
     }
     if (q.ownerUserId !== undefined && q.ownerUserId.length > 0) {
       filters.push(inArray(leads.ownerUserId, q.ownerUserId));
+    }
+    if (q.customerId !== undefined && q.customerId.length > 0) {
+      filters.push(inArray(leads.customerId, q.customerId));
     }
     return and(...filters);
   }

@@ -34,6 +34,7 @@ type Filters = {
   q?: string | undefined;
   source?: readonly string[];
   ownerUserId?: readonly string[];
+  customerId?: string | undefined;
 };
 
 function filterParams(opts: Filters): URLSearchParams {
@@ -41,6 +42,7 @@ function filterParams(opts: Filters): URLSearchParams {
   if (opts.q) params.set('q', opts.q);
   for (const source of opts.source ?? []) params.append('source', source);
   for (const owner of opts.ownerUserId ?? []) params.append('ownerUserId', owner);
+  if (opts.customerId) params.set('customerId', opts.customerId);
   return params;
 }
 

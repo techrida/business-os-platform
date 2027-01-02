@@ -122,6 +122,9 @@ export class OpportunitiesService {
     if (q.owner !== undefined && q.owner.length > 0) {
       filters.push(inArray(opportunities.ownerUserId, q.owner));
     }
+    if (q.customerId !== undefined && q.customerId.length > 0) {
+      filters.push(inArray(opportunities.customerId, q.customerId));
+    }
     // The search also matches the customer's name, so the count runs over the same join as the rows. The join only
     // finds a customer the caller may read: a deal whose customer is out of reach stays listed, but its customer's
     // name is NULL and never matches the search.

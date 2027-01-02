@@ -423,6 +423,7 @@ describe('GET /v1/leads', () => {
       'stage=new&stage=nonsense',
       'source=telepathy',
       'ownerUserId=not-a-uuid',
+      'customerId=not-a-uuid',
       'limit=201',
       'offset=-1',
       'q=ab&q=cd',
@@ -488,6 +489,68 @@ describe('GET /v1/leads', () => {
         .map((l) => l.id);
       expect(ids, q).toContain(lead.id);
     }
+  });
+
+  it('filters by exact customerId under the caller scope before pagination, excluding unrelated and inaccessible leads', async () => {
+    const customerA = await h.seedCustomer(h.users.salesA);
+    const customerB = await h.seedCustomer(h.users.salesA);
+    const related: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      related.push((await seed({ title: `Customer related ${i}`, customerId: customerA })).id);
+    }
+    const unrelated = await seed({ title: 'Customer unrelated', customerId: customerB });
+    h.as('salesB', 'sales');
+    const colleague = await seed({ title: 'Customer colleague', customerId: customerA });
+    h.as('salesB', 'sales', 'B');
+    const otherEntity = await seed({ title: 'Customer other entity', customerId: customerA });
+
+    h.as('salesA', 'sales');
+    const page = async (offset: number) => {
+      const res = await request(baseUrl).get(
+        `/v1/leads?customerId=${customerA}&limit=2&offset=${offset}`,
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return {
+        ids: z
+          .array(LeadDtoSchema)
+          .parse(res.body)
+          .map((l) => l.id),
+        total: res.headers['x-total-count'],
+      };
+    };
+    const first = await page(0);
+    const second = await page(2);
+    const third = await page(4);
+    expect([first.total, second.total, third.total]).toEqual(['3', '3', '3']);
+    expect([first.ids.length, second.ids.length, third.ids.length]).toEqual([2, 1, 0]);
+    const seen = [...first.ids, ...second.ids];
+    expect(new Set(seen).size).toBe(3);
+    expect([...seen].sort()).toEqual([...related].sort());
+    expect(seen).not.toContain(unrelated.id);
+    expect(seen).not.toContain(colleague.id);
+    expect(seen).not.toContain(otherEntity.id);
+
+    // Another customer is exact: only its own lead, never the related ones above.
+    const other = await request(baseUrl).get(`/v1/leads?customerId=${customerB}&limit=200`);
+    expect(other.headers['x-total-count']).toBe('1');
+    expect(
+      z
+        .array(LeadDtoSchema)
+        .parse(other.body)
+        .map((l) => l.id),
+    ).toEqual([unrelated.id]);
+
+    // A wider reader still sees only the acting entity's leads for that customer.
+    h.as('boss', 'founder');
+    const all = await request(baseUrl).get(`/v1/leads?customerId=${customerA}&limit=200`);
+    expect(all.headers['x-total-count']).toBe('4');
+    const allIds = z
+      .array(LeadDtoSchema)
+      .parse(all.body)
+      .map((l) => l.id);
+    expect(allIds).toEqual(expect.arrayContaining([...related, colleague.id]));
+    expect(allIds).not.toContain(otherEntity.id);
+    expect(allIds).not.toContain(unrelated.id);
   });
 
   it('filters by repeated stage, source and owner, and never widens the caller scope', async () => {
@@ -573,6 +636,25 @@ describe('GET /v1/leads/summary', () => {
     expect((await summaryOf(`?q=Summed&ownerUserId=${h.users.salesA}`)).total).toBe(2);
   });
 
+  it('narrows by exact customerId under scope and agrees with the list', async () => {
+    const customer = await h.seedCustomer(h.users.salesA);
+    await seed({ title: 'Summed customer', customerId: customer });
+    h.as('salesB', 'sales');
+    await seed({ title: 'Summed colleague customer', customerId: customer });
+    h.as('salesB', 'sales', 'B');
+    await seed({ title: 'Summed other entity customer', customerId: customer });
+
+    h.as('salesA', 'sales');
+    const mine = await summaryOf(`?q=Summed&customerId=${customer}`);
+    expect(mine.total).toBe(1);
+    expect(mine.byStage.new).toBe(1);
+    const list = await request(baseUrl).get(`/v1/leads?q=Summed&customerId=${customer}&limit=200`);
+    expect(list.headers['x-total-count']).toBe('1');
+
+    h.as('boss', 'founder');
+    expect((await summaryOf(`?q=Summed&customerId=${customer}`)).total).toBe(2);
+  });
+
   it('keeps the caller scope: a colleague owner filter gives zero, and an unreadable role sees none', async () => {
     h.as('salesB', 'sales');
     await seed({ title: 'Scoped colleague' });
@@ -601,6 +683,7 @@ describe('GET /v1/leads/summary', () => {
       'status=new',
       'source=x',
       'ownerUserId=x',
+      'customerId=x',
     ]) {
       const res = await request(baseUrl).get(`/v1/leads/summary?${qs}`);
       expect(res.status, qs).toBe(400);

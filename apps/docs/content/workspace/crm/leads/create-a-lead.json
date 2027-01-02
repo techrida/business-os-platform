@@ -11,10 +11,10 @@
     "estimatedMinutes": 2,
     "appRoute": "/leads/new",
     "sidebarPath": "CRM → Leads",
-    "permissions": ["leads.create"],
+    "permissions": ["crm.lead.write"],
     "prerequisites": [
       "You are signed in to the Business OS Workspace with Sales, Marketing, or Management access.",
-      "Optional: have the organization's 9-digit PAN and a +977 mobile number ready if linking an existing customer."
+      "Have an email address or phone number for the contact."
     ],
     "keywords": ["lead", "create lead", "new inquiry", "CRM", "NPR", "BS date", "PAN", "+977"],
     "lastVerified": "2026-12-21",
@@ -54,8 +54,8 @@
       "uiTargets": ["CRM → Leads", "+ Add lead"],
       "callout": {
         "tone": "info",
-        "title": "Tip: check by PAN first",
-        "body": "The search box matches company names, contact people, and 9-digit PAN numbers instantly without pressing Enter or clicking Apply."
+        "title": "Another project for the same company",
+        "body": "Choose New Lead on the customer profile or New lead for this company on a previous lead. Enter a fresh project title and contact. If the previous lead only had a company name, select the customer under Customers to link the new lead."
       },
       "shot": {
         "id": "open-leads",
@@ -173,7 +173,7 @@
     {
       "id": "link-customer-and-save",
       "title": "Link an existing organization (optional) and click Save lead",
-      "summary": "Search and attach an existing organization such as Everest Solar Supplies (PAN 601234567) if this is a repeat buyer, confirm the +977 phone number, then click Save lead at the bottom right.",
+      "summary": "Select a customer under Customers to link this project. Already a lead shows project titles and stages. Selecting one opens that record. Choose Continue with a new Lead to keep your entries and any selected customer, then click Create lead.",
       "uiTargets": ["Link existing organization", "Phone (+977)", "Save lead"],
       "callout": {
         "tone": "warning",
@@ -242,7 +242,7 @@
       "answer": "Your role may have read-only CRM access (for example, Accountant or Warehouse). Ask your workspace admin if you need lead creation permissions."
     },
     {
-      "question": "Why does Save lead show a validation error on the phone number?",
+      "question": "Why does Create lead show a validation error on the phone number?",
       "answer": "Nepal phone numbers must use valid E.164 formatting (+977 followed by 10 mobile digits such as +977 9801234567, or a valid area code landline)."
     },
     {

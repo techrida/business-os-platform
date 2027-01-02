@@ -90,7 +90,7 @@ function query(params: Record<string, string | number | readonly string[] | unde
 
 export function listLeads(
   session: Session,
-  opts: { stage?: string; q?: string; limit?: number } = {},
+  opts: { stage?: string; q?: string; customerId?: string; limit?: number } = {},
 ) {
   return call(session, `/v1/leads${query(opts)}`, listOf(LeadDtoSchema));
 }
@@ -185,7 +185,12 @@ export function convertLead(
 /** An empty stage selection omits the filter. Each selected stage becomes a `stage` parameter. */
 export function listOpportunities(
   session: Session,
-  opts: { stage?: string | readonly OpportunityStage[]; q?: string; limit?: number } = {},
+  opts: {
+    stage?: string | readonly OpportunityStage[];
+    q?: string;
+    customerId?: string;
+    limit?: number;
+  } = {},
 ) {
   return call(session, `/v1/opportunities${query(opts)}`, listOf(OpportunityDtoSchema));
 }

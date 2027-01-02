@@ -221,6 +221,7 @@ export function customerCan(customer: Pick<CustomerDetail, 'can'>): CustomerCan 
       creditLimit: false,
       owner: false,
       paymentTerms: false,
+      createLead: false,
     }
   );
 }
