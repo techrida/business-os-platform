@@ -1,0 +1,6 @@
+.wrap {
+  width: 100%;
+  max-width: var(--container-max-width);
+  margin-inline: auto;
+  padding: max(24px, var(--spacing-page)) var(--margin-page) 0;
+}
