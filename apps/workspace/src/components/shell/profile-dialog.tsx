@@ -1,6 +1,7 @@
 'use client';
 
 import type { MyProfile } from '@bos/contracts';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
@@ -177,6 +178,10 @@ function ProfileBody() {
           <p className={styles.role}>{accountLabel(profile.roles)}</p>
         </div>
       </section>
+      <div className={styles.preferenceLink}>
+        <Link href="/settings/telemetry">Telemetry preferences</Link>
+        <span>Choose whether diagnostic telemetry is collected for your account.</span>
+      </div>
       <ProfileSecurity />
     </div>
   );

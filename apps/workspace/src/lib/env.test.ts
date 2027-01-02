@@ -42,6 +42,23 @@ describe('getEnv', () => {
     });
   });
 
+  it('keeps synthetic collection out of production images and requires a private TLS target', () => {
+    stubAll();
+    vi.stubEnv('BOS_DEV_TOOLS', '0');
+    vi.stubEnv('DIAG_ACTIVITY_MODE', 'synthetic');
+    vi.stubEnv('DIAG_ENV', 'synthetic');
+    vi.stubEnv('DIAG_SYNTHETIC_ENABLED', 'true');
+    vi.stubEnv('DIAG_INGEST_URL', 'https://diag.internal');
+    for (const file of ['CA', 'CERT', 'KEY']) vi.stubEnv(`DIAG_MTLS_${file}_FILE`, '/run/fixture');
+    expect(getEnv().DIAG_ACTIVITY_MODE).toBe('off');
+    __resetEnvForTests();
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    expect(getEnv().DIAG_ACTIVITY_MODE).toBe('synthetic');
+    __resetEnvForTests();
+    vi.stubEnv('DIAG_INGEST_URL', 'http://diag.internal');
+    expect(getEnv().DIAG_ACTIVITY_MODE).toBe('off');
+  });
+
   it('takes an explicit key id', () => {
     stubAll({ SESSION_ENC_KEY_ID: 'k2' });
     expect(getEnv()).toMatchObject({ SESSION_ENC_KEY_ID: 'k2' });

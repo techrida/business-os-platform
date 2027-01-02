@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { randomUUID } from 'node:crypto';
-
 import {
   type AcceptQuotationBody,
   CUSTOMER_VISIBLE_STATUSES,
@@ -20,6 +18,12 @@ import {
   type SignInCheck,
   SignInCheckSchema,
 } from '@bos/contracts';
+import {
+  emitActiveServiceFact,
+  isValidRequestId,
+  newRequestId,
+  traceForRequest,
+} from '@bos/activity-server';
 import { headers as requestHeaders } from 'next/headers';
 import { cache } from 'react';
 import { z } from 'zod';
@@ -29,6 +33,12 @@ import { getEnv } from './env';
 import type { Session } from './session';
 
 export { call, callWithResponse, parseTotalCount, readBody, seg } from './api-call';
+
+type ApiSession = Pick<Session, 'accessToken'> & {
+  diagBinding?: Session['diagBinding'];
+  orgKind?: Session['orgKind'];
+  partyId?: Session['partyId'];
+};
 
 // The request bodies live in @bos/contracts. Re-exported so the portal's actions and tests keep
 // importing them from here.
@@ -69,9 +79,6 @@ function apiUrl(path: string): URL {
 /** A web-to-API call gets this long unless the caller passes its own signal. */
 export const API_TIMEOUT_MS = 15_000;
 
-/** The API's correlation id rule, so a reused id is never refused or replaced there. */
-const REQUEST_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
-
 /** What the browser's own request told the BFF, as Caddy passed it on. Empty outside a request. */
 async function incomingContext(): Promise<{
   requestId?: string;
@@ -89,10 +96,59 @@ async function incomingContext(): Promise<{
   const forwardedFor = incoming.get('x-forwarded-for');
   const userAgent = incoming.get('user-agent');
   return {
-    ...(requestId !== null && REQUEST_ID_PATTERN.test(requestId) ? { requestId } : {}),
+    // The API's correlation id rule, so a reused id is never refused or replaced there.
+    ...(isValidRequestId(requestId) ? { requestId } : {}),
     ...(forwardedFor ? { forwardedFor } : {}),
     ...(userAgent ? { userAgent } : {}),
   };
+}
+
+function durationSince(startedAt: number): number {
+  const elapsed = Date.now() - startedAt;
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
+  return Math.min(Math.trunc(elapsed), 86_400_000);
+}
+
+/**
+ * Emits a minimal, identifier-only service fact for an API call when the session's diagnostic
+ * binding has opted in. Never includes the URL, path, query, token, request body or raw error.
+ */
+function recordApiFact(
+  session: ApiSession | undefined,
+  input: {
+    requestId: string;
+    traceId: string;
+    spanId: string;
+    stage: 'response' | 'timeout' | 'failed' | 'aborted';
+    result: 'success' | 'failure' | 'unknown';
+    durationMs: number;
+    detail: Record<string, string | number | boolean | null>;
+  },
+): void {
+  const binding = session?.diagBinding;
+  if (!binding || binding.optIn !== true) return;
+  try {
+    emitActiveServiceFact({
+      occurredAtMs: Date.now(),
+      scoped: true,
+      tenantId: binding.tenantId,
+      organizationId: binding.organizationId,
+      actorId: binding.userId,
+      ...(session?.orgKind ? { orgKind: session.orgKind } : {}),
+      ...(session?.partyId ? { partyId: session.partyId } : {}),
+      requestId: input.requestId,
+      traceId: input.traceId,
+      spanId: input.spanId,
+      optIn: true,
+      kind: 'request',
+      stage: input.stage,
+      result: input.result,
+      durationMs: input.durationMs,
+      detail: input.detail,
+    });
+  } catch {
+    // Diagnostics must never alter or delay a business call.
+  }
 }
 
 /**
@@ -141,18 +197,23 @@ function getsDefaultDeadline(init: RequestInit | undefined): boolean {
 
 /** Async so a bad path rejects the promise instead of throwing synchronously at the call site. */
 async function authedFetch(
-  accessToken: string,
+  session: ApiSession,
   path: string,
   init?: RequestInit,
 ): Promise<Response> {
   const url = apiUrl(path);
   const headers = new Headers(init?.headers);
-  headers.set('authorization', `Bearer ${accessToken}`);
+  headers.set('authorization', `Bearer ${session.accessToken}`);
   const incoming = await incomingContext();
   // One id per browser request, so the web log, the API log and the audit row line up. A UUID fits
   // the API's `^[A-Za-z0-9-]{8,64}$` correlation id rule. Without an incoming id, a fresh one.
-  const requestId = incoming.requestId ?? randomUUID();
+  const requestId = incoming.requestId ?? newRequestId();
   headers.set('x-request-id', requestId);
+  // One trace per incoming request, one child span per call/attempt. Override any caller-supplied
+  // trace context so an untrusted value is never forwarded internally.
+  const trace = traceForRequest(requestId);
+  headers.set('traceparent', trace.traceparent);
+  headers.delete('tracestate');
   // The API trusts one proxy hop (this one), so it reads the address as the last entry of this header.
   // Set or dropped here, never passed through from the caller's `init`, which could forge it.
   headers.delete('x-forwarded-for');
@@ -170,17 +231,68 @@ async function authedFetch(
           deadline.abort(new DOMException('The API did not answer in time.', 'TimeoutError'));
         }, API_TIMEOUT_MS);
   const signal = init?.signal ?? deadline?.signal;
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const startedAt = Date.now();
   try {
     // Responses are per user: never let Next's data cache keep or share them.
-    return await fetch(url, { ...init, headers, ...(signal ? { signal } : {}), cache: 'no-store' });
+    const res = await fetch(url, {
+      ...init,
+      headers,
+      ...(signal ? { signal } : {}),
+      cache: 'no-store',
+    });
+    recordApiFact(session, {
+      requestId,
+      traceId: trace.traceId,
+      spanId: trace.spanId,
+      stage: 'response',
+      result: res.ok ? 'success' : 'failure',
+      durationMs: durationSince(startedAt),
+      detail: {
+        method,
+        status: res.status,
+      },
+    });
+    return res;
   } catch (err) {
-    // Only our own deadline becomes a refusal; a caller's abort stays the caller's.
     if (deadline?.signal.aborted && err instanceof Error && err.name === 'TimeoutError') {
-      const method = (init?.method ?? 'GET').toUpperCase();
+      recordApiFact(session, {
+        requestId,
+        traceId: trace.traceId,
+        spanId: trace.spanId,
+        stage: 'timeout',
+        result: 'failure',
+        durationMs: durationSince(startedAt),
+        detail: { method, reason: 'api_timeout' },
+      });
       throw method === 'GET' || method === 'HEAD'
         ? timeoutAsBusy(requestId)
         : timeoutOfWrite(requestId);
     }
+    if (init?.signal?.aborted === true || (err instanceof Error && err.name === 'AbortError')) {
+      recordApiFact(session, {
+        requestId,
+        traceId: trace.traceId,
+        spanId: trace.spanId,
+        stage: 'aborted',
+        result: 'unknown',
+        durationMs: durationSince(startedAt),
+        detail: { method, reason: 'caller_aborted' },
+      });
+      throw err;
+    }
+    recordApiFact(session, {
+      requestId,
+      traceId: trace.traceId,
+      spanId: trace.spanId,
+      stage: 'failed',
+      result: 'failure',
+      durationMs: durationSince(startedAt),
+      detail: {
+        method,
+        reason: 'network_error',
+      },
+    });
     throw err;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
@@ -188,16 +300,12 @@ async function authedFetch(
 }
 
 /** Calls the API as the session's user. Errors never include the token. */
-export function apiFetch(
-  session: Pick<Session, 'accessToken'>,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  return authedFetch(session.accessToken, path, init);
+export function apiFetch(session: ApiSession, path: string, init?: RequestInit): Promise<Response> {
+  return authedFetch(session, path, init);
 }
 
 const readMe = cache(async (accessToken: string): Promise<MeResponse> => {
-  const res = await authedFetch(accessToken, '/v1/me', { method: 'GET' });
+  const res = await authedFetch({ accessToken }, '/v1/me', { method: 'GET' });
   const body = await readBody(res);
   if (!res.ok) throw new ApiError(res.status, `GET /v1/me failed with ${res.status}`, body);
   // A newer API may send a permission or scope this build has no name for: drop those rows, warn, keep signing in.
@@ -218,7 +326,7 @@ const readMe = cache(async (accessToken: string): Promise<MeResponse> => {
  * the layout and the page share one call. React's `cache` lives for one request only and is keyed on the token, so it
  * never answers one person or session with another's body.
  */
-export function getMe(session: Pick<Session, 'accessToken'>): Promise<MeResponse> {
+export function getMe(session: ApiSession): Promise<MeResponse> {
   return readMe(session.accessToken);
 }
 
@@ -231,7 +339,7 @@ export async function checkSignIn(
   idToken: string,
   notBefore: number,
 ): Promise<SignInCheck> {
-  const res = await authedFetch(accessToken, '/v1/me/security/sign-in-check', {
+  const res = await authedFetch({ accessToken }, '/v1/me/security/sign-in-check', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-bos-id-token': idToken },
     body: JSON.stringify({ notBefore }),
@@ -266,7 +374,7 @@ const UploadStartSchema = z.object({
  * pattern before sending the bearer token, then stream raw bytes via PUT.
  */
 export async function uploadPortalDocument(
-  session: Pick<Session, 'accessToken'>,
+  session: ApiSession,
   opts: {
     announcePath: string;
     uploadPathPattern: RegExp;
@@ -301,20 +409,18 @@ export async function uploadPortalDocument(
 }
 
 /** `GET /v1/portal/display`: how the company writes numbers and dates. Any portal caller may read it. */
-export function fetchPortalDisplay(session: Pick<Session, 'accessToken'>): Promise<PortalDisplay> {
+export function fetchPortalDisplay(session: ApiSession): Promise<PortalDisplay> {
   return call(session, '/v1/portal/display', PortalDisplaySchema);
 }
 
 /** `GET /v1/portal/quotations`: the customer's own quotations, customer-visible states only. */
-export function listPortalQuotations(
-  session: Pick<Session, 'accessToken'>,
-): Promise<PortalQuotationListItem[]> {
+export function listPortalQuotations(session: ApiSession): Promise<PortalQuotationListItem[]> {
   return call(session, '/v1/portal/quotations', z.array(PortalQuotationListItemSchema));
 }
 
 /** `GET /v1/portal/quotations/:id`. The API answers 404 for a foreign, draft or unknown id. */
 export function getPortalQuotation(
-  session: Pick<Session, 'accessToken'>,
+  session: ApiSession,
   id: string,
 ): Promise<CustomerQuotationView> {
   // A body in a state the customer may not see is answered as "not found", never as a 502: an
@@ -337,10 +443,7 @@ export function getPortalQuotation(
 }
 
 /** `GET /v1/portal/quotations/:id/document`: a short-lived signed link to the frozen PDF. */
-export function getPortalQuotationLink(
-  session: Pick<Session, 'accessToken'>,
-  id: string,
-): Promise<SignedLinkDto> {
+export function getPortalQuotationLink(session: ApiSession, id: string): Promise<SignedLinkDto> {
   return call(session, `/v1/portal/quotations/${seg(id)}/document`, SignedLinkDtoSchema);
 }
 
@@ -351,14 +454,11 @@ const SIGNED_PATH = /^\/v1\/files\/[A-Za-z0-9._~-]+$/;
  * API origin, and the portal has no public API URL (its CSP is `connect-src 'self'`), so the BFF
  * fetches it over the internal URL and the route streams it on. Anything else is refused unfetched.
  */
-export async function openSignedFile(
-  session: Pick<Session, 'accessToken'>,
-  link: SignedLinkDto,
-): Promise<Response> {
+export async function openSignedFile(session: ApiSession, link: SignedLinkDto): Promise<Response> {
   if (!SIGNED_PATH.test(link.url)) {
     throw new ApiError(502, 'The API returned a download link in an unexpected form');
   }
-  const res = await authedFetch(session.accessToken, link.url, { method: 'GET' });
+  const res = await authedFetch(session, link.url, { method: 'GET' });
   if (!res.ok) {
     throw new ApiError(res.status, `GET /v1/files failed with ${res.status}`, await readBody(res));
   }
@@ -371,12 +471,12 @@ export async function openSignedFile(
  * body is not read; the page reloads the view afterwards.
  */
 async function decide(
-  session: Pick<Session, 'accessToken'>,
+  session: ApiSession,
   path: string,
   body: AcceptQuotationBody | RejectQuotationBody,
   idempotencyKey: string,
 ): Promise<void> {
-  const res = await authedFetch(session.accessToken, path, {
+  const res = await authedFetch(session, path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
     body: JSON.stringify(body),
@@ -387,7 +487,7 @@ async function decide(
 }
 
 export function acceptPortalQuotation(
-  session: Pick<Session, 'accessToken'>,
+  session: ApiSession,
   id: string,
   body: AcceptQuotationBody,
   idempotencyKey: string,
@@ -396,7 +496,7 @@ export function acceptPortalQuotation(
 }
 
 export function rejectPortalQuotation(
-  session: Pick<Session, 'accessToken'>,
+  session: ApiSession,
   id: string,
   body: RejectQuotationBody,
   idempotencyKey: string,

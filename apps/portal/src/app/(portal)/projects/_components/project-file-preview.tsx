@@ -8,6 +8,12 @@ import { Button } from '@/components/ui/button';
 import { isSameOriginUrl } from '@/components/ui/document-viewer';
 import { downloadFile } from '@/components/ui/download-file';
 import { Icon } from '@/components/ui/icon';
+import {
+  activityCreateAction,
+  activityFinish,
+  activityPairedAction,
+  activityRecord,
+} from '@/lib/activity-bridge';
 
 import { PortalDialog } from './portal-dialog';
 import styles from './project-file-preview.module.css';
@@ -77,6 +83,12 @@ export function ProjectFilePreviewDialog({
     request.current = controller;
     setPreview({ kind: 'loading' });
     setError('');
+    const action = activityCreateAction() ?? undefined;
+    activityRecord('file', 'preview', {
+      ...(action ? { action } : {}),
+      control: 'pt.projects.file.preview',
+      detail: { family: 'other', trigger: 'open' },
+    });
     setOpen(true);
     let result: Preview;
     try {
@@ -84,7 +96,15 @@ export function ProjectFilePreviewDialog({
     } catch {
       result = { kind: 'message', text: failed };
     }
-    if (!controller.signal.aborted) setPreview(result);
+    if (!controller.signal.aborted) {
+      setPreview(result);
+      const family = result.kind === 'pdf' ? 'pdf' : result.kind === 'image' ? 'image' : 'other';
+      if (result.kind === 'message') {
+        activityFinish(action, 'failure', { family, reason: 'preview_unavailable' });
+      } else {
+        activityFinish(action, 'success', { family });
+      }
+    }
   }
 
   function close() {
@@ -95,13 +115,17 @@ export function ProjectFilePreviewDialog({
     setPreview({ kind: 'loading' });
   }
 
-  async function download() {
+  async function download(button: HTMLButtonElement | null) {
     const current = request.current;
     setDownloading(true);
     setError('');
+    const paired = button ? activityPairedAction(button) : null;
     try {
       if (!isSameOriginUrl(downloadUrl, window.location.origin)) throw new Error();
-      const outcome = await downloadFile(downloadUrl, name);
+      const outcome = await downloadFile(downloadUrl, name, {
+        control: 'pt.projects.file.download',
+        ...(paired ? { action: paired } : {}),
+      });
       if (!outcome.ok && current === request.current) setError(outcome.message);
     } catch {
       if (current === request.current) setError('The file could not be downloaded.');
@@ -118,6 +142,7 @@ export function ProjectFilePreviewDialog({
         onClick={() => void show()}
         aria-haspopup="dialog"
         aria-label={ariaLabel}
+        activity="pt.projects.file.preview"
       >
         <Icon name="file-text" size={16} />
         {label}
@@ -129,7 +154,12 @@ export function ProjectFilePreviewDialog({
         size="wide"
         footer={
           <>
-            <Button variant="secondary" disabled={downloading} onClick={() => void download()}>
+            <Button
+              variant="secondary"
+              disabled={downloading}
+              onClick={(event) => void download(event.currentTarget)}
+              activity="pt.projects.file.download"
+            >
               {downloading ? 'Downloading…' : 'Download'}
             </Button>
             <Button onClick={close}>Close</Button>

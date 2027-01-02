@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 
 import { ApiError, getMe } from '@/lib/api';
 import { recordSignIn } from '@/lib/api-sessions';
+import { readLoginDiagBinding } from '@/lib/diag-binding';
 import { getEnv } from '@/lib/env';
 import {
   awaitLoginOutcome,
@@ -238,6 +239,11 @@ async function signIn(
       logFailure('auth.password_check_skip_mismatch');
       return { signedIn: true };
     }
+    const diagBinding = await readLoginDiagBinding(
+      tokens.accessToken,
+      { sub, orgKind: me.orgKind },
+      me,
+    );
     const sessionId = await createSession(
       {
         sub,
@@ -245,6 +251,7 @@ async function signIn(
         orgKind: me.orgKind,
         roles: me.roles,
         ...tokens,
+        ...(diagBinding !== undefined ? { diagBinding } : {}),
       },
       seen,
     );

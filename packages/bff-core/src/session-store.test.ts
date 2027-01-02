@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { diagOptInOverrideKey } from './activity-policy';
 import {
   type BffCookieJar,
   type BffEnv,
@@ -160,5 +161,97 @@ describe('sessionTimes', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('diagnostics binding and opt-in override', () => {
+  const TENANT = '11111111-1111-4111-8111-111111111111';
+  const ENTITY = '22222222-2222-4222-8222-222222222222';
+  const ENTITY_2 = '55555555-5555-4555-8555-555555555555';
+  const APP_USER = '33333333-3333-4333-8333-333333333333';
+
+  function workspaceStore(): SessionStore<Session> {
+    return store({
+      app: 'workspace',
+      sessionCookie: '__Host-bos_session',
+      orgKinds: ['staff', 'customer', 'vendor'],
+      partyRequired: false,
+      limits: limitsFor,
+    });
+  }
+
+  it('applies the API opt-in override without refreshing or sliding the session', async () => {
+    const s = workspaceStore();
+    const data: NewSessionData = {
+      ...BASE,
+      orgKind: 'staff',
+      diagBinding: { tenantId: TENANT, organizationId: ENTITY, userId: APP_USER, optIn: true },
+    };
+    const id = await s.createSession(data);
+    await s.setSessionCookie(id);
+    const before = await s.readForDiagnostics();
+    expect(before?.diagBinding?.optIn).toBe(true);
+
+    await redis.set(diagOptInOverrideKey(TENANT, APP_USER), '0');
+    const after = await s.readForDiagnostics();
+    expect(after?.diagBinding).toEqual({
+      tenantId: TENANT,
+      organizationId: ENTITY,
+      userId: APP_USER,
+      optIn: false,
+    });
+    expect(after?.lastSeenAt).toBe(before?.lastSeenAt);
+    expect(redis).toBeDefined();
+
+    await redis.set(diagOptInOverrideKey(TENANT, APP_USER), '1');
+    const session = await s.getSession();
+    expect(session?.diagBinding?.optIn).toBe(true);
+  });
+
+  it('stores a validated binding without sliding lastSeenAt and rejects a wrong subject', async () => {
+    const s = workspaceStore();
+    const id = await s.createSession({ ...BASE, orgKind: 'staff' });
+    await s.setSessionCookie(id);
+    const created = await s.getSession();
+    expect(created?.diagBinding).toBeUndefined();
+    const aliasBefore = created?.diagAlias;
+
+    const binding = {
+      tenantId: TENANT,
+      organizationId: ENTITY,
+      userId: APP_USER,
+      optIn: true,
+      expiresAtMs: Date.now() + 60_000,
+    };
+    expect(await s.setDiagBinding(binding, 'other-sub')).toBe(false);
+    expect(await s.setDiagBinding(binding, BASE.sub)).toBe(true);
+
+    const updated = await s.getSession();
+    expect(updated?.diagBinding).toEqual(binding);
+    expect(updated?.lastSeenAt).toBe(created?.lastSeenAt);
+    expect(updated?.accessToken).toBe(created?.accessToken);
+    expect(updated?.diagAlias).toBe(aliasBefore);
+
+    // Switching the acting legal entity rotates the diagnostic alias so stale tabs revalidate.
+    expect(
+      await s.setDiagBinding({ ...binding, organizationId: ENTITY_2 }, BASE.sub),
+    ).toBe(true);
+    const switched = await s.getSession();
+    expect(switched?.diagBinding?.organizationId).toBe(ENTITY_2);
+    expect(switched?.diagAlias).not.toBe(aliasBefore);
+  });
+
+  it('fails closed when the override read fails', async () => {
+    const s = workspaceStore();
+    const id = await s.createSession({
+      ...BASE,
+      orgKind: 'staff',
+      diagBinding: { tenantId: TENANT, organizationId: ENTITY, userId: APP_USER, optIn: true },
+    });
+    await s.setSessionCookie(id);
+    redis.get = vi.fn(async () => {
+      throw new Error('down');
+    });
+    await expect(s.readForDiagnostics()).rejects.toThrow();
   });
 });

@@ -14,6 +14,7 @@ import { Icon } from './icon';
 import fieldStyles from '../portal/field.module.css';
 import { dropdownPopoverProps, usePopoverContainer } from './popover-container';
 import selectStyles from './select.module.css';
+import { activityRecord, isActivityActive } from '@/lib/activity-bridge';
 import styles from './item-combobox.module.css';
 
 export interface ItemComboboxOption {
@@ -35,6 +36,7 @@ export interface ItemComboboxProps {
   'aria-labelledby'?: string | undefined;
   'aria-describedby'?: string | undefined;
   'aria-invalid'?: boolean | 'true' | 'false' | undefined;
+  activity?: string | undefined;
 }
 
 /**
@@ -54,10 +56,12 @@ export function ItemCombobox({
   'aria-labelledby': ariaLabelledBy,
   'aria-describedby': ariaDescribedBy,
   'aria-invalid': ariaInvalid,
+  activity,
 }: ItemComboboxProps) {
   const { contains } = useFilter({ sensitivity: 'base' });
   const container = usePopoverContainer();
   const items = useMemo(() => [...options], [options]);
+  const activityAttr = activity ? { 'data-activity': activity } : {};
   return (
     <ComboBox
       allowsCustomValue
@@ -67,7 +71,16 @@ export function ItemCombobox({
       className={fieldStyles.field ?? ''}
       isDisabled={Boolean(disabled)}
       selectedKey={selectedKey}
-      onSelectionChange={(key) => onSelectionChange(key === null ? null : String(key))}
+      onSelectionChange={(key) => {
+        const id = key === null ? null : String(key);
+        if (activity !== undefined && isActivityActive()) {
+          activityRecord('selection', id === null ? 'clear' : 'choose', {
+            control: activity,
+            detail: { choice: id === null ? 'clear' : 'choose' },
+          });
+        }
+        onSelectionChange(id);
+      }}
       inputValue={inputValue}
       onInputChange={onInputChange}
       {...(id ? { id } : {})}
@@ -77,6 +90,7 @@ export function ItemCombobox({
       <AriaInput
         className={fieldStyles.control ?? ''}
         placeholder={placeholder ?? ''}
+        {...activityAttr}
         {...(ariaInvalid === true || ariaInvalid === 'true' ? { 'aria-invalid': true } : {})}
       />
       <Popover className={selectStyles.popover ?? ''} {...dropdownPopoverProps(container)}>

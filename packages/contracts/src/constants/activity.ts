@@ -154,7 +154,7 @@ export const DIAG_RL_KEY = (
  * (or in `synthetic` mode). Credentials, passwords, tokens, cookies, auth headers,
  * PEM blocks and secret-shaped strings are always scrubbed before queueing/storage.
  */
-export const ACTIVITY_SAFE_BUSINESS_FIELDS: readonly string[] = [
+export const ACTIVITY_SAFE_BUSINESS_FIELDS = [
   'lead.title',
   'lead.companyName',
   'lead.source',
@@ -177,4 +177,233 @@ export const ACTIVITY_SAFE_BUSINESS_FIELDS: readonly string[] = [
   'delivery.number',
   'form.field',
   'form.errorCode',
-];
+] as const;
+export type ActivityBusinessField = (typeof ACTIVITY_SAFE_BUSINESS_FIELDS)[number];
+
+/** Bounded business value size (UTF-16 code units). */
+export const ACTIVITY_MAX_BUSINESS_VALUE_CHARS = 256;
+
+/** Safe special route codes for unknown/ unmapped paths and service projections. */
+export const ACTIVITY_SPECIAL_ROUTE_CODES = ['unmapped', 'unknown', 'service.unknown'] as const;
+
+export const ACTIVITY_ERROR_CLASSIFICATIONS = [
+  'stale_deployment_action_missing',
+  'unhandled_rejection',
+  'exception',
+  'unsupported_server_action_version',
+  'chunk_load_failed',
+  'hydration_mismatch',
+  'request_timeout',
+  'request_aborted',
+  'network_error',
+  'api_error',
+  'api_server_error',
+  'api_client_error',
+  'boundary_error',
+  'rendered_fallback',
+  'retry_attempted',
+  'recovered',
+  'exception_type_error',
+  'exception_range_error',
+  'exception_syntax_error',
+  'exception_reference_error',
+  'exception_uri_error',
+  'exception_eval_error',
+  'exception_unknown',
+] as const;
+
+export const ACTIVITY_ERROR_FAMILIES = [
+  'server_action_missing',
+  'server_action_version',
+  'chunk_load',
+  'hydration',
+  'timeout',
+  'aborted',
+  'api_error',
+  'network',
+  'type_error',
+  'range_error',
+  'syntax_error',
+  'reference_error',
+  'uri_error',
+  'eval_error',
+  'exception',
+  'unknown',
+] as const;
+
+export const ACTIVITY_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+export const ACTIVITY_NAVIGATIONS = [
+  'initial',
+  'push',
+  'replace',
+  'back',
+  'forward',
+  'restore',
+  'hidden',
+] as const;
+export const ACTIVITY_SIDES = ['client', 'server'] as const;
+export const ACTIVITY_CAUSES = [
+  'confirm',
+  'cancel',
+  'escape',
+  'outside',
+  'submit',
+  'click',
+  'keyboard',
+  'program',
+  'unknown',
+] as const;
+export const ACTIVITY_FILE_TYPES = [
+  'pdf',
+  'image',
+  'document',
+  'spreadsheet',
+  'archive',
+  'audio',
+  'video',
+  'text',
+  'other',
+  'unknown',
+] as const;
+export const ACTIVITY_SIZE_BUCKETS = [
+  'empty',
+  'lt_1kb',
+  '1kb_100kb',
+  '100kb_1mb',
+  '1mb_10mb',
+  'gt_10mb',
+  'unknown',
+] as const;
+export const ACTIVITY_SCAN_RESULTS = [
+  'clean',
+  'infected',
+  'pending',
+  'failed',
+  'skipped',
+  'unknown',
+] as const;
+export const ACTIVITY_UNITS = ['ms', 'score', 'count'] as const;
+export const ACTIVITY_CHOICE_TYPES = ['single', 'multi', 'boolean', 'enum', 'none'] as const;
+export const ACTIVITY_MARKERS = ['release'] as const;
+
+/** Facts permitted in `detail`, bounded per event kind. Unknown keys/values are rejected. */
+export const ACTIVITY_COMMON_DETAIL_KEYS = [
+  'route',
+  'code',
+  'index',
+  'changed',
+  'cleared',
+  'duplicate',
+  'search',
+  'record',
+  'family',
+  'trigger',
+  'outcome',
+  'size',
+  'bucket',
+  'scan',
+  ...ACTIVITY_SAFE_BUSINESS_FIELDS,
+] as const;
+
+export const ACTIVITY_DETAIL_KEYS_BY_KIND = {
+  page: [
+    'from',
+    'to',
+    'navigation',
+    'filterKey',
+    'filterState',
+    'paintMs',
+    'releaseMismatch',
+    'committed',
+    'count',
+    'marker',
+    'releaseMarker',
+    'webBuild',
+    'apiBuild',
+    'workerBuild',
+    'profile',
+    'gitSha',
+  ],
+  control: [
+    'component',
+    'region',
+    'enabled',
+    'checked',
+    'ctrl',
+    'alt',
+    'shift',
+    'meta',
+    'choiceType',
+    'selectedIndex',
+    'dirty',
+    'reason',
+    'field',
+    'value',
+    'before',
+    'after',
+  ],
+  selection: [
+    'field',
+    'value',
+    'before',
+    'after',
+    'choice',
+    'choiceType',
+    'resultCount',
+    'selectedIndex',
+    'count',
+    'previous',
+    'next',
+    'cause',
+  ],
+  dialog: ['cause', 'resultCount', 'committed', 'field', 'value', 'before', 'after'],
+  form: [
+    'field',
+    'value',
+    'before',
+    'after',
+    'edit',
+    'dirtyCount',
+    'dirty',
+    'rule',
+    'side',
+    'reason',
+    'errorCode',
+    'count',
+  ],
+  validation: ['field', 'value', 'rule', 'side', 'errorCode', 'reason', 'count'],
+  request: ['method', 'operation', 'status', 'retry', 'reason', 'committed', 'count'],
+  permission: ['permission', 'reason', 'count'],
+  file: ['operation', 'fileType', 'sizeBucket', 'scanResult', 'progress', 'reason', 'count'],
+  job: ['operation', 'reason', 'count', 'retry', 'progress'],
+  error: [
+    'classification',
+    'errorFamily',
+    'digest',
+    'lineno',
+    'colno',
+    'frame',
+    'reference',
+    'reason',
+    'status',
+    'errorCode',
+    'component',
+    'unsupportedVersion',
+    'fallbackRendered',
+    'retry',
+    'recovered',
+  ],
+  result: [
+    'committed',
+    'visible',
+    'reason',
+    'status',
+    'operation',
+    'field',
+    'value',
+    'before',
+    'after',
+    'count',
+  ],
+  vital: ['metric', 'unit', 'metricValue'],
+} as const satisfies Record<ActivityKind, readonly string[]>;

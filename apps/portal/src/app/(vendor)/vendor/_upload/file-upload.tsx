@@ -4,9 +4,22 @@ import { useRef, useState } from 'react';
 
 import { Field, Input } from '@/components/portal/field';
 import { Button } from '@/components/ui/button';
+import {
+  activityCreateAction,
+  activityFinish,
+  activityPairedAction,
+  activityRecord,
+} from '@/lib/activity-bridge';
 
 import { fileProblem, UPLOAD_ACCEPT } from './rules';
 import styles from './upload.module.css';
+
+function fileFamily(type: string): string {
+  const mime = type.toLowerCase();
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime.startsWith('image/')) return 'image';
+  return 'other';
+}
 
 interface Uploaded {
   documentId: string;
@@ -28,6 +41,7 @@ export function FileUpload({
   error,
   onDocument,
   onBusy,
+  activity,
 }: {
   /** The portal route that receives the raw file, for example `/vendor/bills/new/file`. */
   endpoint: string;
@@ -38,6 +52,7 @@ export function FileUpload({
   error?: string | undefined;
   onDocument: (documentId: string | null) => void;
   onBusy: (busy: boolean) => void;
+  activity?: string | undefined;
 }) {
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -52,16 +67,27 @@ export function FileUpload({
   async function choose(files: FileList | null) {
     const file = files?.[0];
     if (!file) return;
+    const paired = activityPairedAction(pickerRef.current);
+    const action = paired ?? activityCreateAction() ?? undefined;
+    const family = fileFamily(file.type);
     setProblem(null);
     setUploaded(null);
     onDocument(null);
     const refusal = fileProblem(file);
     if (refusal !== null) {
       setProblem(refusal);
+      if (action !== undefined) {
+        activityFinish(action, 'failure', { family, reason: 'file_refused' });
+      }
       if (pickerRef.current) pickerRef.current.value = '';
       return;
     }
     setUploading(true);
+    activityRecord('job', 'queued', {
+      ...(action ? { action } : {}),
+      ...(activity ? { control: activity } : {}),
+      detail: { trigger: 'upload', family },
+    });
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -75,11 +101,29 @@ export function FileUpload({
       if (res.ok && typeof body?.documentId === 'string') {
         setUploaded({ documentId: body.documentId, filename: file.name });
         onDocument(body.documentId);
+        activityRecord('job', 'completed', {
+          ...(action ? { action } : {}),
+          ...(activity ? { control: activity } : {}),
+          detail: { outcome: 'accepted', family },
+        });
+        if (action !== undefined) activityFinish(action, 'success', { family });
       } else {
         setProblem(`${file.name}: ${body?.error ?? 'the upload failed. Try again.'}`);
+        activityRecord('job', 'failed', {
+          ...(action ? { action } : {}),
+          ...(activity ? { control: activity } : {}),
+          detail: { reason: res.status === 413 ? 'too_large' : 'refused', family },
+        });
+        if (action !== undefined) activityFinish(action, 'failure', { family, reason: 'refused' });
       }
     } catch {
       setProblem(`${file.name}: the upload failed. Check your connection and try again.`);
+      activityRecord('job', 'failed', {
+        ...(action ? { action } : {}),
+        ...(activity ? { control: activity } : {}),
+        detail: { reason: 'network', family },
+      });
+      if (action !== undefined) activityFinish(action, 'failure', { family, reason: 'network' });
     } finally {
       setUploading(false);
       // Allow choosing the same file again after a failure or a removal.
@@ -102,6 +146,7 @@ export function FileUpload({
             type="file"
             accept={UPLOAD_ACCEPT}
             disabled={busy}
+            {...(activity ? { 'data-activity': activity } : {})}
             onChange={(e) => void choose(e.target.files)}
             {...control}
           />

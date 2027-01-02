@@ -29,6 +29,11 @@ import {
 } from './combobox-model';
 import { Icon } from './icon';
 import { dropdownPopoverProps, usePopoverContainer } from './popover-container';
+import {
+  activityPairedAction,
+  activityRecord,
+  isActivityActive,
+} from '@/lib/activity-bridge';
 import selectStyles from './select.module.css';
 import styles from './combobox.module.css';
 
@@ -134,6 +139,10 @@ export interface ComboboxProps {
   onBlurEmpty?: () => void;
   inputRef?: Ref<HTMLInputElement>;
   className?: string;
+  /** Stable data-activity code for activation/selection telemetry (captured only while diagnostics is enabled). */
+  activity?: string | undefined;
+  /** Local components may emit richer choices themselves; set false to suppress the generic selection event. */
+  emitActivity?: boolean | undefined;
 }
 
 /**
@@ -178,7 +187,10 @@ export function Combobox({
   onBlurEmpty,
   inputRef,
   className,
+  activity,
+  emitActivity = true,
 }: ComboboxProps) {
+  const activityAttr = activity ? { 'data-activity': activity } : {};
   const freeText = inputValue !== undefined;
   const base = useId();
   const listId = `${base}-list`;
@@ -189,6 +201,15 @@ export function Combobox({
   const optionId = (id: string) => `${base}-o-${optionIndices.get(id) ?? 'add'}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const emitSelection = (stage: 'choose' | 'clear', choice: string) => {
+    if (activity === undefined || emitActivity === false || !isActivityActive()) return;
+    const paired = activityPairedAction(triggerRef.current, rootRef.current);
+    activityRecord('selection', stage, {
+      control: activity,
+      ...(paired ? { action: paired } : {}),
+      detail: { choice },
+    });
+  };
   const internalInputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -294,9 +315,11 @@ export function Combobox({
     if (id === ADD_OPTION_ID) {
       const typed = (query ?? '').trim();
       close();
+      emitSelection('choose', 'add');
       if (typed !== '' || addOption?.emptyLabel !== undefined) addOption?.onAdd(typed);
       return;
     }
+    emitSelection('choose', id === '' ? 'clear' : 'choose');
     onChange(id);
     close();
   };
@@ -325,7 +348,10 @@ export function Combobox({
     setActiveId(text.trim() === '' || defaultActive === 'add' ? null : first);
     onOpenChange(true);
     // An emptied box means "nobody", not "keep the old name hidden behind a blank".
-    if (!inlineEdit && text === '' && value !== '') onChange('');
+    if (!inlineEdit && text === '' && value !== '') {
+      emitSelection('clear', 'clear');
+      onChange('');
+    }
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
@@ -440,6 +466,7 @@ export function Combobox({
         aria-describedby={describedBy}
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
+        {...activityAttr}
         onChange={onInput}
         onKeyDown={onKeyDown}
         onFocus={(e) => {

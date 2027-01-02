@@ -86,6 +86,29 @@
   gap: 8px;
 }
 
+.preferenceLink {
+  display: grid;
+  gap: 2px;
+  padding-top: 16px;
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.preferenceLink a {
+  width: fit-content;
+  color: var(--text-link);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.preferenceLink span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
 .security {
   display: grid;
   gap: 12px;

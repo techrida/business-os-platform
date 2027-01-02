@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { getMe } from './api';
+import { ensureDiagBinding } from './diag-binding';
 import type { Session } from './session';
 
 /** What the top bar's account button shows: the caller's own picture and name. */
@@ -20,6 +21,7 @@ export interface PortalAccount {
 export async function getAccount(session: Session): Promise<PortalAccount | null> {
   try {
     const me = await getMe(session);
+    await ensureDiagBinding(session, me);
     return {
       id: me.id ?? null,
       name: me.displayName?.trim() || 'Your profile',

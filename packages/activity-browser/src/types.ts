@@ -73,33 +73,112 @@ export function randomUuidV4(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+const heldTabClaims = new Map<string, { tabId: string; release: () => void; promise: Promise<void> }>();
+
 /**
- * Claims a random tab ID via sessionStorage + Web Locks API (`ifAvailable`).
- * Falls back cleanly to an ephemeral in-memory UUID when storage or locks are unavailable.
+ * Claims a random tab ID via sessionStorage + Web Locks API (`ifAvailable`). The lock is held for
+ * the document lifetime: releasing it early would let another tab take over a still-live tab ID.
+ * Returns an ephemeral in-memory UUID when storage or locks are unavailable.
  */
 export async function claimTabId(storageKey = 'bos_diag_tab_id'): Promise<string> {
+  if (typeof window === 'undefined') return randomUuidV4();
+  const existingClaim = heldTabClaims.get(storageKey);
+  if (existingClaim) return existingClaim.tabId;
+
   const fresh = randomUuidV4();
-  if (typeof window === 'undefined') return fresh;
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  let candidate = fresh;
   try {
-    const existing = window.sessionStorage?.getItem(storageKey);
-    const candidate = existing && /^[0-9a-f-]{36}$/i.test(existing) ? existing : fresh;
-    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-      let claimed = false;
-      await navigator.locks.request(
-        `bos-diag-tab:${candidate}`,
-        { ifAvailable: true },
-        async (lock) => {
-          if (lock) claimed = true;
-        },
-      );
-      if (!claimed) {
-        window.sessionStorage?.setItem(storageKey, fresh);
-        return fresh;
-      }
-    }
-    window.sessionStorage?.setItem(storageKey, candidate);
-    return candidate;
+    const stored = window.sessionStorage?.getItem(storageKey);
+    candidate =
+      stored && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(stored)
+        ? stored
+        : fresh;
   } catch {
-    return fresh;
+    candidate = fresh;
   }
+
+  if (!locks?.request) {
+    try {
+      window.sessionStorage?.setItem(storageKey, candidate);
+    } catch {
+      // Storage blocked: the in-memory candidate remains usable for this document.
+    }
+    return candidate;
+  }
+
+  async function claim(id: string): Promise<{ claimed: boolean; release: (() => void) | null; promise: Promise<void> | null }> {
+    let resolveAcquired: (value: boolean) => void = () => undefined;
+    const acquired = new Promise<boolean>((resolve) => {
+      resolveAcquired = resolve;
+    });
+    let releaseFn: (() => void) | null = null;
+    let holdPromise: Promise<void> | null = null;
+    try {
+      const request = locks!.request(`bos-diag-tab:${id}`, { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          resolveAcquired(false);
+          return;
+        }
+        resolveAcquired(true);
+        holdPromise = new Promise<void>((resolve) => {
+          releaseFn = resolve;
+        });
+        return holdPromise;
+      });
+      // Keep the lock request alive for the document; a rejection counts as "not claimed".
+      void request.catch(() => {
+        resolveAcquired(false);
+      });
+      const claimed = await acquired;
+      if (!claimed) return { claimed: false, release: null, promise: null };
+      return { claimed: true, release: releaseFn, promise: holdPromise };
+    } catch {
+      resolveAcquired(false);
+      return { claimed: await acquired, release: releaseFn, promise: holdPromise };
+    }
+  }
+
+  let claimResult = await claim(candidate);
+  if (!claimResult.claimed) {
+    candidate = fresh;
+    claimResult = await claim(candidate);
+  }
+  if (!claimResult.claimed) return fresh;
+
+  try {
+    window.sessionStorage?.setItem(storageKey, candidate);
+  } catch {
+    // Storage blocked; the lock still guards this tab ID until unload.
+  }
+  const release = claimResult.release;
+  const entry = {
+    tabId: candidate,
+    release: () => {
+      heldTabClaims.delete(storageKey);
+      release?.();
+    },
+    promise: claimResult.promise ?? Promise.resolve(),
+  };
+  heldTabClaims.set(storageKey, entry);
+  window.addEventListener(
+    'pagehide',
+    () => {
+      entry.release();
+    },
+    { once: true },
+  );
+  return candidate;
+}
+
+/** Releases a held tab lock (page unload or tests only). */
+export function releaseTabId(storageKey = 'bos_diag_tab_id'): void {
+  const entry = heldTabClaims.get(storageKey);
+  if (!entry) return;
+  entry.release();
+}
+
+/** True while this document still holds the tab ID lock. */
+export function holdsTabId(storageKey = 'bos_diag_tab_id'): boolean {
+  return heldTabClaims.has(storageKey);
 }

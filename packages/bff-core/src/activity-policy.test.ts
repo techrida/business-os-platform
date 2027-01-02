@@ -113,6 +113,33 @@ describe('activity-policy', () => {
     expect(res.reason).toBe('ok');
   });
 
+  it('rejects a stored policy beyond the 7-day activation ceiling and clamps hard-end overrides', () => {
+    const overCeiling = evaluateActivityPolicy({
+      nowMs: NOW,
+      envMode: 'structured',
+      killSwitch: false,
+      stored: { mode: 'structured', policy: 5, expiresAtMs: NOW + 7 * 86_400_000 + 1 },
+      optIn: true,
+      hasAlias: true,
+    });
+    expect(overCeiling.mode).toBe('off');
+    expect(overCeiling.reason).toBe('policy_invalid');
+
+    const clampNow = Date.parse('2027-01-25T12:00:00.000Z');
+    const clamped = evaluateActivityPolicy({
+      nowMs: clampNow,
+      envMode: 'structured',
+      killSwitch: false,
+      stored: { mode: 'structured', policy: 5, expiresAtMs: Date.parse('2027-02-01T00:00:00.000Z') },
+      optIn: true,
+      hasAlias: true,
+      hardEndUtc: '2027-02-02T00:00:00.000Z',
+    });
+    expect(clamped.mode).toBe('structured');
+    expect(clamped.expiresAtMs).toBe(Date.parse('2027-01-31T23:59:00.000Z'));
+    expect(clamped.leaseUntilMs).toBeLessThanOrEqual(clamped.expiresAtMs);
+  });
+
   it('parses valid policies and fails closed on Valkey errors', async () => {
     expect(parseStoredPolicy('not-json')).toBeNull();
     expect(parseStoredPolicy(JSON.stringify({ mode: 'bad', policy: 1, expiresAtMs: FUTURE }))).toBeNull();

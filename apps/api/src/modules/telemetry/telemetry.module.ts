@@ -4,6 +4,7 @@ import { AlertsModule } from '../../platform/alerts/alerts.module';
 import { ServerErrorAlerter } from '../../platform/obs/server-error-alerter';
 import { ActivityAdminController } from './activity-admin.controller';
 import { DiagAlertsService } from './activity-alerts.service';
+import { ActivityFactsService } from './activity-facts.service';
 import { ActivityListener } from './activity-listener';
 import { ActivityPolicyService } from './activity-policy.service';
 import { ActivityQueryService } from './activity-query.service';
@@ -23,6 +24,7 @@ import { TelemetryController } from './telemetry.controller';
     ActivityPolicyService,
     ActivityRepository,
     ActivityService,
+    ActivityFactsService,
     ActivityListener,
     ActivityQueryService,
     DiagAlertsService,

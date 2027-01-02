@@ -120,7 +120,7 @@ function AddressEditor({ leadId, version, address }: LeadAddressFieldProps) {
   }
 
   return (
-    <form ref={form} noValidate onSubmit={onSubmit} aria-busy={pending || undefined}>
+    <form ref={form} noValidate onSubmit={onSubmit} aria-busy={pending || undefined} data-activity-form="ws.leads.detail.address">
       <input type="hidden" name="leadId" value={leadId} />
       <input type="hidden" name="expectedVersion" value={version} />
       <Stack gap="small">

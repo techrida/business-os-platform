@@ -113,9 +113,9 @@ export function createActivityPost(opts: ActivityPostOptions): (req: Request) =>
   const appPrefix: 'ws' | 'pt' = opts.surface === 'workspace' ? 'ws' : 'pt';
 
   return async function POST(req: Request): Promise<Response> {
-    // 1. Cross-origin check
+    // 1. Cross-origin check: browsers always send Origin on a same-origin POST, so require it.
     const origin = req.headers.get('origin');
-    if (origin && origin !== opts.expectedOrigin) {
+    if (origin === null || origin !== opts.expectedOrigin) {
       return json(403, { error: 'origin_forbidden' });
     }
 

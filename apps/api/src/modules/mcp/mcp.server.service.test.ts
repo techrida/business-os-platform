@@ -556,6 +556,10 @@ describe('bos_api_discover', () => {
 
   it('blocks /v1/diagnostics and /v1/telemetry including encoded and mixed-case variants', async () => {
     const blocked = [
+      '/v1/me/telemetry',
+      '/v1/me/%74elemetry',
+      '/v1/./diagnostics/search',
+      '/v1/%2e/diagnostics/search',
       '/v1/diagnostics',
       '/v1/diagnostics/search',
       '/v1/diagnostics/export',

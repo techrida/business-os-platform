@@ -5,6 +5,12 @@
 // plain-text sentence written for a person (signed-file-route.ts), so that sentence is shown; anything else gets a
 // fixed one. One request per click: every call to such a route issues a single-use signed link.
 
+import {
+  activityCreateAction,
+  activityFinish,
+  activityRecord,
+} from '@/lib/activity-bridge';
+
 export type DownloadOutcome = { ok: true } | { ok: false; message: string };
 
 const FALLBACK_MESSAGE = 'The file could not be downloaded.';
@@ -54,27 +60,42 @@ async function refusalMessage(response: Response): Promise<string> {
 export async function downloadFile(
   url: string,
   name: string,
-  options: { expectType?: string } = {},
+  options: { expectType?: string; control?: string; action?: string; family?: string } = {},
 ): Promise<DownloadOutcome> {
+  const family = options.family ?? (options.expectType === 'application/pdf' ? 'pdf' : 'other');
+  const action = options.action ?? activityCreateAction() ?? undefined;
+  activityRecord('file', 'download', {
+    ...(action ? { action } : {}),
+    ...(options.control ? { control: options.control } : {}),
+    detail: { family, trigger: 'download' },
+  });
+  const fail = (reason: string, outcome: DownloadOutcome): DownloadOutcome => {
+    activityFinish(action, 'failure', { family, reason });
+    return outcome;
+  };
+  const succeed = (outcome: DownloadOutcome): DownloadOutcome => {
+    activityFinish(action, 'success', { family });
+    return outcome;
+  };
   let response: Response;
   try {
     response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
   } catch {
-    return { ok: false, message: NETWORK_MESSAGE };
+    return fail('network', { ok: false, message: NETWORK_MESSAGE });
   }
-  if (!response.ok) return { ok: false, message: await refusalMessage(response) };
+  if (!response.ok) return fail('refused', { ok: false, message: await refusalMessage(response) });
   if (
     options.expectType !== undefined &&
     mimeOf(response.headers.get('content-type')) !== options.expectType
   ) {
     await response.body?.cancel();
-    return { ok: false, message: FALLBACK_MESSAGE };
+    return fail('type_mismatch', { ok: false, message: FALLBACK_MESSAGE });
   }
   let blob: Blob;
   try {
     blob = await response.blob();
   } catch {
-    return { ok: false, message: NETWORK_MESSAGE };
+    return fail('network', { ok: false, message: NETWORK_MESSAGE });
   }
   const href = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -87,5 +108,5 @@ export async function downloadFile(
   anchor.remove();
   // The browser reads the object URL after the click returns; free it once the save has had time to start.
   setTimeout(() => URL.revokeObjectURL(href), 30_000);
-  return { ok: true };
+  return succeed({ ok: true });
 }

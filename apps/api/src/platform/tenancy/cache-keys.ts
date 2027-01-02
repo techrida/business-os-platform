@@ -9,6 +9,42 @@ export const CACHE_KEY_INVENTORY: readonly {
   why: string;
 }[] = [
   {
+    prefix: 't:<tenantId>:diag:consent:',
+    tenantScoped: true,
+    why: 'Short-lived authorization for a tenant and internal account, accessible to the API service only.',
+  },
+  {
+    prefix: 'bos:diag:policy:',
+    tenantScoped: false,
+    why: 'Global surface activation limits indexed by deployment environment and application.',
+  },
+  {
+    prefix: 'bos:diag:policy:disabled',
+    tenantScoped: false,
+    why: 'The emergency stop must disable every tenant and both web applications at once.',
+  },
+  {
+    prefix: 'bos:diag:policy:optin:',
+    tenantScoped: false,
+    why: 'Account preference override by verified identity, read only on the server from a bound session.',
+  },
+  {
+    prefix: 'bos:diag:nonce:',
+    tenantScoped: false,
+    why: 'Service-level replay protection keyed by verified producer and random batch nonce.',
+  },
+  {
+    prefix: 'ws:diag:rl:',
+    tenantScoped: false,
+    why: 'Workspace admission counters for random tab ids, internal users and tenant ids, without event data.',
+  },
+  {
+    prefix: 'pt:diag:rl:',
+    tenantScoped: false,
+    why: 'Portal admission counters for random tab ids, internal users and tenant ids, without event data.',
+  },
+
+  {
     prefix: 't:<tenantId>:alert:',
     tenantScoped: true,
     why: 'alert dedupe claim of one tenant (apps/api/src/platform/alerts/alerts.store.ts)',

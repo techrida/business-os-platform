@@ -10,6 +10,7 @@ export async function POST(req: Request): Promise<Response> {
     environment: env.DIAG_ENV ?? process.env.NODE_ENV ?? 'production',
     webBuild: env.DIAG_BUILD_ID ?? 'unknown',
     envMode: env.DIAG_ACTIVITY_MODE ?? 'off',
+    expectedOrigin: new URL(env.PORTAL_PUBLIC_URL).origin,
     readForDiagnostics,
     getRedis,
     resolveOptIn: async (proj) => proj.diagBinding?.optIn ?? false,

@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
+import { ActivityProvider } from '@/components/activity-provider';
 import { SessionWatch } from '@/components/portal/session-watch';
 import { PortalHeader } from '@/components/shell/portal-header';
 import { PortalSidebar } from '@/components/shell/sidebar';
@@ -10,6 +11,7 @@ import { ShellFrame, ShellMain } from '@/components/shell/shell-state';
 import { TutorialSidebar } from '@/components/tutorial/tutorial-sidebar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { PORTAL_LABEL } from '@/lib/brand';
+import { getEnv } from '@/lib/env';
 import { visiblePortalLinks } from '@/lib/nav/links';
 import { getAccount } from '@/lib/portal-account';
 import { portalGrantCheck } from '@/lib/portal-grants';
@@ -37,9 +39,20 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     portalGrantCheck(session),
   ]);
 
+  let activityEnabled = false;
+  try {
+    const diagMode = getEnv().DIAG_ACTIVITY_MODE;
+    activityEnabled = diagMode === 'structured' || diagMode === 'synthetic';
+  } catch {
+    activityEnabled = false;
+  }
+
   return (
     <ShellFrame>
       <SessionWatch />
+      <Suspense fallback={null}>
+        {activityEnabled ? <ActivityProvider enabled={activityEnabled} surface="portal" /> : null}
+      </Suspense>
       <PortalSidebar
         kind="customer"
         /* Users needs the role (the user actions still check it) and, when /v1/me sends them, the live grant. */

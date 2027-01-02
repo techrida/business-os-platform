@@ -13,6 +13,7 @@ import {
   type ActivityLossCode,
 } from '@bos/contracts/constants';
 
+import { parseReceipt, sanitizeEventDraft, sanitizePolicy } from './safety.js';
 import {
   randomUuidV4,
   type ActivityBatchPayload,
@@ -28,11 +29,21 @@ export interface ActivityQueueOptions {
   tabId: string;
   docId: string;
   fetchImpl?: typeof fetch;
+  now?: () => number;
   onStop?: (reason: string) => void;
   onPolicyUpdate?: (policy: ActivityPolicyState) => void;
 }
 
 const HIGH_PRIORITY_KINDS = new Set(['error', 'result', 'validation']);
+
+/** Reasons that may not be resumed in this document; a new authorized shell is required. */
+const PERMANENT_STOP_REASONS = new Set([
+  'lease_expired',
+  'unauthorized',
+  'schema_rejected',
+  'policy_off',
+  'policy_invalid',
+]);
 
 function utf8Bytes(str: string): number {
   if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).byteLength;
@@ -41,19 +52,23 @@ function utf8Bytes(str: string): number {
 
 /**
  * Pure bounded in-memory activity queue and lifecycle dispatcher.
+ * - Scrubs and allowlists every event before it enters memory.
  * - Caps memory at 128 events / 64 KiB; drops oldest low-priority event on overflow with a gap record.
  * - Schedules normal flushes after paint via `requestIdleCallback` (1,500 ms) or 250 ms fallback.
  * - Enforces full HTTP status state machine (200/400/401/403/409/413/422/429/502/503/504).
+ * - Stops permanently after lease expiry until a new authorized shell.
  */
 export class ActivityQueue {
   private readonly endpoint: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly now: () => number;
   private readonly onStop: ((reason: string) => void) | undefined;
   private readonly onPolicyUpdate: ((policy: ActivityPolicyState) => void) | undefined;
   private readonly docId: string;
   private tabId: string;
 
   private policy: ActivityPolicyState | null = null;
+  private terminated: string | null = null;
   private seq = 0;
   private lastAckSeq = 0;
   private events: ActivityEventRecord[] = [];
@@ -64,10 +79,16 @@ export class ActivityQueue {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private idleHandle: number | null = null;
   private totalDropped = 0;
+  private rejectedCount = 0;
+  private scrubbedCount = 0;
+  private rateLimitedCount = 0;
+  private offlineCount = 0;
+  private unacknowledgedCount = 0;
 
   constructor(opts: ActivityQueueOptions) {
     this.endpoint = opts.endpoint ?? '/telemetry/activity';
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.now = opts.now ?? (() => Date.now());
     this.onStop = opts.onStop;
     this.onPolicyUpdate = opts.onPolicyUpdate;
     this.docId = opts.docId;
@@ -81,8 +102,14 @@ export class ActivityQueue {
       lastSeq: this.seq,
       lastAckSeq: this.lastAckSeq,
       dropped: this.totalDropped,
+      rejected: this.rejectedCount,
+      scrubbed: this.scrubbedCount,
+      rateLimited: this.rateLimitedCount,
+      offline: this.offlineCount,
+      unacknowledged: this.unacknowledgedCount,
       inFlight: this.inFlight,
-      active: this.policy !== null && this.policy.mode !== 'off',
+      active: this.policy !== null && this.policy.mode !== 'off' && this.terminated === null,
+      terminated: this.terminated,
     };
   }
 
@@ -90,17 +117,69 @@ export class ActivityQueue {
     this.tabId = tabId;
   }
 
-  start(policy: ActivityPolicyState): void {
-    this.policy = policy.mode === 'off' ? null : { ...policy };
+  /** Starts (or reboots) capture from a sanitized, unexpired policy. */
+  start(policyInput: ActivityPolicyState, nowMs = this.now()): boolean {
+    if (this.terminated !== null && PERMANENT_STOP_REASONS.has(this.terminated)) return false;
+    const policy = sanitizePolicy(policyInput);
+    if (policy === null) {
+      this.terminate('policy_invalid');
+      return false;
+    }
+    if (nowMs >= policy.leaseUntilMs || nowMs >= policy.expiresAtMs) {
+      this.terminate('lease_expired');
+      return false;
+    }
+    this.policy = { ...policy };
+    this.terminated = null;
+    this.retryAttempt = 0;
+    return true;
   }
 
-  stop(reason: string): void {
+  /** Applies a lease extension (from a valid receipt or explicit lease refresh). */
+  extendLease(leaseUntilMs: number, policyVersion?: number, nowMs = this.now()): boolean {
+    if (!this.policy) return false;
+    if (
+      typeof leaseUntilMs !== 'number' ||
+      !Number.isFinite(leaseUntilMs) ||
+      leaseUntilMs <= 0 ||
+      leaseUntilMs < nowMs ||
+      nowMs >= this.policy.expiresAtMs
+    ) {
+      this.terminate('lease_expired');
+      return false;
+    }
+    const capped = Math.min(leaseUntilMs, this.policy.expiresAtMs, nowMs + 60_000);
+    this.policy = {
+      ...this.policy,
+      leaseUntilMs: capped,
+      ...(typeof policyVersion === 'number' && Number.isInteger(policyVersion) && policyVersion >= 0
+        ? { policy: policyVersion }
+        : {}),
+    };
+    this.onPolicyUpdate?.(this.policy);
+    return true;
+  }
+
+  stop(reason: string, permanent = true): void {
     this.clearTimers();
     this.policy = null;
     this.events = [];
     this.approxBytes = 0;
     this.lost = [];
+    this.terminated = permanent ? reason : null;
     this.onStop?.(reason);
+  }
+
+  /** Private hard stop used for lease expiry, auth, schema and context errors. */
+  private terminate(reason: string): void {
+    this.clearTimers();
+    const hadState = this.policy !== null || this.terminated !== reason;
+    this.policy = null;
+    this.events = [];
+    this.approxBytes = 0;
+    this.lost = [];
+    this.terminated = reason;
+    if (hadState) this.onStop?.(reason);
   }
 
   private recordLoss(reason: ActivityLossCode, seqNum: number): void {
@@ -121,20 +200,30 @@ export class ActivityQueue {
   }
 
   enqueue(draft: ActivityEventDraft): string | null {
+    if (this.terminated !== null) return null;
     if (!this.policy || this.policy.mode === 'off') return null;
-    const now = Date.now();
+    const now = this.now();
     if (now >= this.policy.leaseUntilMs || now >= this.policy.expiresAtMs) {
-      this.stop('lease_expired');
+      this.terminate('lease_expired');
       return null;
     }
 
+    // Secret scrub and allowlist BEFORE the event enters memory or takes a sequence number.
+    const safe = sanitizeEventDraft(draft);
+    this.scrubbedCount += safe.scrubbed;
+    if (safe.draft === null) {
+      this.rejectedCount += 1;
+      return null;
+    }
+    const clean = safe.draft;
+
     this.seq += 1;
     const record: ActivityEventRecord = {
-      ...draft,
+      ...clean,
       seq: this.seq,
       wallMs: now,
       monoMs: typeof performance !== 'undefined' ? Math.max(0, performance.now()) : 0,
-      detail: draft.detail ?? {},
+      detail: clean.detail ?? {},
     };
     const estBytes = utf8Bytes(JSON.stringify(record));
 
@@ -176,9 +265,14 @@ export class ActivityQueue {
   }
 
   private scheduleFlush(delayMs: number): void {
-    if (this.flushTimer !== null) return;
+    if (this.flushTimer !== null || this.terminated !== null || !this.policy) return;
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
+      if (this.terminated !== null || !this.policy) return;
+      if (this.now() >= this.policy.leaseUntilMs || this.now() >= this.policy.expiresAtMs) {
+        this.terminate('lease_expired');
+        return;
+      }
       if (typeof requestIdleCallback === 'function') {
         this.idleHandle = requestIdleCallback(
           () => {
@@ -208,7 +302,7 @@ export class ActivityQueue {
       tab: this.tabId,
       doc: this.docId,
       batch: randomUuidV4(),
-      sentMs: Date.now(),
+      sentMs: this.now(),
       lost: [...this.lost],
       events: batchEvents,
     };
@@ -231,6 +325,11 @@ export class ActivityQueue {
       }
       return null;
     }
+    if (batchEvents.length === 0) {
+      // Only loss ranges fit; send them without consuming events.
+      const sentLost = this.lost.splice(0, this.lost.length);
+      return { payload: basePayload, sentEvents: [], sentLost };
+    }
 
     const sentEvents = this.events.splice(0, batchEvents.length);
     for (const ev of sentEvents) {
@@ -241,11 +340,17 @@ export class ActivityQueue {
   }
 
   async flush(reason: string): Promise<void> {
-    if (this.inFlight || !this.policy) return;
+    if (this.terminated !== null || !this.policy) return;
+    if (this.now() >= this.policy.leaseUntilMs || this.now() >= this.policy.expiresAtMs) {
+      this.terminate('lease_expired');
+      return;
+    }
     if (reason === 'pagehide' || reason === 'hidden') {
+      if (this.inFlight) return;
       this.flushLifecycle();
       return;
     }
+    if (this.inFlight) return;
     const built = this.buildBatch();
     if (!built) return;
 
@@ -261,55 +366,90 @@ export class ActivityQueue {
       } as RequestInit);
 
       if (res.status === 200) {
-        this.retryAttempt = 0;
-        const maxSeq = built.sentEvents[built.sentEvents.length - 1]?.seq ?? this.lastAckSeq;
-        this.lastAckSeq = Math.max(this.lastAckSeq, maxSeq);
+        let body: unknown = null;
         try {
-          const receipt = (await res.json()) as {
-            leaseUntilMs?: number;
-            policy?: number;
-          };
-          if (this.policy && typeof receipt.leaseUntilMs === 'number' && receipt.leaseUntilMs > 0) {
-            this.policy = {
-              ...this.policy,
-              leaseUntilMs: receipt.leaseUntilMs,
-              policy: receipt.policy ?? this.policy.policy,
-            };
-            this.onPolicyUpdate?.(this.policy);
-          }
+          body = await res.json();
         } catch {
-          // Ignore malformed receipt body; batch was already acknowledged 200.
+          body = null;
+        }
+        const policyNow = this.policy;
+        if (!policyNow) return;
+        const receipt = parseReceipt(body, built.payload.batch, policyNow.expiresAtMs, this.now());
+        if (receipt.leaseUntilMs === null) {
+          // Unknown/invalid receipt: unacknowledged, never extends the lease, requeue for dedupe.
+          this.unacknowledgedCount += 1;
+          this.requeue(built.sentEvents, built.sentLost);
+          this.retryAttempt += 1;
+          this.backoffOrExpire();
+        } else {
+          this.retryAttempt = 0;
+          const maxSeq = built.sentEvents[built.sentEvents.length - 1]?.seq ?? this.lastAckSeq;
+          this.lastAckSeq = Math.max(this.lastAckSeq, maxSeq);
+          const extended = this.extendLease(
+            receipt.leaseUntilMs,
+            receipt.policy ?? policyNow.policy,
+            this.now(),
+          );
+          if (!extended) return;
         }
       } else if (res.status === 400 || res.status === 413) {
         this.retryAttempt = 0;
         for (const ev of built.sentEvents) this.recordLoss('schema_rejected', ev.seq);
+        this.rejectedCount += built.sentEvents.length;
       } else if (res.status === 409) {
-        this.stop('context_mismatch');
-      } else if (res.status === 401 || res.status === 403 || res.status === 422) {
-        this.stop(res.status === 422 ? 'schema_rejected' : 'unauthorized');
+        this.terminate('context_mismatch');
+      } else if (res.status === 401 || res.status === 403) {
+        this.terminate('unauthorized');
+      } else if (res.status === 422) {
+        this.terminate('schema_rejected');
       } else if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
-        // Requeue for bounded backoff retry within lease.
+        if (res.status === 429) this.rateLimitedCount += 1;
         this.requeue(built.sentEvents, built.sentLost);
         const retryHeader = Number(res.headers.get('retry-after') ?? '0');
-        const backoff =
-          Number.isFinite(retryHeader) && retryHeader > 0
-            ? retryHeader * 1_000
-            : (ACTIVITY_RETRY_BACKOFF_MS[Math.min(this.retryAttempt, ACTIVITY_RETRY_BACKOFF_MS.length - 1)] ?? 9_000);
-        this.retryAttempt += 1;
-        this.scheduleFlush(backoff + Math.floor(Math.random() * 500));
+        this.backoffOrExpire(
+          Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader * 1_000 : undefined,
+        );
+      } else {
+        this.unacknowledgedCount += 1;
+        this.requeue(built.sentEvents, built.sentLost);
+        this.backoffOrExpire();
       }
     } catch {
-      this.requeue(built.sentEvents, built.sentLost);
-      const backoff =
-        ACTIVITY_RETRY_BACKOFF_MS[Math.min(this.retryAttempt, ACTIVITY_RETRY_BACKOFF_MS.length - 1)] ?? 9_000;
-      this.retryAttempt += 1;
-      this.scheduleFlush(backoff);
+      if (this.terminated === null && this.policy) {
+        this.offlineCount += 1;
+        this.requeue(built.sentEvents, built.sentLost);
+        this.backoffOrExpire();
+      }
     } finally {
       this.inFlight = false;
-      if (this.events.length > 0 && this.policy && this.retryAttempt === 0) {
+      if (this.terminated === null && this.policy && this.events.length > 0 && this.retryAttempt === 0) {
         this.scheduleFlush(ACTIVITY_FALLBACK_TIMER_MS);
       }
     }
+  }
+
+  private backoffOrExpire(explicitMs?: number): void {
+    if (!this.policy || this.terminated !== null) return;
+    const now = this.now();
+    const remaining = Math.min(this.policy.leaseUntilMs, this.policy.expiresAtMs) - now;
+    if (remaining <= 0) {
+      this.terminate('lease_expired');
+      return;
+    }
+    const base =
+      explicitMs ??
+      (ACTIVITY_RETRY_BACKOFF_MS[Math.min(this.retryAttempt, ACTIVITY_RETRY_BACKOFF_MS.length - 1)] ??
+        9_000);
+    const delay = base + Math.floor(Math.random() * 500);
+    if (delay >= remaining) {
+      // The next retry cannot happen inside the lease: stay active until expiry, then stop permanently.
+      this.flushTimer = setTimeout(() => {
+        this.flushTimer = null;
+        this.terminate('lease_expired');
+      }, remaining);
+      return;
+    }
+    this.scheduleFlush(delay);
   }
 
   private requeue(events: ActivityEventRecord[], lost: ActivityLossRange[]): void {
@@ -319,26 +459,33 @@ export class ActivityQueue {
   }
 
   private flushLifecycle(): void {
+    if (!this.policy) return;
+    if (this.now() >= this.policy.leaseUntilMs || this.now() >= this.policy.expiresAtMs) {
+      this.terminate('lease_expired');
+      return;
+    }
     const built = this.buildBatch();
     if (!built) return;
     const body = JSON.stringify(built.payload);
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' && utf8Bytes(body) <= ACTIVITY_MAX_BATCH_BYTES) {
-        const ok = navigator.sendBeacon(
-          this.endpoint,
-          new Blob([body], { type: 'application/json' }),
-        );
-        if (ok) return;
-      }
-    } catch {
-      // Fallback to keepalive fetch below.
-    }
+    const bytes = utf8Bytes(body);
     void this.fetchImpl(this.endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
       credentials: 'same-origin',
-      keepalive: true,
-    }).catch(() => undefined);
+      keepalive: bytes <= ACTIVITY_MAX_BATCH_BYTES,
+    } as RequestInit).catch(() => {
+      try {
+        if (
+          typeof navigator !== 'undefined' &&
+          typeof navigator.sendBeacon === 'function' &&
+          bytes <= ACTIVITY_MAX_BATCH_BYTES
+        ) {
+          navigator.sendBeacon(this.endpoint, new Blob([body], { type: 'application/json' }));
+        }
+      } catch {
+        // Best effort on unload.
+      }
+    });
   }
 }

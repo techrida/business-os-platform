@@ -10,6 +10,7 @@ export interface ActivityLeasePostOptions {
   environment: string;
   webBuild: string;
   envMode: 'off' | 'structured' | 'synthetic';
+  expectedOrigin: string;
   readForDiagnostics: () => Promise<DiagnosticsSessionProjection | null>;
   getRedis: () => Redis;
   resolveOptIn: (proj: DiagnosticsSessionProjection) => Promise<boolean>;
@@ -22,7 +23,14 @@ export interface ActivityLeasePostOptions {
 export function createActivityLeasePost(
   opts: ActivityLeasePostOptions,
 ): (req: Request) => Promise<Response> {
-  return async function POST(): Promise<Response> {
+  return async function POST(req: Request): Promise<Response> {
+    const origin = req.headers.get('origin');
+    if (origin === null || origin !== opts.expectedOrigin) {
+      return Response.json(
+        { error: 'origin_forbidden' },
+        { status: 403, headers: { 'cache-control': 'no-store' } },
+      );
+    }
     if (opts.envMode === 'off') {
       const body: ActivityPolicyResponse = {
         mode: 'off',

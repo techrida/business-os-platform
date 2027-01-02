@@ -38,7 +38,7 @@ const VALID_BATCH = {
       route: 'ws.leads.new',
       kind: 'form',
       stage: 'submit',
-      detail: { title: 'Acme Solar', password: 'never-keep-this-value' },
+      detail: { field: 'lead.title', value: 'Acme Solar' },
     },
   ],
 };
@@ -88,19 +88,39 @@ describe('createActivityPost', () => {
       transport: { send },
     });
 
-    expect((await handler(makeReq(VALID_BATCH, { origin: 'https://evil.example' }))).status).toBe(403);
+    expect((await handler(makeReq(VALID_BATCH, { origin: 'https://evil.example' }))).status).toBe(
+      403,
+    );
+    // Browsers always send Origin on a same-origin POST; a missing header is refused too.
+    const noOrigin = makeReq(VALID_BATCH, { origin: '' });
+    noOrigin.headers.delete('origin');
+    expect((await handler(noOrigin)).status).toBe(403);
     expect((await handler(makeReq(VALID_BATCH, { 'content-encoding': 'gzip' }))).status).toBe(415);
     expect((await handler(makeReq(VALID_BATCH, { 'content-type': 'text/plain' }))).status).toBe(415);
     expect((await handler(makeReq('x'.repeat(12_289)))).status).toBe(413);
     expect((await handler(makeReq({ ...VALID_BATCH, v: 99 }))).status).toBe(422);
     expect((await handler(makeReq({ ...VALID_BATCH, sessionAlias: UUID_2 }))).status).toBe(409);
+    expect(
+      (
+        await handler(
+          makeReq({
+            ...VALID_BATCH,
+            events: [
+              {
+                ...VALID_BATCH.events[0],
+                detail: { field: 'lead.title', value: 'Bearer secret-token-value-123456' },
+              },
+            ],
+          }),
+        )
+      ).status,
+    ).toBe(400);
 
     const ok = await handler(makeReq(VALID_BATCH));
     expect(ok.status).toBe(200);
     expect(send).toHaveBeenCalledOnce();
     const sentEnvelope = send.mock.calls[0]![0];
-    expect(sentEnvelope.batch.events[0]!.detail.title).toBe('Acme Solar');
-    expect(sentEnvelope.batch.events[0]!.detail.password).toBe('[REDACTED-SECRET]');
+    expect(sentEnvelope.batch.events[0]!.detail.value).toBe('Acme Solar');
   });
 
   it('returns 429 with Retry-After when atomic rate limit denies', async () => {

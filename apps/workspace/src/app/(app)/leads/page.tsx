@@ -160,7 +160,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <Page>
         <PageHeader
           title="Leads"
-          actions={canCreate ? <LinkButton href="/leads/new">Add lead</LinkButton> : undefined}
+          actions={canCreate ? <LinkButton href="/leads/new" activity="ws.leads.add">Add lead</LinkButton> : undefined}
         />
         <LoadProblem
           status={problem.status}
@@ -209,7 +209,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         description="Track enquiries, follow up with contacts, and turn qualified leads into opportunities."
         actions={
           canCreate ? (
-            <LinkButton href="/leads/new" size="large">
+            <LinkButton href="/leads/new" size="large" activity="ws.leads.add">
               <span aria-hidden="true">+</span> Add lead
             </LinkButton>
           ) : undefined
@@ -264,7 +264,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           ) : (
             <EmptyState
               title="No leads yet"
-              action={canCreate ? <LinkButton href="/leads/new">Add lead</LinkButton> : undefined}
+              action={canCreate ? <LinkButton href="/leads/new" activity="ws.leads.add">Add lead</LinkButton> : undefined}
             >
               {canCreate
                 ? 'Website enquiries appear here. Add a lead for a call or a walk-in.'
@@ -407,6 +407,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                             }
                             size="small"
                             variant="secondary"
+                            activity="ws.leads.open"
                           >
                             {lead.stage === 'qualified' ? 'Convert lead' : 'View lead'}
                             <span className="sr-only"> {lead.number}</span>

@@ -1,13 +1,13 @@
 {
   "version": 1,
   "counts": {
-    "totalPages": 337,
+    "totalPages": 339,
     "workspacePages": 299,
-    "portalPages": 38,
-    "enforced": 9,
-    "baseline": 323,
-    "excluded": 5,
-    "errorBoundaries": 14
+    "portalPages": 40,
+    "enforced": 10,
+    "baseline": 321,
+    "excluded": 8,
+    "errorBoundaries": 15
   },
   "routes": [
     {
@@ -18,7 +18,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -52,7 +52,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -70,7 +70,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -88,7 +88,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -106,7 +106,7 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "selection:choose",
         "file:download",
         "file:preview",
@@ -128,10 +128,9 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "file:download",
         "file:preview",
-        "form:submit",
         "result:visible"
       ],
       "exclusionReason": null,
@@ -150,7 +149,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -168,7 +167,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -186,7 +185,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -220,7 +219,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -238,7 +237,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -256,7 +255,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -274,7 +273,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -292,7 +291,7 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "control:activate",
         "result:visible"
       ],
@@ -312,7 +311,7 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "control:activate",
         "file:upload",
         "result:visible"
@@ -333,7 +332,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -351,7 +350,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -369,7 +368,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -387,7 +386,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -405,9 +404,25 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/telemetry",
+      "routeCode": "pt.telemetry",
+      "file": "apps/portal/src/app/(portal)/telemetry/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "privacy_preference",
       "testId": null,
       "hasForm": false,
       "hasUpload": false,
@@ -423,7 +438,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -441,7 +456,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -459,7 +474,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -477,7 +492,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -495,7 +510,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -513,7 +528,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -531,7 +546,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -549,7 +564,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -567,7 +582,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -585,7 +600,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -603,7 +618,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -621,7 +636,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -639,7 +654,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -657,7 +672,7 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "control:activate",
         "result:visible"
       ],
@@ -677,14 +692,9 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
-        "selection:choose",
-        "file:upload",
-        "job:queued",
-        "job:completed",
-        "form:submit",
-        "result:success",
-        "result:failure"
+        "page:commit",
+        "control:activate",
+        "result:visible"
       ],
       "exclusionReason": null,
       "testId": "activity:pt.vendor.rfqs.id",
@@ -699,18 +709,41 @@
       "routePattern": "/vendor/rfqs/:id/quote",
       "routeCode": "pt.vendor.rfqs.id.quote",
       "file": "apps/portal/src/app/(vendor)/vendor/rfqs/[id]/quote/page.tsx",
-      "tier": "baseline",
-      "semanticOwner": "generic",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view"
+        "page:commit",
+        "selection:choose",
+        "file:upload",
+        "job:queued",
+        "job:completed",
+        "form:submit",
+        "result:success",
+        "result:failure"
       ],
       "exclusionReason": null,
-      "testId": null,
+      "testId": "activity:pt.vendor.rfqs.id.quote",
       "hasForm": false,
       "hasUpload": true,
       "hasDownload": false,
       "hasServerAction": false,
       "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/telemetry",
+      "routeCode": "pt.vendor.telemetry",
+      "file": "apps/portal/src/app/(vendor)/vendor/telemetry/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "privacy_preference",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
     },
     {
       "surface": "workspace",
@@ -720,7 +753,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -738,7 +771,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -756,7 +789,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -774,7 +807,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -792,7 +825,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -810,7 +843,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -828,7 +861,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -846,7 +879,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -864,7 +897,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -882,7 +915,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -900,7 +933,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -918,7 +951,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -936,7 +969,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -954,7 +987,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -972,7 +1005,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -990,7 +1023,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1008,7 +1041,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1026,7 +1059,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1044,7 +1077,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1062,7 +1095,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1080,7 +1113,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1098,7 +1131,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1116,7 +1149,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1134,7 +1167,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1152,7 +1185,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1170,7 +1203,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1188,7 +1221,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1206,7 +1239,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1224,7 +1257,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1242,7 +1275,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1260,7 +1293,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1278,7 +1311,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1296,7 +1329,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1314,7 +1347,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1332,7 +1365,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1350,7 +1383,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1368,7 +1401,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1386,7 +1419,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1404,7 +1437,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1422,7 +1455,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1440,7 +1473,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1458,7 +1491,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1476,7 +1509,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1494,7 +1527,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1512,7 +1545,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1530,7 +1563,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1548,7 +1581,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1582,7 +1615,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1600,7 +1633,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1618,7 +1651,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1636,7 +1669,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1654,7 +1687,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1672,7 +1705,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1690,7 +1723,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1708,7 +1741,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1726,7 +1759,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1744,7 +1777,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1762,7 +1795,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1780,7 +1813,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1798,7 +1831,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1816,7 +1849,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1834,7 +1867,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1852,7 +1885,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1870,7 +1903,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1888,7 +1921,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1906,7 +1939,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1924,7 +1957,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1942,7 +1975,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1960,7 +1993,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1978,7 +2011,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -1996,7 +2029,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2014,7 +2047,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2032,7 +2065,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2050,7 +2083,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2068,7 +2101,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2086,7 +2119,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2104,7 +2137,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2122,7 +2155,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2140,7 +2173,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2158,7 +2191,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2176,7 +2209,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2194,7 +2227,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2212,7 +2245,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2230,7 +2263,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2248,7 +2281,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2266,7 +2299,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2284,7 +2317,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2302,7 +2335,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2320,7 +2353,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2338,7 +2371,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2356,7 +2389,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2374,7 +2407,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2392,7 +2425,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2410,7 +2443,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2428,7 +2461,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2446,7 +2479,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2464,7 +2497,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2482,7 +2515,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2500,7 +2533,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2518,7 +2551,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2536,7 +2569,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2554,7 +2587,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2572,7 +2605,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2590,7 +2623,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2608,7 +2641,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2626,7 +2659,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2644,7 +2677,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2662,7 +2695,7 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "control:activate",
         "selection:choose",
         "result:visible"
@@ -2683,11 +2716,11 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "form:change",
         "form:submit",
         "error:action_missing",
-        "result:recovered",
+        "error:recovered",
         "result:visible"
       ],
       "exclusionReason": null,
@@ -2706,7 +2739,7 @@
       "tier": "enforced",
       "semanticOwner": "pilot",
       "expectedEdges": [
-        "page:view",
+        "page:commit",
         "form:begin",
         "form:change",
         "form:submit",
@@ -2732,7 +2765,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2750,7 +2783,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2768,7 +2801,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2786,7 +2819,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2804,7 +2837,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2822,7 +2855,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2840,7 +2873,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2858,7 +2891,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2876,7 +2909,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2894,7 +2927,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2912,7 +2945,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2930,7 +2963,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2948,7 +2981,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2966,7 +2999,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -2984,7 +3017,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3002,7 +3035,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3020,7 +3053,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3038,7 +3071,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3056,7 +3089,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3074,7 +3107,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3092,7 +3125,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3110,7 +3143,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3128,7 +3161,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3146,7 +3179,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3164,7 +3197,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3182,7 +3215,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3200,7 +3233,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3218,7 +3251,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3236,7 +3269,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3254,7 +3287,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3272,7 +3305,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3290,7 +3323,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3308,7 +3341,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3326,7 +3359,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3344,7 +3377,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3362,7 +3395,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3380,7 +3413,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3398,7 +3431,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3416,7 +3449,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3434,7 +3467,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3452,7 +3485,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3470,7 +3503,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3488,7 +3521,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3506,7 +3539,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3524,7 +3557,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3542,7 +3575,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3560,7 +3593,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3578,7 +3611,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3596,7 +3629,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3614,7 +3647,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3632,7 +3665,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3650,7 +3683,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3668,7 +3701,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3686,7 +3719,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3704,7 +3737,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3722,7 +3755,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3740,7 +3773,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3758,7 +3791,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3776,7 +3809,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3794,7 +3827,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3812,7 +3845,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3830,7 +3863,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3848,7 +3881,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3866,7 +3899,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3884,7 +3917,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3902,7 +3935,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3920,7 +3953,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3938,7 +3971,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3956,7 +3989,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3974,7 +4007,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -3992,7 +4025,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4010,7 +4043,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4028,7 +4061,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4046,7 +4079,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4064,7 +4097,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4082,7 +4115,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4100,7 +4133,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4118,7 +4151,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4136,7 +4169,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4154,7 +4187,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4172,7 +4205,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4190,7 +4223,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4208,7 +4241,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4226,7 +4259,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4244,7 +4277,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4262,7 +4295,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4280,7 +4313,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4298,7 +4331,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4316,7 +4349,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4334,7 +4367,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4352,7 +4385,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4370,7 +4403,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4388,7 +4421,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4406,7 +4439,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4424,7 +4457,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4442,7 +4475,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4460,7 +4493,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4478,7 +4511,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4496,7 +4529,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4514,7 +4547,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4532,7 +4565,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4550,7 +4583,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4568,7 +4601,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4586,7 +4619,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4604,7 +4637,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4622,7 +4655,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4640,7 +4673,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4658,7 +4691,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4676,7 +4709,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4694,7 +4727,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4712,7 +4745,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4730,7 +4763,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4748,7 +4781,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4766,7 +4799,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4784,7 +4817,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4802,7 +4835,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4820,7 +4853,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4838,7 +4871,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4856,7 +4889,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4874,7 +4907,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4892,7 +4925,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4910,7 +4943,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4928,7 +4961,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4946,7 +4979,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4964,7 +4997,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -4982,7 +5015,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5000,7 +5033,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5018,7 +5051,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5036,7 +5069,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5054,7 +5087,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5072,7 +5105,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5106,7 +5139,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5124,7 +5157,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5142,7 +5175,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5160,7 +5193,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5178,7 +5211,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5196,7 +5229,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5214,7 +5247,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5232,7 +5265,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5250,7 +5283,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5268,7 +5301,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5286,7 +5319,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5304,7 +5337,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5322,7 +5355,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5340,7 +5373,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5358,7 +5391,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5376,7 +5409,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5394,7 +5427,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5412,7 +5445,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5430,7 +5463,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5448,7 +5481,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5466,7 +5499,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5484,7 +5517,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5502,7 +5535,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5520,7 +5553,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5538,7 +5571,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5556,7 +5589,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5574,7 +5607,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5592,7 +5625,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5610,7 +5643,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5628,7 +5661,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5646,7 +5679,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5664,7 +5697,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5682,7 +5715,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5700,7 +5733,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5718,7 +5751,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5736,7 +5769,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5754,7 +5787,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5772,7 +5805,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5787,12 +5820,10 @@
       "routePattern": "/settings/telemetry",
       "routeCode": "ws.settings.telemetry",
       "file": "apps/workspace/src/app/(app)/settings/telemetry/page.tsx",
-      "tier": "baseline",
-      "semanticOwner": "generic",
-      "expectedEdges": [
-        "page:view"
-      ],
-      "exclusionReason": null,
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "privacy_preference",
       "testId": null,
       "hasForm": false,
       "hasUpload": false,
@@ -5808,7 +5839,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5826,7 +5857,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5844,7 +5875,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5862,7 +5893,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5880,7 +5911,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5914,7 +5945,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5932,7 +5963,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5950,7 +5981,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5968,7 +5999,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -5986,7 +6017,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6004,7 +6035,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6022,7 +6053,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6040,7 +6071,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6058,7 +6089,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6076,7 +6107,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6094,7 +6125,7 @@
       "tier": "baseline",
       "semanticOwner": "generic",
       "expectedEdges": [
-        "page:view"
+        "page:commit"
       ],
       "exclusionReason": null,
       "testId": null,
@@ -6182,6 +6213,12 @@
       "surface": "workspace",
       "routePattern": "/sales-orders",
       "file": "apps/workspace/src/app/(app)/sales-orders/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/diagnostics",
+      "file": "apps/workspace/src/app/(app)/settings/diagnostics/error.tsx",
       "kind": "error.tsx"
     },
     {

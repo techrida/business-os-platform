@@ -45,7 +45,11 @@ export function RfqList({ items, now }: { items: readonly VendorPortalRfqListIte
           {items.map((rfq) => (
             <tr key={rfq.id}>
               <th scope="row">
-                <a className={styles.rowLink} href={`/vendor/rfqs/${rfq.id}`}>
+                <a
+                  className={styles.rowLink}
+                  href={`/vendor/rfqs/${rfq.id}`}
+                  data-activity="pt.vendor.rfqs.open"
+                >
                   {rfq.number}
                 </a>
               </th>

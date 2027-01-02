@@ -17,6 +17,11 @@ import {
 import { Icon } from './icon';
 import { dropdownPopoverProps, usePopoverContainer } from './popover-container';
 import { useFormReset } from './use-form-reset';
+import {
+  activityPairedAction,
+  activityRecord,
+  isActivityActive,
+} from '@/lib/activity-bridge';
 import selectStyles from './select.module.css';
 import styles from './multi-select.module.css';
 
@@ -43,6 +48,7 @@ export interface MultiSelectProps {
   /** Noun for the count once two or more are selected: "3 statuses". */
   pluralLabel?: string | undefined;
   className?: string | undefined;
+  activity?: string | undefined;
 }
 
 /** Known values only, once each, in option order: stable URLs and no stale values submitted. */
@@ -75,6 +81,7 @@ export function MultiSelect({
   placeholder,
   pluralLabel,
   className,
+  activity,
 }: MultiSelectProps) {
   const controlled = value !== undefined;
   const initial = (defaults: readonly string[] | undefined) => normalise(defaults ?? [], options);
@@ -101,8 +108,17 @@ export function MultiSelect({
     if (isResetting() || sameValues(next, selected)) return;
     // Commit before notifying, so a handler that submits the form reads the new value.
     flushSync(() => setInner(next));
+    if (activity !== undefined && isActivityActive()) {
+      const paired = activityPairedAction(triggerRef.current, root.current);
+      activityRecord('selection', next.length === 0 ? 'clear' : 'choose', {
+        control: activity,
+        ...(paired ? { action: paired } : {}),
+        detail: { count: next.length, choice: next.length === 0 ? 'clear' : 'choose' },
+      });
+    }
     onChange?.(next);
   };
+  const activityAttr = activity ? { 'data-activity': activity } : {};
 
   const byValue = new Map(options.map((o) => [o.value, o.label]));
   const triggerText =
@@ -126,7 +142,7 @@ export function MultiSelect({
       {selected.map((v) => (
         <input key={v} type="hidden" name={name} value={v} />
       ))}
-      <Trigger ref={triggerRef} className={selectStyles.trigger ?? ''}>
+      <Trigger ref={triggerRef} className={selectStyles.trigger ?? ''} {...activityAttr}>
         {/* The text is ours: React Aria would join every selected label. */}
         <SelectValue className={selectStyles.value ?? ''}>{() => triggerText}</SelectValue>
         <Icon name="chevron-down" size={20} className={selectStyles.chevron} />

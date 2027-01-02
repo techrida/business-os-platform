@@ -6,6 +6,10 @@ import { useCallback, useEffect, useId, useRef, useState, type ComponentProps } 
 import { Button } from './button';
 import styles from './document-viewer.module.css';
 import { documentStateOf } from '@/lib/document-state';
+import {
+  activityPairedAction,
+  activityRecord,
+} from '@/lib/activity-bridge';
 
 import { downloadFile } from './download-file';
 import { Icon } from './icon';
@@ -29,6 +33,8 @@ export interface ViewDocumentProps {
   ariaLabel?: string | undefined;
   /** Id of an element that describes the View button, such as the file-name caption. */
   describedBy?: string | undefined;
+  /** Prefix for stable data-activity codes (e.g. pt.invoices.document) used only when diagnostics is enabled. */
+  activity?: string | undefined;
 }
 
 /**
@@ -58,7 +64,10 @@ export function ViewDocument({
   onDownload,
   ariaLabel,
   describedBy,
+  activity,
 }: ViewDocumentProps) {
+  const previewControl = activity ? `${activity}.preview` : undefined;
+  const downloadControl = activity ? `${activity}.download` : undefined;
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -86,8 +95,17 @@ export function ViewDocument({
         aria-haspopup="dialog"
         aria-label={ariaLabel}
         aria-describedby={describedBy}
+        {...(previewControl ? { activity: previewControl } : {})}
         onClick={(event) => {
           triggerRef.current = event.currentTarget;
+          if (previewControl) {
+            const paired = activityPairedAction(event.currentTarget);
+            activityRecord('file', 'preview', {
+              control: previewControl,
+              ...(paired ? { action: paired } : {}),
+              detail: { family: 'pdf', trigger: 'open' },
+            });
+          }
           setOpen(true);
         }}
       >
@@ -95,7 +113,13 @@ export function ViewDocument({
         {label}
       </Button>
       {withDownload ? (
-        <DownloadButton url={downloadUrl} name={name} size={size} onDownload={onDownload} />
+        <DownloadButton
+          url={downloadUrl}
+          name={name}
+          size={size}
+          onDownload={onDownload}
+          {...(downloadControl ? { activity: downloadControl } : {})}
+        />
       ) : null}
       <dialog
         ref={dialogRef}
@@ -128,7 +152,12 @@ export function ViewDocument({
             </div>
             <footer className={styles.footer}>
               {isSameOriginUrl(downloadUrl, window.location.origin) ? (
-                <DownloadButton url={downloadUrl} name={name} onDownload={onDownload} />
+                <DownloadButton
+                  url={downloadUrl}
+                  name={name}
+                  onDownload={onDownload}
+                  {...(downloadControl ? { activity: downloadControl } : {})}
+                />
               ) : null}
               <Button variant="secondary" onClick={close}>
                 Close
@@ -166,21 +195,28 @@ function DownloadButton({
   name,
   size,
   onDownload,
+  activity,
 }: {
   url: string;
   name: string;
   size?: ComponentProps<typeof Button>['size'];
   onDownload?: (() => void) | undefined;
+  activity?: string | undefined;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const download = async () => {
+  const download = async (button: HTMLButtonElement | null) => {
     if (busy) return;
     setBusy(true);
     setMessage(null);
+    const paired = button ? activityPairedAction(button) : null;
     try {
       const outcome = isSameOriginUrl(url, window.location.origin)
-        ? await downloadFile(url, name, { expectType: 'application/pdf' })
+        ? await downloadFile(url, name, {
+            expectType: 'application/pdf',
+            ...(activity ? { control: activity } : {}),
+            ...(paired ? { action: paired } : {}),
+          })
         : ({ ok: false, message: 'The file could not be downloaded.' } as const);
       if (outcome.ok) onDownload?.();
       else setMessage(outcome.message);
@@ -195,7 +231,8 @@ function DownloadButton({
         size={size}
         aria-busy={busy || undefined}
         disabled={busy}
-        onClick={() => void download()}
+        {...(activity ? { activity } : {})}
+        onClick={(event) => void download(event.currentTarget)}
       >
         <DownloadIcon />
         Download

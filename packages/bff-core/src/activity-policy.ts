@@ -1,6 +1,7 @@
 import {
   ACTIVITY_HARD_END_UTC,
   ACTIVITY_LEASE_MAX_SECONDS,
+  ACTIVITY_MAX_ACTIVATION_LEASE_DAYS,
   ACTIVITY_MODES,
   DIAG_DISABLE_KEY,
   DIAG_POLICY_KEY,
@@ -33,11 +34,26 @@ export interface EffectiveActivityPolicy {
     | 'no_alias';
 }
 
+/**
+ * Per-user telemetry opt-in override written by the API after a committed preference change.
+ * Scoped by tenant and internal user id (never shared across tenants for the same IdP subject)
+ * and kept under `bos:diag:policy:*` so the web apps' read-only ACL grant covers it.
+ * Value `'0'` forces opt-out and `'1'` forces opt-in across all active sessions. Keep the key
+ * format in sync with apps/api/src/modules/me/session-directory.ts.
+ */
+export const diagOptInOverrideKey = (tenantId: string, userId: string): string =>
+  `bos:diag:policy:optin:${tenantId}:${userId}`;
+
+/** Lifetime of the opt-in override; outlives any session that predates the preference change. */
+export const DIAG_OPT_OVERRIDE_TTL_SECONDS = 86_400;
+
 const MODE_RANK: Readonly<Record<ActivityMode, number>> = {
   off: 0,
   structured: 1,
   synthetic: 2,
 };
+
+const MAX_ACTIVATION_LEASE_MS = ACTIVITY_MAX_ACTIVATION_LEASE_DAYS * 86_400_000;
 
 /** Intersects two modes (most restrictive wins). */
 export function intersectActivityModes(a: ActivityMode, b: ActivityMode): ActivityMode {
@@ -93,10 +109,17 @@ export function evaluateActivityPolicy(input: {
   const envMode = input.envMode ?? 'off';
   if (envMode === 'off') return offPolicy('env_off');
   if (input.killSwitch) return offPolicy('kill_switch');
-  const hardEndMs = Date.parse(input.hardEndUtc ?? ACTIVITY_HARD_END_UTC);
+  const absoluteHardEndMs = Date.parse(ACTIVITY_HARD_END_UTC);
+  const requestedHardEndMs = Date.parse(input.hardEndUtc ?? ACTIVITY_HARD_END_UTC);
+  const hardEndMs = Number.isFinite(requestedHardEndMs)
+    ? Math.min(requestedHardEndMs, absoluteHardEndMs)
+    : absoluteHardEndMs;
   if (!Number.isFinite(hardEndMs) || nowMs >= hardEndMs) return offPolicy('hard_end_passed');
   if (!input.stored) return offPolicy('policy_missing');
   if (input.stored.disabled) return offPolicy('kill_switch', input.stored.policy);
+  if (input.stored.expiresAtMs > nowMs + MAX_ACTIVATION_LEASE_MS) {
+    return offPolicy('policy_invalid', input.stored.policy);
+  }
   if (input.stored.expiresAtMs <= nowMs) return offPolicy('policy_expired', input.stored.policy);
   if (!input.optIn) return offPolicy('opt_out', input.stored.policy);
   if (!input.hasAlias) return offPolicy('no_alias', input.stored.policy);

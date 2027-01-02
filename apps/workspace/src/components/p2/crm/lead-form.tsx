@@ -30,6 +30,15 @@ import { Panel } from '@/components/ui/panel';
 import { PhoneListInput, type PhoneRowProblem } from '@/components/ui/phone-list-input';
 import { toast } from '@/components/ui/toast';
 import { currencyChoices } from '@/lib/enabled-currencies';
+import {
+  activityAbandonForm,
+  activityCreateAction,
+  activityFinish,
+  activityPairedAction,
+  activityRecord,
+  isActivityActive,
+} from '@/lib/activity-bridge';
+import { clearLeadCreatePending, markLeadCreatePending } from '@/lib/lead-create-pending';
 
 import { ActivityTypeButtons } from './activity-type-buttons';
 import { EMAIL_OR_PHONE, SCHEDULE_ACTIVITY_KINDS } from './forms';
@@ -266,6 +275,35 @@ export function LeadForm({
     }
   }, [state]);
 
+  const reportedOutcome = useRef<FormState | null>(null);
+  useEffect(() => {
+    if (reportedOutcome.current === state) return;
+    reportedOutcome.current = state;
+    const fields = Object.keys(state.fieldErrors ?? {});
+    if (!state.error && fields.length === 0) return;
+    const paired = activityPairedAction(form.current) ?? activityCreateAction();
+    const action = paired ?? undefined;
+    const formControl = 'ws.leads.new.form';
+    clearLeadCreatePending();
+    if (state.error) {
+      activityRecord('validation', 'invalid', {
+        ...(action ? { action } : {}),
+        control: formControl,
+        detail: { field: 'form', rule: 'form_error', choice: 'field_error' },
+      });
+      activityFinish(action, 'failure', { choice: 'field_error', reason: 'form_error' });
+      return;
+    }
+    for (const field of fields.slice(0, 4)) {
+      activityRecord('validation', 'invalid', {
+        ...(action ? { action } : {}),
+        control: formControl,
+        detail: { field, rule: 'field_error', choice: 'field_error' },
+      });
+    }
+    activityFinish(action, 'failure', { choice: 'field_error', reason: 'field_errors' });
+  }, [state]);
+
   // The primary number goes to the page (the duplicate hint): the starting one, then each change.
   const primaryPhone = phones.primary;
   const reportPrimary = useRef(onPrimaryPhoneChange);
@@ -283,9 +321,21 @@ export function LeadForm({
   // missing field at once, this one included.
   function checkBeforeSave(event: FormEvent<HTMLFormElement>) {
     const stopped = event.defaultPrevented;
+    const failClient = (field: string, rule: string) => {
+      const paired = activityPairedAction(event.currentTarget) ?? activityCreateAction();
+      const action = paired ?? undefined;
+      if (!isActivityActive()) return;
+      activityRecord('validation', 'invalid', {
+        ...(action ? { action } : {}),
+        control: 'ws.leads.new.form',
+        detail: { field, rule, choice: 'field_error' },
+      });
+      activityFinish(action, 'failure', { choice: 'field_error', reason: 'validation' });
+    };
     const problem = phones.problems[0];
     if (problem !== undefined) {
       event.preventDefault();
+      failClient(`phone_${problem.index + 1}`, 'phone_invalid');
       if (!stopped) {
         form.current
           ?.querySelector<HTMLInputElement>(`input[aria-label="Phone ${problem.index + 1} number"]`)
@@ -293,9 +343,22 @@ export function LeadForm({
       }
       return;
     }
-    if ((values['email'] ?? '').trim() !== '' || phones.saved.length > 0) return;
-    if (REQUIRED.some((name) => (values[name] ?? '').trim() === '')) return;
+    if ((values['email'] ?? '').trim() !== '' || phones.saved.length > 0) {
+      if (!stopped) {
+        const action = activityPairedAction(event.currentTarget) ?? activityCreateAction();
+        if (action !== null) markLeadCreatePending(action);
+      }
+      return;
+    }
+    if (REQUIRED.some((name) => (values[name] ?? '').trim() === '')) {
+      if (!stopped) {
+        const action = activityPairedAction(event.currentTarget) ?? activityCreateAction();
+        if (action !== null) markLeadCreatePending(action);
+      }
+      return;
+    }
     event.preventDefault();
+    failClient('email', 'email_or_phone_required');
     setClientErrors({ email: EMAIL_OR_PHONE });
     if (!stopped) form.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
   }
@@ -307,10 +370,21 @@ export function LeadForm({
         description="Record an enquiry, its contact details and the next follow-up."
         actions={
           <>
-            <LinkButton href="/leads" variant="secondary">
+            <LinkButton
+              href="/leads"
+              variant="secondary"
+              activity="ws.leads.new.cancel"
+              onClick={() => activityAbandonForm(form.current, 'cancelled')}
+            >
               Cancel
             </LinkButton>
-            <Button type="submit" form={formId} disabled={pending} aria-busy={pending || undefined}>
+            <Button
+              type="submit"
+              form={formId}
+              disabled={pending}
+              aria-busy={pending || undefined}
+              activity="ws.leads.new.submit"
+            >
               {pending ? 'Creating' : 'Create lead'}
             </Button>
           </>
@@ -324,6 +398,7 @@ export function LeadForm({
         noValidate
         className={styles.form}
         aria-busy={pending || undefined}
+        data-activity-form="ws.leads.new.form"
       >
         <input type="hidden" name="idempotencyKey" value={state.key ?? idempotencyKey} />
 
@@ -356,6 +431,7 @@ export function LeadForm({
                   value={values['source']}
                   onChange={set('source')}
                   required
+                  activity="ws.leads.new.source"
                   {...c}
                 >
                   <option value="">Choose a source</option>
@@ -547,6 +623,7 @@ export function LeadForm({
                   name="currency"
                   value={values['currency']}
                   onChange={set('currency')}
+                  activity="ws.leads.new.currency"
                   {...c}
                 >
                   {currencies.map((o) => (
@@ -680,6 +757,7 @@ export function LeadForm({
         confirmLabel="Discard and open lead"
         cancelLabel="Keep editing"
         destructive
+        activity="ws.leads.new.leave"
         onConfirm={() => {
           if (leaveFor !== null) onOpenLead?.(leaveFor);
         }}

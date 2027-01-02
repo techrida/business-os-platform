@@ -206,6 +206,8 @@ export function validateApiPath(path: unknown): string {
   const targetsInternal =
     lowerRaw.includes('/v1/mcp') ||
     lowerDecoded.includes('/v1/mcp') ||
+    isDeniedPrefix(lowerRaw, '/v1/me/telemetry') ||
+    isDeniedPrefix(lowerDecoded, '/v1/me/telemetry') ||
     isDeniedPrefix(lowerRaw, '/v1/diagnostics') ||
     isDeniedPrefix(lowerDecoded, '/v1/diagnostics') ||
     isDeniedPrefix(lowerRaw, '/v1/telemetry') ||
@@ -217,6 +219,7 @@ export function validateApiPath(path: unknown): string {
     /[?#\s]/.test(path) ||
     hasControlChar(path) ||
     decoded.includes('..') ||
+    /(?:^|\/)\.(?:\/|$)/.test(decoded) ||
     decoded.includes('//') ||
     decoded.includes('\\') ||
     /[?#\s]/.test(decoded) ||

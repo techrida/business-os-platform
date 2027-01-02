@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Tooltip } from '@/components/ui/tooltip';
+import { activityCreateAction, activityRecord } from '@/lib/activity-bridge';
 
 import styles from './direct-file-upload.module.css';
 
@@ -33,6 +34,14 @@ interface Props {
   onChange: (files: UploadedFileItem[]) => void;
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
+  activity?: string | undefined;
+}
+
+function fileFamily(type: string): string {
+  const mime = type.toLowerCase();
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime.startsWith('image/')) return 'image';
+  return 'other';
 }
 
 /** Whether the virus scan of the file has not finished yet. */
@@ -129,7 +138,10 @@ export function DirectFileUpload({
   onChange,
   onBusyChange,
   disabled = false,
+  activity,
 }: Props) {
+  const uploadActivity = activity ?? 'pt.projects.upload';
+  const uploadJobs = useRef(new Map<string, { action?: string; family: string; control: string }>());
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,6 +181,19 @@ export function DirectFileUpload({
         const scan = await checkScan(url, signal);
         if (signal.aborted) return;
         if (scan && scan !== 'missing' && !isProcessing(scan)) {
+          const job = uploadJobs.current.get(documentId);
+          if (job) {
+            uploadJobs.current.delete(documentId);
+            const clean = scan.status === 'clean';
+            activityRecord('job', clean ? 'completed' : 'failed', {
+              ...(job.action ? { action: job.action } : {}),
+              control: job.control,
+              detail: {
+                ...(clean ? { outcome: 'ready' } : { reason: 'quarantined' }),
+                family: job.family,
+              },
+            });
+          }
           const next = latest.current.map((file) =>
             file.documentId === documentId ? { ...file, ...scan } : file,
           );
@@ -234,15 +259,34 @@ export function DirectFileUpload({
     releaseBusy.current = () => onBusyChange?.(false);
     try {
       for (const file of selection) {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'content-type': file.type || 'application/octet-stream',
-            'x-file-name': encodeURIComponent(file.name),
-          },
-          body: file,
-          signal: controller.signal,
+        const family = fileFamily(file.type);
+        const action = activityCreateAction() ?? undefined;
+        activityRecord('job', 'queued', {
+          ...(action ? { action } : {}),
+          control: uploadActivity,
+          detail: { trigger: 'upload', family },
         });
+        let response: Response;
+        try {
+          response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'content-type': file.type || 'application/octet-stream',
+              'x-file-name': encodeURIComponent(file.name),
+            },
+            body: file,
+            signal: controller.signal,
+          });
+        } catch (err) {
+          if (!controller.signal.aborted) {
+            activityRecord('job', 'failed', {
+              ...(action ? { action } : {}),
+              control: uploadActivity,
+              detail: { reason: 'network', family },
+            });
+          }
+          throw err;
+        }
         const item = (await response.json().catch(() => null)) as Record<string, unknown> | null;
         if (controller.signal.aborted) return;
         if (
@@ -252,12 +296,35 @@ export function DirectFileUpload({
           typeof item.status !== 'string' ||
           !(item.scannedAt === null || typeof item.scannedAt === 'string')
         ) {
+          activityRecord('job', 'failed', {
+            ...(action ? { action } : {}),
+            control: uploadActivity,
+            detail: { reason: response.status === 413 ? 'too_large' : 'refused', family },
+          });
           setProblem(
             `${file.name}: ${typeof item?.error === 'string' ? item.error : 'The upload failed. Try again.'}`,
           );
           return;
         }
         const { documentId, filename, status, scannedAt } = item;
+        uploadJobs.current.set(documentId, {
+          ...(action ? { action } : {}),
+          family,
+          control: uploadActivity,
+        });
+        // The upload answered; the scan job continues until watch() reads its terminal state.
+        if (!isProcessing({ status })) {
+          const clean = status === 'clean';
+          uploadJobs.current.delete(documentId);
+          activityRecord('job', clean ? 'completed' : 'failed', {
+            ...(action ? { action } : {}),
+            control: uploadActivity,
+            detail: {
+              ...(clean ? { outcome: 'ready' } : { reason: 'quarantined' }),
+              family,
+            },
+          });
+        }
         const uploaded = [...latest.current, { documentId, filename, status, scannedAt }];
         latest.current = uploaded;
         onChange(uploaded);
@@ -286,6 +353,7 @@ export function DirectFileUpload({
         {(control) => (
           <div
             className={styles.drop}
+            data-activity-file-drop={uploadActivity}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
@@ -300,6 +368,7 @@ export function DirectFileUpload({
               accept={accept}
               multiple={multiple}
               disabled={disabled || busy || full}
+              {...{ 'data-activity': uploadActivity }}
               onChange={(event) => {
                 const selection = Array.from(event.currentTarget.files ?? []);
                 event.currentTarget.value = '';
@@ -312,6 +381,7 @@ export function DirectFileUpload({
               size="small"
               aria-describedby={control['aria-describedby']}
               disabled={disabled || busy || full}
+              activity={`${uploadActivity}.select`}
               onClick={() => picker.current?.click()}
             >
               Upload

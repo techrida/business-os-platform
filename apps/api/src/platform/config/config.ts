@@ -657,6 +657,19 @@ const coreSchema = (service: ServiceName) =>
 const apiSchema = z
   .object({ ...coreShape('api'), ...apiShape })
   .superRefine((cfg, ctx) => {
+    if (
+      (cfg.DIAG_ACTIVITY_MODE === 'synthetic' || cfg.DIAG_SYNTHETIC_ENABLED === 'true') &&
+      (cfg.NODE_ENV === 'production' ||
+        cfg.DIAG_ENV !== 'synthetic' ||
+        cfg.DIAG_SYNTHETIC_ENABLED !== 'true')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DIAG_ACTIVITY_MODE'],
+        message:
+          'synthetic capture requires a dedicated non-production synthetic environment and explicit enablement',
+      });
+    }
     const problem = issuerProblem(cfg.OIDC_ISSUER, cfg.NODE_ENV);
     if (problem !== undefined)
       ctx.addIssue({ code: 'custom', path: ['OIDC_ISSUER'], message: problem });

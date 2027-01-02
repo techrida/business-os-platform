@@ -143,6 +143,27 @@ export function getEnv(): PortalEnv {
       .join('; ');
     throw new Error(`Invalid portal environment: ${problems}`);
   }
+  // BOS_DEV_TOOLS is inlined by Next at build time. A runtime mode flag alone
+  // cannot opt a production image into synthetic collection.
+  const cfg = parsed.data;
+  if (cfg.DIAG_ACTIVITY_MODE && cfg.DIAG_ACTIVITY_MODE !== 'off') {
+    const syntheticAllowed =
+      process.env.BOS_DEV_TOOLS === '1' &&
+      process.env.DIAG_SYNTHETIC_ENABLED === 'true' &&
+      cfg.DIAG_ENV === 'synthetic';
+    const target = cfg.DIAG_INGEST_URL ? new URL(cfg.DIAG_INGEST_URL) : undefined;
+    if (
+      (cfg.DIAG_ACTIVITY_MODE === 'synthetic' && !syntheticAllowed) ||
+      target?.protocol !== 'https:' ||
+      target.username ||
+      target.password ||
+      !cfg.DIAG_MTLS_CA_FILE ||
+      !cfg.DIAG_MTLS_CERT_FILE ||
+      !cfg.DIAG_MTLS_KEY_FILE
+    ) {
+      cfg.DIAG_ACTIVITY_MODE = 'off';
+    }
+  }
   const { WORKSPACE_PUBLIC_URL, ...rest } = parsed.data;
   cached = {
     ...rest,

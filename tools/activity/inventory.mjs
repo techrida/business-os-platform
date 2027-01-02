@@ -21,15 +21,16 @@ const SURFACES = [
 
 /** Exact route patterns that carry Wave 1 enforced semantics and control coverage. */
 const ENFORCED_ROUTES = new Map([
-  ['workspace:/leads', ['page:view', 'control:activate', 'selection:choose', 'result:visible']],
-  ['workspace:/leads/new', ['page:view', 'form:begin', 'form:change', 'form:submit', 'selection:choose', 'validation:invalid', 'result:success', 'result:failure', 'result:unknown']],
-  ['workspace:/leads/:id', ['page:view', 'form:change', 'form:submit', 'error:action_missing', 'result:recovered', 'result:visible']],
-  ['portal:/invoices', ['page:view', 'selection:choose', 'file:download', 'file:preview', 'result:visible']],
-  ['portal:/invoices/:id', ['page:view', 'file:download', 'file:preview', 'form:submit', 'result:visible']],
-  ['portal:/projects', ['page:view', 'control:activate', 'result:visible']],
-  ['portal:/projects/:id', ['page:view', 'control:activate', 'file:upload', 'result:visible']],
-  ['portal:/vendor/rfqs', ['page:view', 'control:activate', 'result:visible']],
-  ['portal:/vendor/rfqs/:id', ['page:view', 'selection:choose', 'file:upload', 'job:queued', 'job:completed', 'form:submit', 'result:success', 'result:failure']],
+  ['workspace:/leads', ['page:commit', 'control:activate', 'selection:choose', 'result:visible']],
+  ['workspace:/leads/new', ['page:commit', 'form:begin', 'form:change', 'form:submit', 'selection:choose', 'validation:invalid', 'result:success', 'result:failure', 'result:unknown']],
+  ['workspace:/leads/:id', ['page:commit', 'form:change', 'form:submit', 'error:action_missing', 'error:recovered', 'result:visible']],
+  ['portal:/invoices', ['page:commit', 'selection:choose', 'file:download', 'file:preview', 'result:visible']],
+  ['portal:/invoices/:id', ['page:commit', 'file:download', 'file:preview', 'result:visible']],
+  ['portal:/projects', ['page:commit', 'control:activate', 'result:visible']],
+  ['portal:/projects/:id', ['page:commit', 'control:activate', 'file:upload', 'result:visible']],
+  ['portal:/vendor/rfqs', ['page:commit', 'control:activate', 'result:visible']],
+  ['portal:/vendor/rfqs/:id', ['page:commit', 'control:activate', 'result:visible']],
+  ['portal:/vendor/rfqs/:id/quote', ['page:commit', 'selection:choose', 'file:upload', 'job:queued', 'job:completed', 'form:submit', 'result:success', 'result:failure']],
 ]);
 
 /** Patterns excluded from browser diagnostics (auth, dev, diagnostics viewer, API handlers). */
@@ -40,6 +41,7 @@ function exclusionReason(surface, pattern, relFile) {
   if (pattern === '/login' || pattern.startsWith('/login/')) return 'auth_surface';
   if (pattern === '/callback' || pattern.startsWith('/callback/')) return 'auth_callback';
   if (pattern === '/signed-out' || pattern.startsWith('/signed-out/')) return 'auth_surface';
+  if (['/settings/telemetry', '/telemetry', '/vendor/telemetry'].includes(pattern)) return 'privacy_preference';
   if (pattern === '/staff-only') return 'access_gate';
   if (pattern === '/settings/diagnostics' || pattern.startsWith('/settings/diagnostics/')) {
     return 'diagnostics_viewer';
@@ -145,7 +147,7 @@ export function buildInventory() {
           file: `apps/${surface}/src/app/${rel}`,
           tier,
           semanticOwner: enforcedEdges ? 'pilot' : excluded ? 'none' : 'generic',
-          expectedEdges: enforcedEdges ?? (excluded ? [] : ['page:view']),
+          expectedEdges: enforcedEdges ?? (excluded ? [] : ['page:commit']),
           exclusionReason: excluded,
           testId: enforcedEdges ? `activity:${code}` : null,
           ...features,
@@ -183,6 +185,11 @@ function validateInventory(inv) {
     codes.add(r.routeCode);
     if (r.tier === 'enforced' && (!Array.isArray(r.expectedEdges) || r.expectedEdges.length === 0)) {
       errors.push(`Enforced route missing expectedEdges: ${r.surface}:${r.routePattern}`);
+    }
+  }
+  for (const key of ENFORCED_ROUTES.keys()) {
+    if (!inv.routes.some(r => r.tier === 'enforced' && key === `${r.surface}:${r.routePattern}`)) {
+      errors.push(`Missing enforced page: ${key}`);
     }
   }
   return errors;

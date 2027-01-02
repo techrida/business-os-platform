@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react';
 
+import { Checkbox } from '@/components/ui/checkbox';
+
 export function TelemetryOptInToggle({ initialOptIn }: { initialOptIn: boolean }) {
   const [optIn, setOptIn] = useState(initialOptIn);
   const [saved, setSaved] = useState<string | null>(null);
@@ -16,6 +18,8 @@ export function TelemetryOptInToggle({ initialOptIn }: { initialOptIn: boolean }
       try {
         const res = await fetch('/api/me/telemetry', {
           method: 'PATCH',
+          credentials: 'same-origin',
+          cache: 'no-store',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ optIn: next }),
         });
@@ -24,7 +28,9 @@ export function TelemetryOptInToggle({ initialOptIn }: { initialOptIn: boolean }
           setError('Could not save your telemetry preference. Please try again.');
           return;
         }
-        setSaved(next ? 'Telemetry enabled for your account.' : 'Telemetry disabled for your account.');
+        setSaved(
+          next ? 'Telemetry enabled for your account.' : 'Telemetry disabled for your account.',
+        );
       } catch {
         setOptIn(!next);
         setError('Network error while saving preference.');
@@ -34,39 +40,49 @@ export function TelemetryOptInToggle({ initialOptIn }: { initialOptIn: boolean }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '42rem' }}>
-      <label
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: '0.75rem',
-          cursor: isPending ? 'wait' : 'pointer',
-        }}
-      >
-        <input
-          type="checkbox"
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+        <Checkbox
+          id="telemetry-opt-in"
           checked={optIn}
           disabled={isPending}
-          onChange={(e) => onToggle(e.target.checked)}
+          onCheckedChange={onToggle}
           data-activity="settings.telemetry.opt_in"
           style={{ marginTop: '0.25rem' }}
         />
-        <span>
+        <label htmlFor="telemetry-opt-in" style={{ cursor: isPending ? 'wait' : 'pointer' }}>
           <strong>Opt in to telemetry</strong>
-          <span style={{ display: 'block', fontSize: '0.9rem', opacity: 0.8, marginTop: '0.25rem' }}>
+          <span
+            style={{
+              display: 'block',
+              fontSize: '0.9rem',
+              opacity: 0.8,
+              marginTop: '0.25rem',
+            }}
+          >
             Help diagnose errors, stale deployments, and workflow issues by recording structured
             activity and non-secret business field values during active testing windows.
           </span>
-        </span>
-      </label>
+        </label>
+      </div>
 
-      {saved ? <p role="status" style={{ fontSize: '0.875rem', margin: 0 }}>{saved}</p> : null}
-      {error ? <p role="alert" style={{ fontSize: '0.875rem', margin: 0 }}>{error}</p> : null}
+      {saved ? (
+        <p role="status" style={{ fontSize: '0.875rem', margin: 0 }}>
+          {saved}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" style={{ fontSize: '0.875rem', margin: 0 }}>
+          {error}
+        </p>
+      ) : null}
 
       <details style={{ fontSize: '0.875rem', lineHeight: 1.55 }}>
         <summary style={{ cursor: 'pointer', fontWeight: 500 }}>
           Learn more about what data is collected
         </summary>
-        <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div
+          style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+        >
           <p style={{ margin: 0 }}>
             <strong>What is collected when opted in:</strong> page route codes, button/control
             activations, form submit/validation outcomes, request correlation IDs, latency timings,
@@ -81,8 +97,8 @@ export function TelemetryOptInToggle({ initialOptIn }: { initialOptIn: boolean }
           </p>
           <p style={{ margin: 0 }}>
             <strong>Retention:</strong> event metadata is kept for up to 7 days and business field
-            values for up to 24 hours in an isolated, access-restricted diagnostics database
-            (<code>bos_diag</code>). Access requires Founder permissions plus explicit operator
+            values for up to 24 hours in an isolated, access-restricted diagnostics database (
+            <code>bos_diag</code>). Access requires Founder permissions plus explicit operator
             enrollment.
           </p>
         </div>

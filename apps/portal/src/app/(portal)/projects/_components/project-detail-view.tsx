@@ -212,6 +212,7 @@ export function ProjectDetailView({ project, display, capabilities: loaded, ...d
             aria-selected={active === index}
             aria-controls={prefix + '-panel-' + index}
             tabIndex={active === index ? 0 : -1}
+            activity="pt.projects.tab"
             onClick={() => setActive(index)}
             onKeyDown={(event) => navigate(event, index)}
           >
