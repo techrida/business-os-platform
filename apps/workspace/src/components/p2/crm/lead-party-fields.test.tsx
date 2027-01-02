@@ -13,14 +13,23 @@ import { choose, click, fill, mountForm, settle } from '@/test/form-interactions
 
 import { parseLead } from './forms';
 import { LeadForm } from './lead-form';
+import { CONTINUE_NEW_LEAD } from './lead-party-fields';
 import type { FormAction } from './types';
 
 const CUSTOMER = '66666666-6666-4666-8666-666666666666';
 const LEAD = '55555555-5555-4555-8555-555555555555';
+const OTHER_LEAD = '55555555-5555-4555-8555-555555555556';
 const ASHA = '77777777-7777-4777-8777-777777777777';
 const BINOD = '88888888-8888-4888-8888-888888888888';
 const MATCHES: LeadDuplicateMatch[] = [
-  { kind: 'lead', id: LEAD, label: 'Himalayan Traders (LD-2083/84-00001)', matchedOn: ['company'] },
+  {
+    kind: 'lead',
+    id: LEAD,
+    label: 'Himalayan Traders (LD-2083/84-00001)',
+    title: 'Warehouse racks',
+    stage: 'new',
+    matchedOn: ['company'],
+  },
   {
     kind: 'customer',
     id: CUSTOMER,
@@ -55,6 +64,13 @@ async function mountLead(
     contacts?: LeadContactOption[];
     /** Type a title, a source and an email first (the default); false leaves the form untouched. */
     typed?: boolean;
+    /** What a New Lead link would hand the form. */
+    initialCompany?:
+      | {
+          name: string;
+          customer?: { id: string; country?: 'NP' | 'IN' | 'US' | null } | undefined;
+        }
+      | undefined;
   } = {},
 ) {
   const action = vi.fn<FormAction>().mockResolvedValue({ values: {}, fieldErrors: {} });
@@ -68,6 +84,7 @@ async function mountLead(
       owners={[]}
       enabledCurrencies={['NPR']}
       idempotencyKey="44444444-4444-4444-8444-444444444444"
+      initialCompany={opts.initialCompany}
       companySearch={search}
       companySearchDelayMs={0}
       loadContacts={loadContacts}
@@ -122,22 +139,26 @@ async function mountLead(
   };
 }
 
-it('lists customers, then "Already a lead", then Create "<text>" last and highlighted', async () => {
+it('lists customers, then "Already a lead" with title and stage, then Continue last and highlighted', async () => {
   const t = await mountLead();
   await fill(t.company(), 'Himalayan');
   await t.settleSearch();
   expect(t.search).toHaveBeenCalledWith('Himalayan', expect.anything());
-  expect(t.options()).toEqual([
+  const rows = t.options();
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toEqual(
     expect.stringContaining('Himalayan Traders Pvt. Ltd.PAN 301234567 · CUS-0001 · India'),
-    expect.stringContaining('Himalayan Traders (LD-2083/84-00001)'),
-    'Create "Himalayan"',
-  ]);
+  );
+  expect(rows[1]).toContain('Warehouse racks');
+  expect(rows[1]).toContain('New');
+  expect(rows[1]).toContain('Himalayan Traders (LD-2083/84-00001)');
+  expect(rows[2]).toBe(CONTINUE_NEW_LEAD);
   const headings = Array.from(document.querySelectorAll('[role="listbox"] [role="group"]')).map(
     (g) => g.firstElementChild?.textContent?.trim(),
   );
-  // The Create row sits outside both groups, under no heading.
+  // The Continue row sits outside both groups, under no heading.
   expect(headings).toEqual(['Customers', 'Already a lead']);
-  expect(t.activeOption(t.company())).toBe('Create "Himalayan"');
+  expect(t.activeOption(t.company())).toBe(CONTINUE_NEW_LEAD);
   await t.unmount();
 });
 
@@ -168,13 +189,21 @@ it('saves a typed company with no pick at all, exactly as a plain input did', as
   await t.unmount();
 });
 
-it('offers Create even when a customer has exactly the typed name', async () => {
+it('offers Continue with a new Lead even when a customer has exactly the typed name', async () => {
   const t = await mountLead({
     matches: [{ kind: 'customer', id: CUSTOMER, label: 'Himalayan', matchedOn: ['company'] }],
   });
   await fill(t.company(), 'Himalayan');
   await t.settleSearch();
-  expect(t.options()).toEqual([expect.stringContaining('Himalayan'), 'Create "Himalayan"']);
+  expect(t.options()).toEqual([expect.stringContaining('Himalayan'), CONTINUE_NEW_LEAD]);
+  await t.unmount();
+});
+
+it('offers Create "<text>" when there are no duplicates', async () => {
+  const t = await mountLead({ matches: [] });
+  await fill(t.company(), 'Brand New Co');
+  await t.settleSearch();
+  expect(t.options()).toEqual(['Create "Brand New Co"']);
   await t.unmount();
 });
 
@@ -215,6 +244,54 @@ it('unlinks the customer when the text is edited or cleared', async () => {
   expect(t.company().closest('form')!.querySelector('input[name="customerId"]')).toBeNull();
   await t.unmount();
 });
+
+it.each(['direct', 'search'])(
+  'clears a picked contact when changing company via %s selection',
+  async (mode) => {
+    const OTHER_CUSTOMER = '66666666-6666-4666-8666-666666666667';
+    const t = await mountLead({
+      matches: [
+        ...MATCHES,
+        {
+          kind: 'customer',
+          id: OTHER_CUSTOMER,
+          label: 'Annapurna Fittings Ltd.',
+          country: 'NP',
+          number: 'CUS-0002',
+          matchedOn: ['company'],
+        },
+      ],
+    });
+    await linkCustomer(t);
+    await fill(t.contact(), 'Asha');
+    await click(document.querySelector<HTMLElement>('[role="option"]'));
+    const form = t.contact().closest('form')!;
+    expect(form.querySelector<HTMLInputElement>('input[name="contactId"]')?.value).toBe(ASHA);
+
+    await click(t.company());
+    if (mode === 'search') {
+      await fill(t.company(), 'Annapurna');
+      await t.settleSearch();
+    }
+    const other = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((o) =>
+      o.textContent?.includes('Annapurna Fittings'),
+    );
+    await click(other ?? null);
+    await t.settleSearch();
+    expect(t.company().value).toBe('Annapurna Fittings Ltd.');
+    expect(form.querySelector<HTMLInputElement>('input[name="customerId"]')?.value).toBe(
+      OTHER_CUSTOMER,
+    );
+    expect(form.querySelector('input[name="contactId"]')).toBeNull();
+    expect(t.contact().value).toBe('');
+    await fill(t.contact(), 'New contact');
+    const data = await t.posted();
+    expect(data.get('customerId')).toBe(OTHER_CUSTOMER);
+    expect(data.get('contactName')).toBe('New contact');
+    expect(data.has('contactId')).toBe(false);
+    await t.unmount();
+  },
+);
 
 it('opens a lead from "Already a lead" without filling or linking anything', async () => {
   const t = await mountLead({ typed: false });
@@ -292,7 +369,16 @@ it('drops the contact link with the customer link', async () => {
   expect(form.querySelector('input[name="contactId"]')).toBeNull();
   expect(form.querySelector('input[name="customerId"]')).toBeNull();
   expect(t.contact().getAttribute('role')).toBeNull();
-  expect(t.contact().value).toBe('Asha Rai');
+  expect(t.contact().value).toBe('');
+  await t.unmount();
+});
+
+it('keeps a manually typed contact when editing a linked company', async () => {
+  const t = await mountLead();
+  await linkCustomer(t);
+  await fill(t.contact(), 'Typed contact');
+  await fill(t.company(), 'Different company');
+  expect(t.contact().value).toBe('Typed contact');
   await t.unmount();
 });
 
@@ -305,7 +391,7 @@ it('stays usable when the search or the contacts list fails: only Create is offe
   await t.unmount();
 });
 
-it('drops the customer and contact link when Create "<text>" is chosen on a linked field', async () => {
+it('drops the contact link when Create "<text>" is chosen on a linked contact field', async () => {
   const t = await mountLead();
   await linkCustomer(t);
   await fill(t.contact(), 'Asha');
@@ -320,13 +406,34 @@ it('drops the customer and contact link when Create "<text>" is chosen on a link
   await click(create ?? null);
   expect(form.querySelector('input[name="contactId"]')).toBeNull();
   expect(form.querySelector('input[name="customerId"]')).not.toBeNull();
+  await t.unmount();
+});
+
+it('continues with a new Lead preserving typed inputs, the chosen customer and its contact', async () => {
+  const t = await mountLead();
+  await linkCustomer(t);
+  await fill(t.contact(), 'Asha');
+  await click(document.querySelector<HTMLElement>('[role="option"]'));
+  const form = t.contact().closest('form')!;
+  expect(form.querySelector('input[name="contactId"]')).not.toBeNull();
 
   await click(t.company());
-  const createCompany = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
-    (o) => o.textContent?.startsWith('Create'),
+  const continueNew = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    (o) => o.textContent?.trim() === CONTINUE_NEW_LEAD,
   );
-  await click(createCompany ?? null);
-  expect(form.querySelector('input[name="customerId"]')).toBeNull();
+  expect(continueNew).not.toBeUndefined();
+  await click(continueNew ?? null);
+  expect(form.querySelector<HTMLInputElement>('input[name="customerId"]')?.value).toBe(CUSTOMER);
+  expect(form.querySelector<HTMLInputElement>('input[name="contactId"]')?.value).toBe(ASHA);
+  expect(t.company().value).toBe('Himalayan Traders Pvt. Ltd.');
+
+  const data = await t.posted();
+  expect(data.get('title')).toBe('Racks');
+  expect(data.get('email')).toBe('buyer@himalayan.example');
+  expect(data.get('companyName')).toBe('Himalayan Traders Pvt. Ltd.');
+  expect(data.get('customerId')).toBe(CUSTOMER);
+  expect(data.get('contactId')).toBe(ASHA);
+  expect(t.onOpenLead).not.toHaveBeenCalled();
   await t.unmount();
 });
 
@@ -358,5 +465,111 @@ it('asks to discard typed data before opening a picked lead, and opens it on con
   );
   await click(confirm ?? null);
   expect(t.onOpenLead).toHaveBeenCalledWith(LEAD);
+  await t.unmount();
+});
+
+it('prefills a linked customer with its name, country and link, and a blank title and contact', async () => {
+  const t = await mountLead({
+    typed: false,
+    initialCompany: {
+      name: 'Himalayan Traders Pvt. Ltd.',
+      customer: { id: CUSTOMER, country: 'IN' },
+    },
+  });
+  await t.settleSearch();
+  const form = t.company().closest('form')!;
+  expect(t.company().value).toBe('Himalayan Traders Pvt. Ltd.');
+  expect(form.querySelector<HTMLInputElement>('input[name="customerId"]')?.value).toBe(CUSTOMER);
+  expect(form.querySelector('input[name="contactId"]')).toBeNull();
+  expect(t.container.querySelector<HTMLInputElement>('input[name="title"]')?.value).toBe('');
+  expect(form.querySelector<HTMLInputElement>('input[name="address.country"]')?.value).toBe('IN');
+  expect(t.loadContacts).toHaveBeenCalledWith(CUSTOMER, expect.anything());
+  expect(t.contact().getAttribute('role')).toBe('combobox');
+
+  await fill(t.container.querySelector('[name="title"]'), 'Project Two');
+  await choose(t.container, 'source', 'Referral');
+  await fill(t.contact(), 'Sunita Shrestha');
+  await fill(t.container.querySelector('[name="email"]'), 'two@himalayan.example');
+  const data = await t.posted();
+  expect(data.get('companyName')).toBe('Himalayan Traders Pvt. Ltd.');
+  expect(data.get('customerId')).toBe(CUSTOMER);
+  expect(data.get('address.country')).toBe('IN');
+  expect(data.has('contactId')).toBe(false);
+  await t.unmount();
+});
+
+it('prefills a free-text company without inventing a customer link', async () => {
+  const t = await mountLead({
+    typed: false,
+    initialCompany: { name: 'Free Text Traders' },
+  });
+  const form = t.company().closest('form')!;
+  expect(t.company().value).toBe('Free Text Traders');
+  expect(form.querySelector('input[name="customerId"]')).toBeNull();
+  expect(t.contact().getAttribute('role')).toBeNull();
+  expect(t.loadContacts).not.toHaveBeenCalled();
+
+  await fill(t.container.querySelector('[name="title"]'), 'Free Text Project');
+  await choose(t.container, 'source', 'Referral');
+  await fill(t.contact(), 'Sunita Shrestha');
+  await fill(t.container.querySelector('[name="email"]'), 'sunita@free.example');
+  const data = await t.posted();
+  expect(data.get('companyName')).toBe('Free Text Traders');
+  expect(data.has('customerId')).toBe(false);
+  await t.unmount();
+});
+
+it('shows two distinct leads for the same customer with their titles and stages, each opening its own lead', async () => {
+  const matches: LeadDuplicateMatch[] = [
+    {
+      kind: 'customer',
+      id: CUSTOMER,
+      label: 'Himalayan Traders Pvt. Ltd.',
+      country: 'IN',
+      number: 'CUS-0001',
+      matchedOn: ['company'],
+    },
+    {
+      kind: 'lead',
+      id: LEAD,
+      label: 'Himalayan Traders (LD-2083/84-00001)',
+      title: 'Project One',
+      stage: 'new',
+      matchedOn: ['company'],
+    },
+    {
+      kind: 'lead',
+      id: OTHER_LEAD,
+      label: 'Himalayan Traders (LD-2083/84-00002)',
+      title: 'Project Two',
+      stage: 'qualified',
+      matchedOn: ['company'],
+    },
+  ];
+  const t = await mountLead({
+    matches,
+    typed: false,
+    initialCompany: {
+      name: 'Himalayan Traders Pvt. Ltd.',
+      customer: { id: CUSTOMER, country: 'IN' },
+    },
+  });
+  await t.settleSearch();
+  await click(t.company());
+  const option = (title: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((o) =>
+      o.textContent?.includes(title),
+    ) ?? null;
+  const one = option('Project One');
+  const two = option('Project Two');
+  expect(one?.textContent).toContain('New');
+  expect(two?.textContent).toContain('Qualified');
+  expect(one).not.toBe(two);
+
+  await click(two);
+  expect(t.onOpenLead).toHaveBeenLastCalledWith(OTHER_LEAD);
+  await click(t.company());
+  await click(option('Project One'));
+  expect(t.onOpenLead).toHaveBeenLastCalledWith(LEAD);
   await t.unmount();
 });

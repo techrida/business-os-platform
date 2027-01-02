@@ -661,10 +661,22 @@ describe('audit', () => {
 
 describe('the detail read: actingEntity and the terms flags', () => {
   it.each([
-    ['founder', { creditLimit: true, owner: true, paymentTerms: true, write: true }],
-    ['finance', { creditLimit: true, owner: false, paymentTerms: false, write: false }],
-    ['management', { creditLimit: false, owner: true, paymentTerms: false, write: false }],
-    ['sales', { creditLimit: false, owner: false, paymentTerms: true, write: true }],
+    [
+      'founder',
+      { creditLimit: true, owner: true, paymentTerms: true, write: true, createLead: true },
+    ],
+    [
+      'finance',
+      { creditLimit: true, owner: false, paymentTerms: false, write: false, createLead: true },
+    ],
+    [
+      'management',
+      { creditLimit: false, owner: true, paymentTerms: false, write: false, createLead: false },
+    ],
+    [
+      'sales',
+      { creditLimit: false, owner: false, paymentTerms: true, write: true, createLead: true },
+    ],
   ] as const)(
     'gives %s its flags and names the acting entity, with no terms row yet',
     async (role, flags) => {

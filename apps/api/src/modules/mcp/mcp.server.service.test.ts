@@ -111,6 +111,10 @@ describe('MCP JSON-RPC protocol', () => {
     for (const tool of tools) {
       expect(tool.inputSchema).toMatchObject({ type: 'object' });
     }
+    const leads = tools.find((tool) => tool.name === 'bos_list_leads');
+    expect(leads?.inputSchema).toMatchObject({
+      properties: { customerId: { type: 'string' } },
+    });
   });
 
   it('returns a JSON-RPC error for unknown methods and unknown tools', async () => {
@@ -181,6 +185,12 @@ describe('curated tools and the local API bridge', () => {
         path: '/v1/leads?stage=new',
       },
       {
+        name: 'bos_list_leads',
+        args: { customerId: '4a5b6c7d-8e9f-4a1b-9c2d-3e4f5a6b7c8d' },
+        method: 'GET',
+        path: '/v1/leads?customerId=4a5b6c7d-8e9f-4a1b-9c2d-3e4f5a6b7c8d',
+      },
+      {
         name: 'bos_list_customers',
         args: { relationship: 'customer' },
         method: 'GET',
@@ -228,6 +238,18 @@ describe('curated tools and the local API bridge', () => {
         'x-organization-id': CONTEXT.organizationId,
       });
     }
+  });
+
+  it('rejects invalid customer filters without running an unfiltered lead search', async () => {
+    const { service, fn } = fakeFetch();
+    for (const customerId of [null, '', 'bad', ['4a5b6c7d-8e9f-4a1b-9c2d-3e4f5a6b7c8d']]) {
+      const response = await service.handlePost(
+        callTool('bos_list_leads', { customerId }),
+        CONTEXT,
+      );
+      expect(resultOf(response).error).toMatchObject({ code: -32602 });
+    }
+    expect(fn).not.toHaveBeenCalled();
   });
 
   it('rejects a search query shorter than 2 characters without calling the API', async () => {
@@ -520,6 +542,15 @@ describe('bos_api_discover', () => {
     );
     expect((tools.tools as { name: string }[]).map((tool) => tool.name)).toContain(
       'bos_list_quote_requests',
+    );
+
+    const opportunities = toolPayload(
+      await service.handlePost(callTool('bos_api_discover', { tag: 'opportunities' }), CONTEXT),
+    );
+    const opportunityRoutes = opportunities.routes as { path: string; tag: string }[];
+    expect(opportunityRoutes.some((route) => route.path === '/v1/opportunities')).toBe(true);
+    expect(opportunityRoutes.some((route) => route.path === '/v1/opportunities/:id/stage')).toBe(
+      true,
     );
   });
 });

@@ -26,6 +26,7 @@ export async function listOpportunitiesPage(
   opts: {
     stage?: readonly string[];
     owner?: readonly string[];
+    customerId?: string | undefined;
     q?: string | undefined;
     sort?: OpportunitySortKey | undefined;
     dir?: SortDirection | undefined;
@@ -36,6 +37,7 @@ export async function listOpportunitiesPage(
   const params = new URLSearchParams();
   for (const stage of opts.stage ?? []) params.append('stage', stage);
   for (const owner of opts.owner ?? []) params.append('owner', owner);
+  if (opts.customerId) params.set('customerId', opts.customerId);
   if (opts.q) params.set('q', opts.q);
   const sort =
     opts.sort !== undefined && (OPPORTUNITY_SORT_KEYS as readonly string[]).includes(opts.sort)

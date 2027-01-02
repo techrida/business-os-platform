@@ -34,6 +34,7 @@ import { listLeadLostReasonChoices } from '@/lib/api-lead-lost-reasons';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
+import { getGrants, hasGrant } from '@/lib/grants';
 import { when } from '@/lib/kernel-format';
 import { getMeOrNull, getPermissionCheck } from '@/lib/live-permissions';
 
@@ -55,6 +56,14 @@ const LIST_LIMIT = 3;
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A new lead for this company: a linked customer's id, or the free-text company name. Never the lead or its title. */
+function newLeadHref(lead: Pick<LeadDto, 'customerId' | 'companyName'>): string {
+  const params = new URLSearchParams();
+  if (lead.customerId !== null) params.set('customerId', lead.customerId);
+  else params.set('companyName', lead.companyName);
+  return `/leads/new?${params.toString()}`;
+}
 
 function facts(
   l: LeadDto,
@@ -311,6 +320,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   }
   const lead = leadResult.value;
   const canEdit = lead.canEdit ?? (await getPermissionCheck(session))('crm.lead.write');
+  // A new lead is a new record, so its shortcut gates on the write grant (fail closed when the read fails).
+  const canCreate = hasGrant(await getGrants(session), 'crm.lead.write');
   const meRead = await getMeOrNull(session.accessToken);
   const currentUserId = meRead?.id ?? null;
   const me =
@@ -348,6 +359,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const canPutOnHold = hasMove('on_hold');
   const canMarkLost = hasMove('lost');
   const hasHeaderActions =
+    canCreate ||
     canMarkContacted ||
     canQualify ||
     canConvert ||
@@ -374,9 +386,14 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           </span>
         }
         actions={
-          // No wrapper at all when no moves are allowed, so the header keeps no empty slot.
+          // No wrapper at all when nothing is offered, so the header keeps no empty slot.
           hasHeaderActions ? (
             <>
+              {canCreate ? (
+                <LinkButton href={newLeadHref(lead)} variant="secondary">
+                  New lead for this company
+                </LinkButton>
+              ) : null}
               {canMarkContacted ? (
                 <MarkContactedDialog
                   action={moveLeadStageAction}

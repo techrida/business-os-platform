@@ -59,6 +59,7 @@ const customer = (defaultCurrency: CustomerDto['defaultCurrency']): CustomerDeta
     creditLimit: false,
     owner: false,
     paymentTerms: true,
+    createLead: false,
   },
 });
 const party = (over: Partial<PartyDto> = {}): PartyDto => ({

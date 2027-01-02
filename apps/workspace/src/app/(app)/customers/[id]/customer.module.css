@@ -46,6 +46,12 @@
   margin-top: 0;
 }
 
+.related {
+  display: grid;
+  gap: var(--spacing-section);
+  margin-top: var(--spacing-section);
+}
+
 .profile.profile {
   display: grid;
   gap: var(--spacing-section);
@@ -201,6 +207,11 @@
     grid-template-rows: auto 1fr;
   }
 
+  .related {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
   .main {
     grid-area: main;
   }
@@ -240,4 +251,19 @@
   .contacts .contactTable td {
     height: 64px;
   }
+}
+
+.relatedRow {
+  position: relative;
+}
+
+.relatedLink {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.relatedLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }

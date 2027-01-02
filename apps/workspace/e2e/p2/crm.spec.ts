@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { signInAs } from '../helpers/memo-flow';
 import { chooseOption, optionLabels, selectByName } from '../helpers/select';
 import { ensureLeadOwner } from '../helpers/lead-owner';
+import { uniquePan } from '../helpers/parties';
 
 /** Moves a New lead to Contacted: the move needs the call, email or meeting that made the contact (D48). */
 async function markContacted(page: Page) {
@@ -172,6 +173,77 @@ test('opportunities never offer Won or Quotation Sent as a move', async ({ brows
       }
       expect(options.some((o) => /^(Won|Quotation Sent)/.test(o))).toBe(false);
     });
+  } finally {
+    await context.close();
+  }
+});
+
+test('a customer keeps two independent projects started from the profile and a lead', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const { page, context } = await signInAs(browser, baseURL ?? 'https://app.localhost', 'founder');
+  const stamp = Date.now();
+  const company = `Projects ${stamp}`;
+  try {
+    await page.goto('/customers/new');
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Organization legal name').fill(company);
+    await page.getByLabel('PAN or VAT number').fill(uniquePan());
+    await page.getByLabel('Full name').fill('Project Contact');
+    await page
+      .getByLabel('Email 1 address', { exact: true })
+      .fill(`customer.${stamp}@example.test`);
+    await page.getByRole('button', { name: 'Create Organization', exact: true }).click();
+    await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}(?:\?created=1)?$/);
+    const profile = new URL(page.url()).pathname;
+    const customerId = profile.split('/').pop()!;
+    const titles = [`Office ${stamp}`, `Warehouse ${stamp}`];
+    const paths = new Set<string>();
+    for (const [index, title] of titles.entries()) {
+      await page
+        .getByRole('link', {
+          name: index === 0 ? 'New Lead' : 'New lead for this company',
+          exact: true,
+        })
+        .click();
+      const project = page.getByRole('textbox', { name: 'Lead title', exact: true });
+      await expect(project).toHaveValue('');
+      await project.fill(title);
+      const field = page.getByRole('combobox', { name: 'Company or organization', exact: true });
+      await expect(field).toHaveValue(company);
+      if (index === 1) {
+        await field.click();
+        await expect(page.getByRole('option').filter({ hasText: titles[0]! })).toBeVisible();
+        await page.getByRole('option', { name: 'Continue with a new Lead' }).click();
+        await expect(project).toHaveValue(title);
+      }
+      await expect(page.locator('input[name="customerId"]')).toHaveValue(customerId);
+      await chooseOption(selectByName(page, 'source'), 'referral');
+      await page
+        .getByRole('combobox', { name: 'Contact person', exact: true })
+        .fill('Project Contact');
+      await page.keyboard.press('Tab');
+      await page
+        .getByRole('textbox', { name: 'Email', exact: true })
+        .fill(`project.${stamp}@example.test`);
+      await ensureLeadOwner(page);
+      await page.getByRole('button', { name: 'Create lead', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+      paths.add(new URL(page.url()).pathname);
+    }
+    expect(paths.size).toBe(2);
+    await page.goto(profile);
+    const table = page.getByRole('table', { name: 'Related leads' });
+    for (const title of titles)
+      await expect(table.getByRole('link', { name: title })).toBeVisible();
+    const cell = table.getByRole('row').filter({ hasText: titles[0]! }).getByRole('cell').last();
+    await cell.scrollIntoViewIfNeeded();
+    const box = await cell.boundingBox();
+    if (!box) throw new Error('Missing stage cell');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('heading', { level: 1, name: titles[0]! })).toBeVisible();
   } finally {
     await context.close();
   }

@@ -127,6 +127,7 @@ export function LeadForm({
   onPrimaryPhoneChange,
   defaultPhones,
   defaultCountry,
+  initialCompany,
   phonesKey,
   companySearch,
   companySearchDelayMs,
@@ -166,6 +167,17 @@ export function LeadForm({
   defaultPhones?: readonly PartyPhoneInput[] | undefined;
   /** The saved country an edit starts with; a new lead starts in Nepal. */
   defaultCountry?: CountryCode | undefined;
+  /**
+   * What a New Lead link starts the form with: the company name and, only when the caller could read a customer
+   * picked from a profile or a linked lead, that customer link (with its country). Free text stays unlinked. A
+   * previous lead's title, contact or stage is never carried.
+   */
+  initialCompany?:
+    | {
+        name: string;
+        customer?: { id: string; country?: CountryCode | null } | undefined;
+      }
+    | undefined;
   /** Changes when the saved record changes (its version), so the phone list starts again from `defaultPhones`. */
   phonesKey?: string | number | undefined;
   /**
@@ -183,8 +195,10 @@ export function LeadForm({
     values: EMPTY,
     fieldErrors: {},
   });
+  const initialCustomerId = initialCompany?.customer?.id ?? null;
   const [values, setValues] = useState<Record<string, string>>(() => ({
     ...EMPTY,
+    companyName: initialCompany?.name ?? '',
     // Never preselect someone else: when the signed-in user is not placed in the list, the empty
     // choice posts nothing and the API picks the owner (the default lead owner for a role that enters
     // leads for Sales, the caller otherwise).
@@ -196,10 +210,12 @@ export function LeadForm({
         : (defaultOwnerId ?? (owners.length === 1 ? (owners[0]?.value ?? '') : '')),
   }));
   const [followUpKind, setFollowUpKind] = useState<FollowUpKind>('call');
-  const [country, setCountry] = useState<CountryCode>(defaultCountry ?? DEFAULT_COUNTRY);
+  const [country, setCountry] = useState<CountryCode>(
+    initialCompany?.customer?.country ?? defaultCountry ?? DEFAULT_COUNTRY,
+  );
   // BOS-UI-002: the customer (and contact) picked from the Company and Contact person fields, if any. Free text
   // when null, exactly as before; picking links, editing the text unlinks.
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(initialCustomerId);
   const [contactId, setContactId] = useState<string | null>(null);
   // A lead picked from "Already a lead" leaves this page: when other fields hold typed data, ask first.
   const [leaveFor, setLeaveFor] = useState<string | null>(null);
@@ -232,7 +248,7 @@ export function LeadForm({
         !['companyName', 'currency', 'ownerUserId'].includes(name) && value.trim() !== '',
     ) ||
     phones.saved.length > 0 ||
-    customerId !== null;
+    customerId !== initialCustomerId;
   const assignee = values['followUpAssigneeUserId'] || values['ownerUserId'] || '';
   // The chosen value stays listed even if it is not in the enabled list, so the select never blanks.
   const currencies = currencyChoices(enabledCurrencies, values['currency']);
@@ -409,13 +425,19 @@ export function LeadForm({
                   onTextChange={(text) => update('companyName', text)}
                   linkedCustomerId={customerId}
                   onPick={(customer) => {
+                    const changed = customer.id !== customerId;
                     update('companyName', customer.name);
                     if (customer.country !== null) setCountry(customer.country);
                     setCustomerId(customer.id);
-                    setContactId(null);
+                    // A contact picked from the previous customer is stale on another one.
+                    if (changed) {
+                      setContactId(null);
+                      if (contactId !== null) update('contactName', '');
+                    }
                   }}
                   onUnlink={() => {
                     setCustomerId(null);
+                    if (contactId !== null) update('contactName', '');
                     setContactId(null);
                   }}
                   search={companySearch}

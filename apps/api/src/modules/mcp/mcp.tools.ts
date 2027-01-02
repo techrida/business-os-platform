@@ -159,7 +159,7 @@ export const CURATED_TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'bos_list_leads',
     description:
-      'List sales leads visible to the caller with optional stage, source, owner and text filters.',
+      'List sales leads visible to the caller with optional stage, source, owner, customer and text filters.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -167,6 +167,10 @@ export const CURATED_TOOLS: readonly McpToolDefinition[] = [
         stage: { type: 'string' },
         source: { type: 'string' },
         ownerUserId: { type: 'string' },
+        customerId: {
+          type: 'string',
+          description: 'Customer UUID; lists only leads linked to that customer.',
+        },
         limit: nonNegativeInt,
         offset: { type: 'integer', minimum: 0 },
       },
@@ -258,7 +262,7 @@ export const CURATED_TOOLS: readonly McpToolDefinition[] = [
         tag: {
           type: 'string',
           description:
-            'Optional area tag such as projects, pm, leads, customers, invoices, quotations, portal, admin, approvals.',
+            'Optional area tag such as projects, pm, leads, opportunities, customers, invoices, quotations, portal, admin, approvals.',
         },
         method: { type: 'string', enum: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
@@ -459,6 +463,36 @@ export const BOS_ROUTE_INDEX: readonly BosRouteIndexEntry[] = [
   { method: 'GET', path: '/v1/leads/:id', tag: 'leads', summary: 'Read one lead.' },
   { method: 'PATCH', path: '/v1/leads/:id', tag: 'leads', summary: 'Update a lead.' },
   { method: 'PATCH', path: '/v1/leads/:id/stage', tag: 'leads', summary: 'Advance a lead stage.' },
+  {
+    method: 'GET',
+    path: '/v1/opportunities',
+    tag: 'opportunities',
+    summary: 'List opportunities.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/opportunities/:id',
+    tag: 'opportunities',
+    summary: 'Read one opportunity.',
+  },
+  {
+    method: 'PATCH',
+    path: '/v1/opportunities/:id/stage',
+    tag: 'opportunities',
+    summary: 'Advance an opportunity stage.',
+  },
+  {
+    method: 'PATCH',
+    path: '/v1/opportunities/:id/owner',
+    tag: 'opportunities',
+    summary: 'Reassign an opportunity.',
+  },
+  {
+    method: 'GET',
+    path: '/v1/opportunities/owner-filter',
+    tag: 'opportunities',
+    summary: 'List opportunity owners for the list filter.',
+  },
   { method: 'GET', path: '/v1/customers', tag: 'customers', summary: 'List customers.' },
   { method: 'POST', path: '/v1/customers', tag: 'customers', summary: 'Create a customer.' },
   {

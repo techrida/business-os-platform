@@ -239,6 +239,8 @@ export function customerCapabilities(
     creditLimit: staff && decide(p, 'customers.credit_limit.write', ref).allowed,
     owner: staff && decide(p, 'customers.owner.write', ref).allowed,
     paymentTerms: write,
+    // New Lead links to `/leads/new?customerId=<id>`; linking a lead needs a live customer and crm.lead.write.
+    createLead: staff && row.mergedIntoId === null && decide(p, 'crm.lead.write').allowed,
     // C31: who may stop automatic payment reminders, by the grants the reminder settings sit under.
     optOutReminders:
       staff &&

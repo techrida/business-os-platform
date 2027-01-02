@@ -51,6 +51,7 @@ const NONE: CustomerCan = {
   creditLimit: false,
   owner: false,
   paymentTerms: false,
+  createLead: false,
 };
 const ROLES: Record<string, Partial<CustomerCan>> = {
   founder: { write: true, creditLimit: true, owner: true, paymentTerms: true },

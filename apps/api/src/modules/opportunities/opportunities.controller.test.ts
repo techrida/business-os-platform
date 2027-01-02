@@ -18,6 +18,7 @@ import { OpportunityOwnersService } from './opportunity-owners.service';
 
 const ID = '4f6c7a5e-0d52-4d1e-9d8a-3f1d2c3b4a5f';
 const OWNER = '9b2c1d3e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+const CUSTOMER = '5a7d8b6f-1e63-4f2c-ae9b-4a2e3d4c5b6a';
 const LOST_REASON = '7b0e6c1a-2f4d-4c55-8a39-6d1f5e2c9b10';
 
 async function setup() {
@@ -71,12 +72,20 @@ describe('OpportunitiesController', () => {
     const { service, res, list } = await setup();
     service.list.mockResolvedValue({ items: [{ id: 'a' }], total: 7 });
     await expect(
-      list({ q: ' acme ', stage: 'negotiation', owner: OWNER, limit: '20', offset: '40' }),
+      list({
+        q: ' acme ',
+        stage: 'negotiation',
+        owner: OWNER,
+        customerId: [CUSTOMER, CUSTOMER],
+        limit: '20',
+        offset: '40',
+      }),
     ).resolves.toEqual([{ id: 'a' }]);
     expect(service.list).toHaveBeenCalledWith({
       q: 'acme',
       stage: ['negotiation'],
       owner: [OWNER],
+      customerId: [CUSTOMER],
       limit: 20,
       offset: 40,
     });
@@ -85,6 +94,7 @@ describe('OpportunitiesController', () => {
     expect(service.list).toHaveBeenLastCalledWith({ limit: 50, offset: 0 });
     await expect(list({ stage: 'nonsense' })).rejects.toThrow(BadRequestException);
     await expect(list({ owner: 'not-a-guid' })).rejects.toThrow(BadRequestException);
+    await expect(list({ customerId: 'not-a-guid' })).rejects.toThrow(BadRequestException);
     await expect(list({ limit: '5000' })).rejects.toThrow(BadRequestException);
     await expect(list({ offset: '-1' })).rejects.toThrow(BadRequestException);
     await expect(list({ color: 'red' })).rejects.toThrow(BadRequestException);

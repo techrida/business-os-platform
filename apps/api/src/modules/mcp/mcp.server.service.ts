@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
 
 import { AppConfig } from '../../platform/config/config';
 import {
@@ -531,11 +532,22 @@ export class McpServerService {
         );
       }
       case 'bos_list_leads':
+        if ('customerId' in args && !z.guid().safeParse(args.customerId).success) {
+          throw new JsonRpcError(-32602, 'Argument "customerId" must be a UUID');
+        }
         return apiToolResult(
           await this.callApi({
             method: 'GET',
             path: '/v1/leads',
-            query: pickQuery(args, ['q', 'stage', 'source', 'ownerUserId', 'limit', 'offset']),
+            query: pickQuery(args, [
+              'q',
+              'stage',
+              'source',
+              'ownerUserId',
+              'customerId',
+              'limit',
+              'offset',
+            ]),
             context,
           }),
         );
