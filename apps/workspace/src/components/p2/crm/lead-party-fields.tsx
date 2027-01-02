@@ -1,12 +1,19 @@
 'use client';
 // The Company and Contact person fields of New lead (BOS-UI-002): search-and-create comboboxes over the shared
-// Combobox. Typing searches what the user may read; the LAST row is always Create "<typed text>" and it is the
-// highlighted default, so Enter (or saving without picking) keeps the typed text as a new name, exactly as a plain
-// input did. A lead stays quick to create: nothing is linked or verified unless the user picks a record.
+// Combobox. Typing searches what the user may read; the LAST row is the highlighted default, so Enter (or saving
+// without picking) keeps the typed text as a new name, exactly as a plain input did. While matches are shown it reads
+// "Continue with a new Lead" and keeps the typed text and any chosen customer link; with no matches it is
+// Create "<typed text>". A lead stays quick to create: nothing is linked or verified unless the user picks a record.
 // - Company: groups "Customers" (picking one links it, fills the company and its country) and "Already a lead" (opens
-//   that lead, fills nothing). Editing the text after a pick unlinks it.
+//   that lead, fills nothing; each option names its title and stage). Editing the text after a pick unlinks it.
 // - Contact person: the linked customer's contacts, then Create "<text>"; without a linked customer it is a plain input.
-import { CountryCodeSchema, countryName, type CountryCode } from '@bos/contracts';
+import {
+  CountryCodeSchema,
+  countryName,
+  STAGE_CATALOGUE,
+  type CountryCode,
+  type LeadStage,
+} from '@bos/contracts';
 import { useEffect, useMemo, useState } from 'react';
 
 import { type CompanySearcher, useCompanySearch } from '@/app/(app)/leads/_lib/use-company-search';
@@ -19,6 +26,7 @@ const CUSTOMER_PREFIX = 'c:';
 const LEAD_PREFIX = 'l:';
 export const CUSTOMERS_GROUP = 'Customers';
 export const LEADS_GROUP = 'Already a lead';
+export const CONTINUE_NEW_LEAD = 'Continue with a new Lead';
 
 /** What picking a customer hands the form. */
 export interface PickedCustomer {
@@ -28,6 +36,10 @@ export interface PickedCustomer {
 }
 
 const createLabel = (text: string) => `Create "${text}"`;
+
+function leadStageLabel(stage: LeadStage): string {
+  return STAGE_CATALOGUE.find((s) => s.recordKind === 'lead' && s.code === stage)?.label ?? stage;
+}
 
 export function CompanyField({
   control,
@@ -68,11 +80,18 @@ export function CompanyField({
           .join(' · '),
         group: CUSTOMERS_GROUP,
       })),
-      ...leads.map((m) => ({
-        id: `${LEAD_PREFIX}${m.id}`,
-        label: m.label,
-        group: LEADS_GROUP,
-      })),
+      ...leads.map((m) => {
+        const stage = m.stage === undefined ? undefined : leadStageLabel(m.stage);
+        const description = [stage, m.title === undefined ? undefined : m.label]
+          .filter((part): part is string => part !== undefined && part !== '')
+          .join(' ');
+        return {
+          id: `${LEAD_PREFIX}${m.id}`,
+          label: m.title ?? m.label,
+          ...(description === '' ? {} : { description }),
+          group: LEADS_GROUP,
+        };
+      }),
     ];
   }, [matches]);
 
@@ -121,11 +140,9 @@ export function CompanyField({
         onOpenChange={setOpen}
         addOption={{
           always: true,
-          label: createLabel,
-          // Create "<text>" on a linked field means the text is a new name: drop the link.
-          onAdd: () => {
-            if (linkedCustomerId !== null) onUnlink();
-          },
+          label: (text) => (matches.length > 0 ? CONTINUE_NEW_LEAD : createLabel(text)),
+          // Continuing keeps the typed company text, the other inputs and a chosen customer link.
+          onAdd: () => undefined,
         }}
         emptyText="Type at least 3 letters to search customers and leads."
         noMatchText="No matching customer or lead."
