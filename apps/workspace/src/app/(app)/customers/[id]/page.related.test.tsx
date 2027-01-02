@@ -296,6 +296,35 @@ describe('customer detail related leads and opportunities', () => {
     expect(await renderText({ leadsPage: '9' })).toContain('Showing 6–7 of 7 leads');
   });
 
+  it('loads the new last page when a deletion moves it during refetch', async () => {
+    lists.listLeadsPage
+      .mockResolvedValueOnce({ items: [], total: 6 })
+      .mockResolvedValueOnce({ items: [], total: 5 })
+      .mockResolvedValueOnce({
+        items: Array.from({ length: 5 }, (_, i) =>
+          lead({ id: String(i), title: 'Remaining ' + i }),
+        ),
+        total: 5,
+      });
+    const text = await renderText({ leadsPage: '9' });
+    expect(lists.listLeadsPage).toHaveBeenLastCalledWith(expect.anything(), {
+      customerId: ID,
+      limit: 5,
+      offset: 0,
+    });
+    expect(text).toContain('Remaining 4');
+    expect(text).toContain('Showing 1–5 of 5 leads');
+  });
+
+  it('offers retry after bounded attempts when the list keeps shrinking', async () => {
+    lists.listLeadsPage
+      .mockResolvedValueOnce({ items: [], total: 16 })
+      .mockResolvedValueOnce({ items: [], total: 11 })
+      .mockResolvedValueOnce({ items: [], total: 6 });
+    expect(await renderText({ leadsPage: '9' })).toContain('Try again');
+    expect(lists.listLeadsPage).toHaveBeenCalledTimes(3);
+  });
+
   it('clamps a page past the end and refetches the last page, and shows empty states at zero', async () => {
     lists.listLeadsPage.mockImplementation((_session: unknown, query: { offset?: number }) =>
       Promise.resolve(

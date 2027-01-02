@@ -38,14 +38,16 @@ async function loadRelated<T>(
 ): Promise<RelatedView<T>> {
   const page = Math.max(1, Math.floor(requestedPage) || 1);
   let pageInfo = pageWindow(page, RELATED_PAGE_SIZE);
-  let response = await fetchPage(pageInfo.limit, pageInfo.offset);
-  pageInfo = pageWindow(page, RELATED_PAGE_SIZE, response.total);
-  if (response.items.length === 0 && response.total > 0) {
-    // A page past the end shows the last page instead of an empty list.
-    response = await fetchPage(pageInfo.limit, pageInfo.offset);
-    pageInfo = pageWindow(pageInfo.page, RELATED_PAGE_SIZE, response.total);
+  // A concurrent removal can move the last page again during the fallback read.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { items, total } = await fetchPage(pageInfo.limit, pageInfo.offset);
+    const current = pageWindow(pageInfo.page, RELATED_PAGE_SIZE, total);
+    if (total === 0 || (current.offset === pageInfo.offset && items.length > 0)) {
+      return { items, total, pageInfo: current };
+    }
+    pageInfo = current;
   }
-  return { items: response.items, total: response.total, pageInfo };
+  throw new Error('The list changed while loading. Try again.');
 }
 
 /** One page of leads linked to this customer, under the caller's own lead read scope. */

@@ -437,6 +437,7 @@ export function LeadForm({
                   }}
                   onUnlink={() => {
                     setCustomerId(null);
+                    if (contactId !== null) update('contactName', '');
                     setContactId(null);
                   }}
                   search={companySearch}

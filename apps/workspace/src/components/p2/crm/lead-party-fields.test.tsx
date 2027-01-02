@@ -245,41 +245,53 @@ it('unlinks the customer when the text is edited or cleared', async () => {
   await t.unmount();
 });
 
-it('clears a picked contact when another company is picked', async () => {
-  const OTHER_CUSTOMER = '66666666-6666-4666-8666-666666666667';
-  const t = await mountLead({
-    matches: [
-      ...MATCHES,
-      {
-        kind: 'customer',
-        id: OTHER_CUSTOMER,
-        label: 'Annapurna Fittings Ltd.',
-        country: 'NP',
-        number: 'CUS-0002',
-        matchedOn: ['company'],
-      },
-    ],
-  });
-  await linkCustomer(t);
-  await fill(t.contact(), 'Asha');
-  await click(document.querySelector<HTMLElement>('[role="option"]'));
-  const form = t.contact().closest('form')!;
-  expect(form.querySelector<HTMLInputElement>('input[name="contactId"]')?.value).toBe(ASHA);
+it.each(['direct', 'search'])(
+  'clears a picked contact when changing company via %s selection',
+  async (mode) => {
+    const OTHER_CUSTOMER = '66666666-6666-4666-8666-666666666667';
+    const t = await mountLead({
+      matches: [
+        ...MATCHES,
+        {
+          kind: 'customer',
+          id: OTHER_CUSTOMER,
+          label: 'Annapurna Fittings Ltd.',
+          country: 'NP',
+          number: 'CUS-0002',
+          matchedOn: ['company'],
+        },
+      ],
+    });
+    await linkCustomer(t);
+    await fill(t.contact(), 'Asha');
+    await click(document.querySelector<HTMLElement>('[role="option"]'));
+    const form = t.contact().closest('form')!;
+    expect(form.querySelector<HTMLInputElement>('input[name="contactId"]')?.value).toBe(ASHA);
 
-  await click(t.company());
-  const other = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((o) =>
-    o.textContent?.includes('Annapurna Fittings'),
-  );
-  await click(other ?? null);
-  await t.settleSearch();
-  expect(t.company().value).toBe('Annapurna Fittings Ltd.');
-  expect(form.querySelector<HTMLInputElement>('input[name="customerId"]')?.value).toBe(
-    OTHER_CUSTOMER,
-  );
-  expect(form.querySelector('input[name="contactId"]')).toBeNull();
-  expect(t.contact().value).toBe('');
-  await t.unmount();
-});
+    await click(t.company());
+    if (mode === 'search') {
+      await fill(t.company(), 'Annapurna');
+      await t.settleSearch();
+    }
+    const other = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((o) =>
+      o.textContent?.includes('Annapurna Fittings'),
+    );
+    await click(other ?? null);
+    await t.settleSearch();
+    expect(t.company().value).toBe('Annapurna Fittings Ltd.');
+    expect(form.querySelector<HTMLInputElement>('input[name="customerId"]')?.value).toBe(
+      OTHER_CUSTOMER,
+    );
+    expect(form.querySelector('input[name="contactId"]')).toBeNull();
+    expect(t.contact().value).toBe('');
+    await fill(t.contact(), 'New contact');
+    const data = await t.posted();
+    expect(data.get('customerId')).toBe(OTHER_CUSTOMER);
+    expect(data.get('contactName')).toBe('New contact');
+    expect(data.has('contactId')).toBe(false);
+    await t.unmount();
+  },
+);
 
 it('opens a lead from "Already a lead" without filling or linking anything', async () => {
   const t = await mountLead({ typed: false });
@@ -357,7 +369,16 @@ it('drops the contact link with the customer link', async () => {
   expect(form.querySelector('input[name="contactId"]')).toBeNull();
   expect(form.querySelector('input[name="customerId"]')).toBeNull();
   expect(t.contact().getAttribute('role')).toBeNull();
-  expect(t.contact().value).toBe('Asha Rai');
+  expect(t.contact().value).toBe('');
+  await t.unmount();
+});
+
+it('keeps a manually typed contact when editing a linked company', async () => {
+  const t = await mountLead();
+  await linkCustomer(t);
+  await fill(t.contact(), 'Typed contact');
+  await fill(t.company(), 'Different company');
+  expect(t.contact().value).toBe('Typed contact');
   await t.unmount();
 });
 
