@@ -572,6 +572,28 @@ export async function buildPeoplePrivacyWorld(
       201,
     );
   }
+  const leaveDay = (() => {
+    const step = (iso: string, delta: number): string => {
+      const date = new Date(`${iso}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + delta);
+      return date.toISOString().slice(0, 10);
+    };
+    const isWeekday = (iso: string): boolean => {
+      const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
+      return day !== 0 && day !== 6;
+    };
+    const minDate = typeof leaveYear.startDate === 'string' ? leaveYear.startDate : today;
+    const maxDate = typeof leaveYear.endDate === 'string' ? leaveYear.endDate : today;
+    for (let offset = 0; offset < 7; offset += 1) {
+      const candidate = step(today, offset);
+      if (candidate >= minDate && candidate <= maxDate && isWeekday(candidate)) return candidate;
+    }
+    for (let offset = 1; offset < 7; offset += 1) {
+      const candidate = step(today, -offset);
+      if (candidate >= minDate && candidate <= maxDate && isWeekday(candidate)) return candidate;
+    }
+    return today;
+  })();
   const leaveRequest = await write(
     t,
     tokens,
@@ -580,8 +602,8 @@ export async function buildPeoplePrivacyWorld(
     '/v1/leave/requests',
     {
       leaveTypeId: leaveType.id,
-      startDate: today,
-      endDate: today,
+      startDate: leaveDay,
+      endDate: leaveDay,
       startPart: 'full',
       endPart: 'full',
       reason: 'Seeded private reason',
