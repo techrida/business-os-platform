@@ -29,6 +29,7 @@ const LEAD_RECOVERY_FIELDS: readonly { name: string; label: string }[] = [
   { name: 'email', label: 'Email' },
   { name: 'address.line', label: 'Address' },
   { name: 'address.city', label: 'City' },
+  { name: 'address.country', label: 'Country' },
   { name: 'requirement', label: 'Requirement' },
   { name: 'expectedValue', label: 'Expected value' },
   { name: 'currency', label: 'Currency' },

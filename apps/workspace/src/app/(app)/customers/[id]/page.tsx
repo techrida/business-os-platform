@@ -841,8 +841,19 @@ export default async function CustomerPage({
         </div>
       </Tabs>
       <div className={styles.related}>
-        <RelatedLeadsPanel result={leadsResult} here={here} params={flags} />
-        <RelatedOpportunitiesPanel result={opportunitiesResult} here={here} params={flags} />
+        {(() => {
+          const { created: _created, saved: _saved, ...relatedParams } = flags;
+          return (
+            <>
+              <RelatedLeadsPanel result={leadsResult} here={here} params={relatedParams} />
+              <RelatedOpportunitiesPanel
+                result={opportunitiesResult}
+                here={here}
+                params={relatedParams}
+              />
+            </>
+          );
+        })()}
       </div>
       <RecordComments subjectType="customer" subjectId={id} />
     </Page>

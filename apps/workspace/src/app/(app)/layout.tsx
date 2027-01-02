@@ -62,7 +62,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <ShellMain>
           <Header />
           <NumberSystemProvider value={numberSystems}>
-            <FormRecovery account={me?.id ?? session.sub}>{children}</FormRecovery>
+            <FormRecovery account={session.sub}>{children}</FormRecovery>
           </NumberSystemProvider>
         </ShellMain>
         <Suspense fallback={null}>

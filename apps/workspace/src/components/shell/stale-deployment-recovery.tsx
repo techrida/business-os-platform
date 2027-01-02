@@ -1,11 +1,15 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { NoticeCard } from '@/components/shell/notice-card';
 import { Button } from '@/components/ui/button';
 import { CenteredPage } from '@/components/ui/centered-page';
-import { readRecoveryForLastAccount, subscribeRecovery } from '@/lib/form-recovery';
+import {
+  markStaleRecovery,
+  readRecoveryForLastAccount,
+  subscribeRecovery,
+} from '@/lib/form-recovery';
 
 import { RecoveryEntries } from './recovery-entries';
 
@@ -21,6 +25,10 @@ export function StaleDeploymentRecovery({
   openFreshCopy?: () => Window | null | void;
   reloadTab?: () => void;
 } = {}) {
+  useEffect(() => {
+    markStaleRecovery();
+  }, []);
+
   const snapshot = useSyncExternalStore(
     subscribeRecovery,
     () => {
@@ -39,7 +47,13 @@ export function StaleDeploymentRecovery({
         try {
           opened.opener = null;
         } catch {
-          // Opener may be read-only in restricted environments; tab is already open.
+          try {
+            opened.close();
+          } catch {
+            // Best-effort close if opener isolation failed.
+          }
+          setBlocked(true);
+          return;
         }
       }
       setBlocked(opened === null);

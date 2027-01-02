@@ -8,8 +8,14 @@ vi.mock('server-only', () => ({}));
 const staff = vi.hoisted(() => ({
   session: { accessToken: 't', orgKind: 'staff', roles: ['management'] } as Session,
   grants: new Map<string, string>(),
+  requireStaffSession: vi.fn<(path: string) => void>(),
 }));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve(staff.session) }));
+vi.mock('@/lib/bff', () => ({
+  requireStaffSession: (path: string) => {
+    staff.requireStaffSession(path);
+    return Promise.resolve(staff.session);
+  },
+}));
 vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(staff.grants),
   hasGrant: (g: Map<string, string>, p: string) => g.has(p),
@@ -148,5 +154,25 @@ describe('the create lead page', () => {
     expect(html).toContain('value="Free Text Traders"');
     expect(html).not.toContain('name="customerId"');
     expect(reads.getCustomer).not.toHaveBeenCalled();
+    expect(staff.requireStaffSession).toHaveBeenCalledWith(
+      '/leads/new?companyName=Free+Text+Traders',
+    );
+  });
+
+  it('preserves allowed customerId in the sign-in return path and drops malformed ones', async () => {
+    staff.grants = new Map([['crm.lead.write', 'all']]);
+    reads.listLeadCreateOwners.mockResolvedValue({ options: [] });
+    reads.getMe.mockResolvedValue({ userId: 'u1' });
+    reads.getCustomer.mockResolvedValueOnce({
+      id: CUSTOMER,
+      legalName: 'Himalayan Traders',
+      country: 'NP',
+      mergedIntoId: null,
+    });
+    await NewLeadPage({ searchParams: Promise.resolve({ customerId: CUSTOMER }) });
+    expect(staff.requireStaffSession).toHaveBeenLastCalledWith(`/leads/new?customerId=${CUSTOMER}`);
+
+    await NewLeadPage({ searchParams: Promise.resolve({ customerId: 'not-a-uuid' }) });
+    expect(staff.requireStaffSession).toHaveBeenLastCalledWith('/leads/new');
   });
 });

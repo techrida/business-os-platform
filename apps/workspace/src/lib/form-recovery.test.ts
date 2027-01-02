@@ -67,6 +67,7 @@ describe('lead recovery entries', () => {
       'Email',
       'Address',
       'City',
+      'Country',
       'Requirement',
       'Expected value',
       'Currency',
@@ -87,7 +88,6 @@ describe('lead recovery entries', () => {
       'followUpAssigneeUserId',
       'customerId',
       'contactId',
-      'address.country',
       'phones.0.country',
     ]) {
       expect(entries.some((entry) => entry.key === hidden)).toBe(false);
@@ -135,6 +135,17 @@ describe('in-memory recovery snapshot', () => {
     expect(readRecovery('user-a', '/leads/new')?.entries[0]?.value).toBe('Old title');
     dismissRecovery();
     expect(readRecovery('user-a', '/leads/new')).toBeNull();
+  });
+
+  it('captures address.country so non-default country selections are kept for manual copying', () => {
+    const entries = leadRecoveryEntries(
+      leadForm({ title: 'Cross-border deal', 'address.country': 'IN' }),
+    );
+    expect(entries).toContainEqual({
+      key: 'address.country',
+      label: 'Country',
+      value: 'IN',
+    });
   });
 
   it('never restores the previous account after an account switch', () => {

@@ -64,13 +64,28 @@ async function initialCompanyFor(
   return { name: rawCompany.slice(0, 200) };
 }
 
+function returnPathFor(query: NewLeadQuery): string {
+  const params = new URLSearchParams();
+  const rawCustomer = first(query.customerId)?.trim();
+  if (rawCustomer !== undefined && UUID.test(rawCustomer)) {
+    params.set('customerId', rawCustomer);
+  } else {
+    const rawCompany = first(query.companyName)?.trim();
+    if (rawCompany !== undefined && rawCompany !== '') {
+      params.set('companyName', rawCompany.slice(0, 200));
+    }
+  }
+  const qs = params.toString();
+  return qs === '' ? '/leads/new' : `/leads/new?${qs}`;
+}
+
 export default async function NewLeadPage({
   searchParams,
 }: {
   searchParams?: Promise<NewLeadQuery>;
 } = {}) {
-  const session = await requireStaffSession('/leads/new');
   const query = searchParams === undefined ? {} : await searchParams;
+  const session = await requireStaffSession(returnPathFor(query));
   const mayCreate = hasGrant(await getGrants(session), 'crm.lead.write');
   if (!mayCreate) {
     return (

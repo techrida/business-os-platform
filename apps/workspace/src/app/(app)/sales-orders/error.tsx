@@ -1,7 +1,9 @@
 'use client';
 
 import { SessionUnavailableNotice } from '@/components/shell/session-unavailable-notice';
+import { StaleDeploymentRecovery } from '@/components/shell/stale-deployment-recovery';
 import { isSessionUnavailable } from '@/lib/session-unavailable';
+import { isStaleDeploymentError } from '@/lib/stale-deployment';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Page, PageHeader } from '@/components/ui/page';
@@ -17,6 +19,7 @@ export default function SalesOrdersError({
   retry: () => void;
 }) {
   if (isSessionUnavailable(error)) return <SessionUnavailableNotice retry={retry} />;
+  if (isStaleDeploymentError(error)) return <StaleDeploymentRecovery />;
   return (
     <Page width="narrow">
       <PageHeader title="Sales orders" />

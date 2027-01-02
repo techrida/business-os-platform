@@ -289,6 +289,29 @@ describe('StaleDeploymentRecovery prompt', () => {
     }
   });
 
+  it('closes the new tab and reports blocked if opener cannot be severed', async () => {
+    const close = vi.fn();
+    const lockedChild = { close } as unknown as Window;
+    Object.defineProperty(lockedChild, 'opener', {
+      set() {
+        throw new Error('read-only opener');
+      },
+      configurable: true,
+    });
+    const open = vi.spyOn(window, 'open').mockReturnValue(lockedChild);
+    const view = await mountForm(<StaleDeploymentRecovery />);
+    try {
+      await click(buttonNamed(view.container, 'Open fresh copy'));
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(view.container.textContent).toContain(
+        'Your browser blocked the new tab. Allow pop-ups and try again.',
+      );
+    } finally {
+      open.mockRestore();
+      await view.unmount();
+    }
+  });
+
   it('says when the browser blocked or threw opening the new tab', async () => {
     const view = await mountForm(
       <StaleDeploymentRecovery openFreshCopy={() => null} reloadTab={vi.fn()} />,

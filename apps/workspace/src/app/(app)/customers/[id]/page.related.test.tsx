@@ -348,4 +348,17 @@ describe('customer detail related leads and opportunities', () => {
     expect(html).toContain('Last page lead');
     expect(html).toContain('No opportunities for this customer');
   });
+
+  it('strips created and saved feedback flags from related pagination and retry links', async () => {
+    lists.listLeadsPage.mockResolvedValue({
+      items: [lead()],
+      total: 8,
+    });
+    lists.listOpportunitiesPage.mockRejectedValue(new ApiError(500, 'boom'));
+    const html = await renderHtml({ created: '1', saved: '1', leadsPage: '1', oppsPage: '2' });
+    expect(html).toContain(`href="/customers/${ID}?leadsPage=2&amp;oppsPage=2"`);
+    expect(html).toContain(`href="/customers/${ID}?leadsPage=1&amp;oppsPage=2"`);
+    expect(html).not.toContain('created=1');
+    expect(html).not.toContain('saved=1');
+  });
 });
