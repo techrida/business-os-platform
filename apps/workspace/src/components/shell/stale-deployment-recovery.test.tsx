@@ -274,19 +274,22 @@ describe('StaleDeploymentRecovery prompt', () => {
     }
   });
 
-  it('opens the current page in a new tab by default', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(window);
+  it('opens the current page in a new tab by default and severs opener', async () => {
+    const childWindow = { opener: window } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(childWindow);
     const view = await mountForm(<StaleDeploymentRecovery />);
     try {
       await click(buttonNamed(view.container, 'Open fresh copy'));
-      expect(open).toHaveBeenCalledWith(window.location.href, '_blank', 'noopener');
+      expect(open).toHaveBeenCalledWith(window.location.href, '_blank');
+      expect(childWindow.opener).toBeNull();
+      expect(view.container.textContent).not.toContain('Your browser blocked the new tab.');
     } finally {
       open.mockRestore();
       await view.unmount();
     }
   });
 
-  it('says when the browser blocked the new tab', async () => {
+  it('says when the browser blocked or threw opening the new tab', async () => {
     const view = await mountForm(
       <StaleDeploymentRecovery openFreshCopy={() => null} reloadTab={vi.fn()} />,
     );
@@ -297,6 +300,23 @@ describe('StaleDeploymentRecovery prompt', () => {
       );
     } finally {
       await view.unmount();
+    }
+
+    const throwingView = await mountForm(
+      <StaleDeploymentRecovery
+        openFreshCopy={() => {
+          throw new Error('blocked');
+        }}
+        reloadTab={vi.fn()}
+      />,
+    );
+    try {
+      await click(buttonNamed(throwingView.container, 'Open fresh copy'));
+      expect(throwingView.container.textContent).toContain(
+        'Your browser blocked the new tab. Allow pop-ups and try again.',
+      );
+    } finally {
+      await throwingView.unmount();
     }
   });
 

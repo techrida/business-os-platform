@@ -33,10 +33,19 @@ export function StaleDeploymentRecovery({
   const entries = snapshot?.entries ?? [];
 
   function openCopy(): void {
-    const opened = openFreshCopy
-      ? openFreshCopy()
-      : window.open(window.location.href, '_blank', 'noopener');
-    setBlocked(opened === null);
+    try {
+      const opened = openFreshCopy ? openFreshCopy() : window.open(window.location.href, '_blank');
+      if (opened && !openFreshCopy) {
+        try {
+          opened.opener = null;
+        } catch {
+          // Opener may be read-only in restricted environments; tab is already open.
+        }
+      }
+      setBlocked(opened === null);
+    } catch {
+      setBlocked(true);
+    }
   }
 
   function reload(): void {

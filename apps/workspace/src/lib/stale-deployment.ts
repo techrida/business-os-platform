@@ -2,7 +2,6 @@ import * as navigation from 'next/navigation';
 
 const UNRECOGNIZED_ACTION_NAME = 'UnrecognizedActionError';
 const STALE_MESSAGE_MARKERS = [
-  'was not found on the server',
   'failed-to-find-server-action',
   'older or newer deployment',
 ] as const;
@@ -25,6 +24,8 @@ export function isStaleDeploymentError(error: unknown): boolean {
   if (candidate.name === UNRECOGNIZED_ACTION_NAME) return true;
   const { message } = candidate;
   return (
-    typeof message === 'string' && STALE_MESSAGE_MARKERS.some((marker) => message.includes(marker))
+    typeof message === 'string' &&
+    (STALE_MESSAGE_MARKERS.some((marker) => message.includes(marker)) ||
+      (message.includes('Server Action') && message.includes('was not found on the server')))
   );
 }

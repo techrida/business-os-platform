@@ -23,11 +23,15 @@ describe('stale deployment detection', () => {
         message: 'Server Action "abc" was not found on the server.',
       }),
     ).toBe(true);
+    expect(
+      isStaleDeploymentError(new Error('Server Action "xyz" was not found on the server.')),
+    ).toBe(true);
     expect(isStaleDeploymentError(new Error('older or newer deployment'))).toBe(true);
   });
 
   it('leaves normal, session and non-object errors alone', () => {
     expect(isStaleDeploymentError(new Error('Something went wrong'))).toBe(false);
+    expect(isStaleDeploymentError(new Error('Record 42 was not found on the server'))).toBe(false);
     expect(isStaleDeploymentError(new SessionUnavailableError())).toBe(false);
     expect(isStaleDeploymentError({ digest: 'BOS_SESSION_UNAVAILABLE' })).toBe(false);
     expect(isStaleDeploymentError(null)).toBe(false);
