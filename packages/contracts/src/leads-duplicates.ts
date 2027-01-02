@@ -5,6 +5,8 @@
 // counted), so a kind the caller cannot read is simply absent.
 import { z } from 'zod';
 
+import { LeadStageSchema } from './crm.js';
+
 /** A field shorter than this (trimmed) is not looked up: two characters match too much. */
 export const LEAD_DUPLICATE_MIN_LENGTH = 3;
 /** A phone needs at least this many digits; the last 7 to 10 digits are compared. */
@@ -32,6 +34,10 @@ export const LeadDuplicateMatchSchema = z.object({
   kind: z.enum(['lead', 'customer']),
   id: z.guid(),
   label: z.string(),
+  /** A lead's title (its project), shown as the option name in the "Already a lead" picker. */
+  title: z.string().optional(),
+  /** A lead's stage code; the picker shows its label. */
+  stage: LeadStageSchema.optional(),
   /** A customer's country (ISO 3166-1 alpha-2): picking it in the company field fills the lead's country (R6O). */
   country: z.string().length(2).optional(),
   /** A customer's number (CUS-...) and PAN/VAT: shown on the option, and searched like the name (UIP-FORM-009). */

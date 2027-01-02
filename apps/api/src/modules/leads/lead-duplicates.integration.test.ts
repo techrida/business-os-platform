@@ -22,7 +22,7 @@ import {
 } from '@bos/db';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
@@ -268,7 +268,12 @@ describe('GET /v1/leads/duplicates', () => {
   it('finds the own lead by email (any case), phone (any format) and company, never a colleague’s', async () => {
     const byEmail = await lookup({ email: '  BUYER@Himalayan.example ' });
     const own = byEmail.matches.find((m) => m.id === seeded.ownLead);
-    expect(own).toMatchObject({ kind: 'lead', matchedOn: ['email'] });
+    expect(own).toMatchObject({
+      kind: 'lead',
+      title: 'Warehouse racks',
+      stage: 'new',
+      matchedOn: ['email'],
+    });
     expect(own?.label).toContain('Himalayan Traders');
     expectNoLeak(byEmail.text);
 
@@ -442,5 +447,60 @@ describe('GET /v1/leads/duplicates', () => {
     const exact = await lookup({ company: 'himalayan zeta' });
     expect(exact.matches.filter((m) => m.kind === 'customer')[0]?.id).toBe(zeta);
     expectNoLeak(exact.text, ['Himalayan A', ...hidden]);
+  });
+
+  it('returns two distinct leads for one customer, with their titles and stages', async () => {
+    h.as('salesA', 'sales');
+    const token = randomUUID().slice(0, 8);
+    const companyName = `Dual Project Holdings ${token}`;
+    const customerId = await customer(
+      h.tenantId,
+      h.scopeA.organizationId,
+      companyName,
+      h.users.salesA,
+    );
+    const create = (title: string, email: string) =>
+      leadsService.create(
+        CreateLeadBodySchema.parse({
+          title,
+          source: 'referral',
+          companyName,
+          contactName: 'Dual Contact',
+          country: 'NP',
+          email,
+          customerId,
+        }),
+      );
+    const one = await create('Project One', `one-${token}@dual.example`);
+    const two = await create('Project Two', `two-${token}@dual.example`);
+    await withTx(h.db, h.scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.leads SET stage = 'contacted' WHERE tenant_id = ${h.tenantId} AND id = ${two.id}`,
+      ),
+    );
+
+    const rows = await h.db
+      .select({ id: leads.id, customerId: leads.customerId })
+      .from(leads)
+      .where(inArray(leads.id, [one.id, two.id]));
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: one.id, customerId },
+        { id: two.id, customerId },
+      ]),
+    );
+
+    const { matches } = await lookup({ company: companyName });
+    const leadMatches = matches.filter((m) => m.kind === 'lead');
+    expect(leadMatches).toHaveLength(2);
+    expect(leadMatches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: one.id, title: 'Project One', stage: 'new' }),
+        expect.objectContaining({ id: two.id, title: 'Project Two', stage: 'contacted' }),
+      ]),
+    );
+    expect(matches).toContainEqual(
+      expect.objectContaining({ kind: 'customer', id: customerId, label: companyName }),
+    );
   });
 });

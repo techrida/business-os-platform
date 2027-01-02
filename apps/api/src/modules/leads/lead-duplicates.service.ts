@@ -178,6 +178,8 @@ export class LeadDuplicatesService {
       .select({
         id: leads.id,
         number: leads.number,
+        title: leads.title,
+        stage: leads.stage,
         companyName: leads.companyName,
         company,
         name,
@@ -211,6 +213,8 @@ export class LeadDuplicatesService {
       kind: 'lead' as const,
       id: r.id,
       label: `${r.companyName} (${r.number})`,
+      title: r.title,
+      stage: r.stage,
       matchedOn: fieldsOf(r),
     }));
   }
