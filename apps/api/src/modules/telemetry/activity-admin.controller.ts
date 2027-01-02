@@ -263,13 +263,13 @@ export class ActivityAdminController {
       expiresAtMs: parsed.data.expiresAtMs,
       disabled: parsed.data.disabled === true,
     };
+    await this.policy.publishPolicy(parsed.data.surface, nextPolicy, parsed.data.disabled);
     await this.query.recordAudit(scope, {
       action: 'diagnostics.policy.update',
       reason: 'policy_change',
       metaAction: 'policy_update',
       count: 0,
     });
-    await this.policy.publishPolicy(parsed.data.surface, nextPolicy, parsed.data.disabled);
     return { ok: true, policy: nextPolicy };
   }
 }

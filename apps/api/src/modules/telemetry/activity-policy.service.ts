@@ -59,7 +59,8 @@ export function parseStoredPolicy(raw: string | null): StoredActivityPolicy | nu
       parsed.policy < 1 ||
       typeof parsed.expiresAtMs !== 'number' ||
       !Number.isSafeInteger(parsed.expiresAtMs) ||
-      parsed.expiresAtMs <= 0 ||
+      parsed.expiresAtMs < 0 ||
+      (parsed.disabled !== true && parsed.expiresAtMs <= 0) ||
       (parsed.disabled !== undefined && typeof parsed.disabled !== 'boolean')
     ) {
       return null;
@@ -296,23 +297,29 @@ export class ActivityPolicyService implements OnModuleDestroy {
     policy: StoredActivityPolicy,
     disabled?: boolean,
   ): Promise<void> {
-    const parsed = parseStoredPolicy(JSON.stringify(policy));
-    if (!parsed) {
-      throw new Error('Invalid diagnostics policy payload');
-    }
     if (disabled !== undefined && typeof disabled !== 'boolean') {
       throw new Error('Invalid diagnostics kill switch value');
     }
-    const now = Date.now();
-    if (parsed.expiresAtMs <= now) {
-      throw new Error('Diagnostics policy expiry must be in the future');
+    const isDisable = disabled === true || policy.disabled === true;
+    const candidate: StoredActivityPolicy = isDisable
+      ? { ...policy, disabled: true }
+      : policy;
+    const parsed = parseStoredPolicy(JSON.stringify(candidate));
+    if (!parsed) {
+      throw new Error('Invalid diagnostics policy payload');
     }
-    if (parsed.expiresAtMs > now + MAX_ACTIVATION_LEASE_MS) {
-      throw new Error('Diagnostics policy expiry exceeds the activation lease bound');
-    }
-    const hardEndMs = Date.parse(this.hardEndUtc);
-    if (!Number.isFinite(hardEndMs) || parsed.expiresAtMs > hardEndMs) {
-      throw new Error('Diagnostics policy expiry exceeds the hard end');
+    if (!isDisable) {
+      const now = Date.now();
+      if (parsed.expiresAtMs <= now) {
+        throw new Error('Diagnostics policy expiry must be in the future');
+      }
+      if (parsed.expiresAtMs > now + MAX_ACTIVATION_LEASE_MS) {
+        throw new Error('Diagnostics policy expiry exceeds the activation lease bound');
+      }
+      const hardEndMs = Date.parse(this.hardEndUtc);
+      if (!Number.isFinite(hardEndMs) || parsed.expiresAtMs > hardEndMs) {
+        throw new Error('Diagnostics policy expiry exceeds the hard end');
+      }
     }
     const client = this.getRedis();
     if (!client) throw new Error('Valkey unavailable for diagnostics policy publish');
@@ -321,7 +328,11 @@ export class ActivityPolicyService implements OnModuleDestroy {
       mode: parsed.mode,
       policy: parsed.policy,
       expiresAtMs: parsed.expiresAtMs,
-      ...(policy.disabled !== undefined ? { disabled: policy.disabled } : {}),
+      ...(policy.disabled !== undefined
+        ? { disabled: policy.disabled }
+        : isDisable && parsed.expiresAtMs === 0
+          ? { disabled: true }
+          : {}),
     };
     const serialized = JSON.stringify(storedPayload);
     if (typeof client.multi === 'function') {

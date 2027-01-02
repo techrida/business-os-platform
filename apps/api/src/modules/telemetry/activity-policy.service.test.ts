@@ -244,6 +244,30 @@ describe('ActivityPolicyService', () => {
         expiresAtMs: Date.parse('2027-01-31T23:55:00.000Z') + 10 * 60_000,
       }),
     ).rejects.toThrow(/hard end/);
+
+    // Emergency disable with expiresAtMs: 0 succeeds even past hard end and parses cleanly on read.
+    const disablePayload: StoredActivityPolicy = {
+      mode: 'off',
+      policy: 5,
+      expiresAtMs: 0,
+      disabled: true,
+    };
+    nowSpy.mockReturnValue(Date.parse('2027-02-05T00:00:00.000Z'));
+    await service.publishPolicy(SURFACE, disablePayload, true);
+    const disableChain = fake.multi.mock.results[1]?.value as {
+      set: ReturnType<typeof vi.fn>;
+    };
+    expect(disableChain.set).toHaveBeenCalledWith(
+      DIAG_POLICY_KEY(ENV, SURFACE),
+      JSON.stringify(disablePayload),
+    );
+    expect(disableChain.set).toHaveBeenCalledWith(DIAG_DISABLE_KEY, '1');
+
+    fake.mget.mockResolvedValueOnce([null, JSON.stringify(disablePayload)]);
+    service.invalidateCache();
+    expect(
+      (await service.evaluate({ surface: SURFACE, optIn: true, hasAlias: true, nowMs: now })).reason,
+    ).toBe('kill_switch');
   });
 
   it('checks the explicit operator allowlist', () => {

@@ -106,4 +106,21 @@ describe('workspace /telemetry/activity route', () => {
     expect((await POST(req('https://app.test'))).status).toBe(200);
     expect(m.createActivityTransport).toHaveBeenCalledOnce();
   });
+
+  it('returns 503 transport_unavailable if mTLS cert files cannot be read', async () => {
+    m.env = {
+      ...BASE_ENV,
+      DIAG_INGEST_URL: 'https://api.internal/internal/activity/v1/batches',
+      DIAG_MTLS_CERT_FILE: '/certs/missing.pem',
+      DIAG_MTLS_KEY_FILE: '/certs/key.pem',
+      DIAG_MTLS_CA_FILE: '/certs/ca.pem',
+    };
+    m.createActivityTransport.mockImplementationOnce(() => {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    });
+    const { POST } = await loadRoute();
+    const res = await POST(req('https://app.test'));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'transport_unavailable' });
+  });
 });

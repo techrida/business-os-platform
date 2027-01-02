@@ -5,6 +5,7 @@ import { TelemetryPreferenceSchema } from '@bos/contracts';
 import { users } from '@bos/db';
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -61,9 +62,9 @@ export class MyTelemetryService {
     const { scope, actor } = requestTx();
     const optIn = parsed.data.optIn;
 
-    const committed = await withTx(this.db, scope, actor, async (tx) => {
+    const revision = await withTx(this.db, scope, actor, async (tx) => {
       const rows = await tx
-        .select({ telemetryOptIn: users.telemetryOptIn })
+        .select({ telemetryOptIn: users.telemetryOptIn, revision: REVISION_SQL })
         .from(users)
         .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, p.userId)))
         .limit(1);
@@ -71,7 +72,12 @@ export class MyTelemetryService {
       if (row === undefined) {
         throw new NotFoundException({ code: 'not_found', message: 'User not found' });
       }
-      if (row.telemetryOptIn === optIn) return null;
+      if (row.telemetryOptIn === optIn) {
+        if (typeof row.revision !== 'string' || row.revision.length === 0) {
+          throw new NotFoundException({ code: 'not_found', message: 'User not found' });
+        }
+        return row.revision;
+      }
       const updated = await tx
         .update(users)
         .set({ telemetryOptIn: optIn, updatedAt: new Date() })
@@ -97,22 +103,24 @@ export class MyTelemetryService {
       return changed.revision;
     });
 
-    if (committed === null) {
-      await this.refreshConsent(scope.tenantId, p.userId, optIn);
-      return { optIn };
-    }
-
-    // Runs only after the transaction committed; failure stays fail-closed and asks for a retry.
+    // Runs only after the transaction committed (including idempotent retries, so a retry repairs
+    // any stale override left by an earlier post-commit propagation failure).
+    let applied: boolean;
     try {
-      await this.directory.setDiagnosticPreference({
+      applied = await this.directory.setDiagnosticPreference({
         tenantId: scope.tenantId,
         userId: p.userId,
         optIn,
-        revision: committed,
+        revision,
       });
     } catch {
       throw new ServiceUnavailableException(
         'Your telemetry preference was saved but could not be propagated to active sessions. Try again.',
+      );
+    }
+    if (!applied) {
+      throw new ConflictException(
+        'Your telemetry preference was updated by a newer request. Reload and try again.',
       );
     }
     return { optIn };

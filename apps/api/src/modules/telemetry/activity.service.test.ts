@@ -205,6 +205,26 @@ describe('ActivityService ingest', () => {
     expect(
       (await skewed.service.ingest(validEnvelope({ sentAtMs: Date.now() - 120_000 }))).status,
     ).toBe(409);
+    const futureBatch = validEnvelope();
+    futureBatch.batch.sentMs = Date.now() + 120_000;
+    expect((await skewed.service.ingest(futureBatch)).body).toEqual({
+      error: 'clock_skew_exceeded',
+    });
+    const staleBatch = validEnvelope();
+    staleBatch.batch.sentMs = Date.now() - 6 * 60_000;
+    expect((await skewed.service.ingest(staleBatch)).body).toEqual({
+      error: 'clock_skew_exceeded',
+    });
+    const staleEvent = validEnvelope();
+    staleEvent.batch.events[0]!.wallMs = Date.now() - 20 * 60_000;
+    expect((await skewed.service.ingest(staleEvent)).body).toEqual({
+      error: 'clock_skew_exceeded',
+    });
+    const futureEvent = validEnvelope();
+    futureEvent.batch.events[0]!.wallMs = Date.now() + 120_000;
+    expect((await skewed.service.ingest(futureEvent)).body).toEqual({
+      error: 'clock_skew_exceeded',
+    });
     expect(skewed.repo.insertBatch).not.toHaveBeenCalled();
 
     const replay = setup({ redis: { set: vi.fn(async () => null) } });

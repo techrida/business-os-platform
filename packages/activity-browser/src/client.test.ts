@@ -195,4 +195,35 @@ describe('ActivityClient lease and capture lifecycle', () => {
     expect(client.active).toBe(false);
     expect(client.queue.stats.lastSeq).toBe(0);
   });
+
+  it('fails closed permanently if start receives a mismatched surface', () => {
+    stubBrowser('/leads');
+    const now = Date.now();
+    const client = new ActivityClient({ fetchImpl: vi.fn() as unknown as typeof fetch });
+    expect(
+      client.start({
+        mode: 'structured',
+        policy: 1,
+        leaseUntilMs: now + 60_000,
+        expiresAtMs: now + 600_000,
+        sessionAlias: ALIAS,
+        build: 'v1',
+        surface: 'workspace',
+      }),
+    ).toBe(true);
+    expect(
+      client.start({
+        mode: 'structured',
+        policy: 2,
+        leaseUntilMs: now + 60_000,
+        expiresAtMs: now + 600_000,
+        sessionAlias: ALIAS,
+        build: 'v1',
+        surface: 'portal',
+      }),
+    ).toBe(false);
+    expect(client.active).toBe(false);
+    expect(client.terminationReason).toBe('surface_changed');
+    expect(client.record('control', 'activate')).toBeNull();
+  });
 });

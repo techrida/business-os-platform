@@ -645,6 +645,14 @@ describe('activity contracts v1', () => {
     expect(ActivityDetailQuerySchema.safeParse({ eventId: UUID_1, receivedDay: '2027-01-02' }).success).toBe(
       true,
     );
+    expect(ActivityDetailQuerySchema.safeParse({ eventId: UUID_1, receivedDay: '2028-02-29' }).success).toBe(
+      true,
+    );
+    for (const badDay of ['2027-99-99', '2027-02-29', '2027-00-10', '2027-04-31']) {
+      expect(ActivityDetailQuerySchema.safeParse({ eventId: UUID_1, receivedDay: badDay }).success).toBe(
+        false,
+      );
+    }
     expect(
       ActivityDetailQuerySchema.safeParse({
         eventId: '11111111-1111-1111-8111-111111111111',

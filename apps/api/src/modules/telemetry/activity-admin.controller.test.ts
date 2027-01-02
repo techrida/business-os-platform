@@ -212,7 +212,7 @@ describe('ActivityAdminController export and policy', () => {
     );
   });
 
-  it('rejects a policy update for another environment and audits before publishing', async () => {
+  it('rejects a policy update for another environment, publishes before auditing, and accepts emergency disable', async () => {
     const body = {
       environment: 'prod',
       surface: 'workspace',
@@ -225,12 +225,48 @@ describe('ActivityAdminController export and policy', () => {
     ).rejects.toThrow(/environment/);
     expect(policy.publishPolicy).not.toHaveBeenCalled();
 
+    const order: string[] = [];
+    policy.publishPolicy.mockImplementationOnce(async () => {
+      order.push('publish');
+    });
+    query.recordAudit.mockImplementationOnce(async () => {
+      order.push('audit');
+    });
     const okBody = {
       ...body,
       environment: 'test',
     };
     await withRequest(principal(), () => controller.updatePolicy(okBody, req, 'a.b.c'));
+    expect(order).toEqual(['publish', 'audit']);
+
+    // Failed publish must not leave a false diagnostics.policy.update audit row.
+    query.recordAudit.mockClear();
+    policy.publishPolicy.mockRejectedValueOnce(new Error('valkey down'));
+    await expect(
+      withRequest(principal(), () => controller.updatePolicy(okBody, req, 'a.b.c')),
+    ).rejects.toThrow('valkey down');
+    expect(query.recordAudit).not.toHaveBeenCalled();
+
+    // Emergency disable payload with expiresAtMs: 0 publishes and audits cleanly.
+    const disableRes = await withRequest(principal(), () =>
+      controller.updatePolicy(
+        {
+          environment: 'test',
+          surface: 'workspace',
+          mode: 'off',
+          expiresAtMs: 0,
+          disabled: true,
+        },
+        req,
+        'a.b.c',
+      ),
+    );
+    expect(disableRes.policy).toMatchObject({ mode: 'off', expiresAtMs: 0, disabled: true });
+    expect(policy.publishPolicy).toHaveBeenLastCalledWith(
+      'workspace',
+      expect.objectContaining({ mode: 'off', expiresAtMs: 0, disabled: true }),
+      true,
+    );
     expect(query.recordAudit).toHaveBeenCalledOnce();
-    expect(policy.publishPolicy).toHaveBeenCalledOnce();
   });
 });

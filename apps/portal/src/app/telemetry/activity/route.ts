@@ -43,14 +43,18 @@ function getTransport(env: ReturnType<typeof getEnv>): ActivityTransport | null 
   if (transportConfigError(env)) return null;
   const key = transportKey(env);
   if (cachedTransport?.key === key) return cachedTransport.transport;
-  const transport = createActivityTransport({
-    ingestUrl: env.DIAG_INGEST_URL as string,
-    mtlsCertFile: env.DIAG_MTLS_CERT_FILE,
-    mtlsKeyFile: env.DIAG_MTLS_KEY_FILE,
-    mtlsCaFile: env.DIAG_MTLS_CA_FILE,
-  });
-  cachedTransport = { key, transport };
-  return transport;
+  try {
+    const transport = createActivityTransport({
+      ingestUrl: env.DIAG_INGEST_URL as string,
+      mtlsCertFile: env.DIAG_MTLS_CERT_FILE,
+      mtlsKeyFile: env.DIAG_MTLS_KEY_FILE,
+      mtlsCaFile: env.DIAG_MTLS_CA_FILE,
+    });
+    cachedTransport = { key, transport };
+    return transport;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(req: Request): Promise<Response> {

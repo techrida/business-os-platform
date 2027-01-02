@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ const REVISION = '1767350000000000';
 
 const m = vi.hoisted(() => ({
   inTx: false,
-  selectRows: [] as Array<{ telemetryOptIn: boolean }>,
+  selectRows: [] as Array<{ telemetryOptIn: boolean; revision?: string | null }>,
   updateRows: [] as Array<{ id: string; revision: string | null }>,
   updatedSets: [] as unknown[],
   auditRecord: vi.fn(),
@@ -69,7 +70,7 @@ function setup() {
 
 beforeEach(() => {
   m.inTx = false;
-  m.selectRows = [{ telemetryOptIn: true }];
+  m.selectRows = [{ telemetryOptIn: true, revision: REVISION }];
   m.updateRows = [{ id: APP_USER, revision: REVISION }];
   m.updatedSets = [];
   m.auditRecord.mockReset().mockResolvedValue(undefined);
@@ -139,7 +140,7 @@ describe('MyTelemetryService.get', () => {
 describe('MyTelemetryService.update', () => {
   it('commits with row check and audit, then propagates with the committed revision', async () => {
     const service = setup();
-    m.selectRows = [{ telemetryOptIn: true }];
+    m.selectRows = [{ telemetryOptIn: true, revision: REVISION }];
     m.updateRows = [{ id: APP_USER, revision: REVISION }];
     await expect(service.update({ optIn: false })).resolves.toEqual({ optIn: false });
 
@@ -172,18 +173,25 @@ describe('MyTelemetryService.update', () => {
     expect(m.setPreference).not.toHaveBeenCalled();
   });
 
-  it('skips the write and audit for an unchanged preference, refreshing consent only', async () => {
+  it('skips the write and audit for an unchanged preference, re-propagating to repair any stale override', async () => {
     const service = setup();
-    m.selectRows = [{ telemetryOptIn: false }];
+    m.selectRows = [{ telemetryOptIn: false, revision: REVISION }];
     await expect(service.update({ optIn: false })).resolves.toEqual({ optIn: false });
     expect(m.updatedSets).toEqual([]);
     expect(m.auditRecord).not.toHaveBeenCalled();
-    expect(m.setPreference).not.toHaveBeenCalled();
-    expect(m.refreshConsent).toHaveBeenCalledWith({
+    expect(m.refreshConsent).not.toHaveBeenCalled();
+    expect(m.setPreference).toHaveBeenCalledExactlyOnceWith({
       tenantId: TENANT,
       userId: APP_USER,
       optIn: false,
+      revision: REVISION,
     });
+  });
+
+  it('rejects with ConflictException when a newer preference revision already won', async () => {
+    const service = setup();
+    m.setPreference.mockResolvedValueOnce(false);
+    await expect(service.update({ optIn: false })).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('does not propagate when the transaction fails', async () => {

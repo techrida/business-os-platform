@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import { ActivityPolicyService } from './activity-policy.service';
-import { ActivityRepository } from './activity.repository';
+import { ActivityRepository, splitApprovedBusinessValues } from './activity.repository';
 
 const payloadSchema = z
   .object({
@@ -60,7 +60,9 @@ export class ActivityFactsService {
       const active = await this.policy.evaluateService(surface);
       if (active.mode === 'off') return reject(403, 'diagnostics_off');
       // The certificate authenticates the producer, not an account preference.
+      // Check consent per user so one opted-out account never drops other users' facts in a shared flush.
       const scoped = facts.filter((fact) => fact.scoped);
+      const consentByKey = new Map<string, boolean>();
       if (scoped.length) {
         const store = this.policy.getRedis();
         if (!store) return reject(503, 'preference_unavailable');
@@ -70,15 +72,28 @@ export class ActivityFactsService {
           ),
         ];
         const consents = await store.mget(...keys);
-        if (consents.length !== keys.length || consents.some((value) => value !== '1'))
-          return reject(403, 'preference_unavailable');
+        if (consents.length !== keys.length) return reject(503, 'preference_unavailable');
+        for (let i = 0; i < keys.length; i += 1) {
+          consentByKey.set(keys[i]!, consents[i] === '1');
+        }
       }
-      for (const fact of facts) {
+      const eligible = facts.filter(
+        (fact) =>
+          !fact.scoped ||
+          consentByKey.get(`t:${fact.tenantId}:diag:consent:${fact.actorId}`) === true,
+      );
+      if (eligible.length === 0) return reject(403, 'preference_unavailable');
+      const droppedOptOut = facts.length - eligible.length;
+      for (const fact of eligible) {
         if (Date.now() >= active.leaseUntilMs) return reject(403, 'lease_expired');
-        // Facts never carry business field values. Retain only a fixed projection.
-        await this.repo.insertServiceFact({ ...fact, detail: {} });
+        // Service facts never carry business field values; retain only safe operational metadata.
+        const sanitizedDetail = splitApprovedBusinessValues(fact.detail).detail as ServiceFact['detail'];
+        await this.repo.insertServiceFact({ ...fact, detail: sanitizedDetail });
       }
-      return { status: 200, body: { accepted: facts.length } };
+      return {
+        status: 200,
+        body: droppedOptOut > 0 ? { accepted: eligible.length, droppedOptOut } : { accepted: eligible.length },
+      };
     } catch {
       return reject(503, 'storage_unavailable');
     }

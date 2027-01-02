@@ -18,6 +18,8 @@ export interface IngestResponse {
 }
 
 const MAX_CLOCK_DRIFT_MS = 60_000;
+const MAX_DEVICE_PAST_SKEW_MS = 5 * 60_000;
+const MAX_EVENT_AGE_MS = 15 * 60_000;
 const MODE_RANK: Readonly<Record<ActivityMode, number>> = {
   off: 0,
   structured: 1,
@@ -73,7 +75,15 @@ export class ActivityService {
       return { status: 409, body: { error: 'alias_mismatch' } };
     }
 
-    if (Math.abs(Date.now() - envelope.sentAtMs) > MAX_CLOCK_DRIFT_MS) {
+    const nowMs = Date.now();
+    if (
+      Math.abs(nowMs - envelope.sentAtMs) > MAX_CLOCK_DRIFT_MS ||
+      envelope.batch.sentMs > nowMs + MAX_CLOCK_DRIFT_MS ||
+      envelope.batch.sentMs < nowMs - MAX_DEVICE_PAST_SKEW_MS ||
+      envelope.batch.events.some(
+        (ev) => ev.wallMs > nowMs + MAX_CLOCK_DRIFT_MS || ev.wallMs < nowMs - MAX_EVENT_AGE_MS,
+      )
+    ) {
       return { status: 409, body: { error: 'clock_skew_exceeded' } };
     }
 

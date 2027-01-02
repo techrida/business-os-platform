@@ -216,7 +216,8 @@ export class ActivityClient {
       return false;
     }
     if (this.surface !== null && this.surface !== policy.surface) {
-      this.stop('surface_changed');
+      this.stop('surface_changed', true);
+      return false;
     }
     this.surface = policy.surface;
     const nowMs = this.now();
