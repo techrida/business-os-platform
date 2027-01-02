@@ -26,6 +26,7 @@ function FilterSelect({ filter }: { filter: ListFilter }) {
       onChange={(values) => setParam(filter.name, values)}
       allLabel={filter.allLabel}
       pluralLabel={filter.pluralLabel}
+      activity={`pt.filter.${filter.name}`}
     />
   );
 }

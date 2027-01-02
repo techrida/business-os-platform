@@ -36,7 +36,9 @@ export function RfqView({ view, now }: { view: VendorPortalRfqView; now: Date })
         </dl>
         {past ? null : (
           <div className={styles.download}>
-            <LinkButton href={`/vendor/rfqs/${view.id}/quote`}>Submit quotation</LinkButton>
+            <LinkButton href={`/vendor/rfqs/${view.id}/quote`} activity="pt.vendor.rfqs.quote">
+              Submit quotation
+            </LinkButton>
           </div>
         )}
       </header>
@@ -90,6 +92,7 @@ export function RfqView({ view, now }: { view: VendorPortalRfqView; now: Date })
                 <a
                   href={`/vendor/rfqs/${view.id}/files/${f.documentId}`}
                   aria-label={`Download ${f.filename}`}
+                  data-activity="pt.vendor.rfqs.file"
                 >
                   Download
                 </a>

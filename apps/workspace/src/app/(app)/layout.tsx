@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
 import { accountLabel } from '@/components/shell/account-label';
+import { ActivityProvider } from '@/components/activity-provider';
 import { FormRecovery } from '@/components/shell/form-recovery';
 import { Header } from '@/components/shell/header';
 import { ShellCountsProvider } from '@/components/shell/shell-counts';
@@ -13,6 +14,7 @@ import { NumberSystemProvider } from '@/components/ui/number-system-context';
 import { WebVitals } from '@/components/web-vitals';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { getNumberSystems } from '@/lib/display-settings';
+import { getEnv } from '@/lib/env';
 import { getMeOrNull, permissionsFrom } from '@/lib/live-permissions';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 import { getSession, signInPath } from '@/lib/session';
@@ -42,10 +44,24 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // The person's name leads the user card with their roles under it; without a name the roles lead, as before.
   const displayName = me?.displayName?.trim() || null;
 
+  let activityEnabled = false;
+  try {
+    const diagMode = getEnv().DIAG_ACTIVITY_MODE;
+    activityEnabled = diagMode === 'structured' || diagMode === 'synthetic';
+  } catch {
+    // Fail closed for telemetry; unrelated shell rendering keeps its normal error handling.
+    activityEnabled = false;
+  }
+
   return (
     <ShellFrame>
       {/* Only signed-in staff report vitals: /telemetry/vitals needs a session. */}
       <WebVitals />
+      <Suspense fallback={null}>
+        {activityEnabled ? (
+          <ActivityProvider enabled={activityEnabled} surface="workspace" />
+        ) : null}
+      </Suspense>
       {/* One counts poll per tab feeds the sidebar's Inbox badge and the header bell. It reads both numbers once
           on arrival, after the page is on screen. */}
       <ShellCountsProvider>

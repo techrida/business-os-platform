@@ -15,6 +15,8 @@ import { MySecurityController } from './my-security.controller';
 import { MySecurityService } from './my-security.service';
 import { MySessionsController } from './my-sessions.controller';
 import { MySessionsService } from './my-sessions.service';
+import { MyTelemetryController } from './my-telemetry.controller';
+import { MyTelemetryService } from './my-telemetry.service';
 import { SessionDirectory, ValkeySessionDirectory } from './session-directory';
 import { ShellController } from './shell.controller';
 import { WorkSummaryController } from './work-summary.controller';
@@ -35,6 +37,7 @@ import { WorkSummaryModule } from './work-summary.module';
     MyProfileController,
     MySecurityController,
     MySessionsController,
+    MyTelemetryController,
     ShellController,
     MyEmployeeController,
     WorkSummaryController,
@@ -43,6 +46,7 @@ import { WorkSummaryModule } from './work-summary.module';
     MyProfileService,
     MySecurityService,
     MySessionsService,
+    MyTelemetryService,
     { provide: SessionDirectory, useClass: ValkeySessionDirectory },
     // How recent a sign-in the authenticator app and the removals need, read as ApprovalsHttpModule reads it.
     {

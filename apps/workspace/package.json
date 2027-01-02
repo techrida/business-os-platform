@@ -16,6 +16,8 @@
     "e2e:prod": "playwright test --project=prod"
   },
   "dependencies": {
+    "@bos/activity-browser": "workspace:*",
+    "@bos/activity-server": "workspace:*",
     "@atlaskit/pragmatic-drag-and-drop": "catalog:",
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "catalog:",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",

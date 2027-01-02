@@ -15,6 +15,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@bos/activity-browser": "workspace:*",
+    "@bos/activity-server": "workspace:*",
     "@bos/contracts": "workspace:*",
     "@bos/bff-core": "workspace:*",
     "@bos/dev-accounts": "workspace:*",

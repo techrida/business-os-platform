@@ -1,0 +1,307 @@
+{
+  "version": 1,
+  "contractVersion": 1,
+  "description": "U8 compiled on/off comparison matrix for Business OS testing diagnostics, lead and both portal pilots.",
+  "isolation": {
+    "isolatedFlag": "ACTIVITY_COMPARE_ISOLATED",
+    "requireExplicitBaseUrls": ["BASE_URL", "PORTAL_E2E_BASE_URL"],
+    "allowedHosts": ["localhost", "127.0.0.1", "*.localhost"],
+    "trustEnv": "NODE_EXTRA_CA_CERTS",
+    "caFileEnv": "BOS_E2E_CA_FILE"
+  },
+  "modes": [
+    {
+      "id": "baseline",
+      "kind": "baseline",
+      "activityTraffic": "none",
+      "description": "Compiled build without the new diagnostics capture"
+    },
+    {
+      "id": "off",
+      "kind": "off",
+      "activityTraffic": "none",
+      "description": "New compiled build with DIAG_ACTIVITY_MODE=off"
+    },
+    {
+      "id": "structured",
+      "kind": "structured",
+      "activityTraffic": "accepted",
+      "description": "New compiled build with structured diagnostics admitted"
+    },
+    {
+      "id": "synthetic",
+      "kind": "synthetic",
+      "activityTraffic": "accepted",
+      "description": "New compiled build with synthetic diagnostics admitted"
+    },
+    {
+      "id": "saturated",
+      "kind": "saturated",
+      "activityTraffic": "backpressure",
+      "description": "Diagnostics ingest saturated; business flows must continue and loss must be explicit"
+    },
+    {
+      "id": "unreachable",
+      "kind": "unreachable",
+      "activityTraffic": "failed",
+      "description": "Diagnostics ingest unreachable; business flows must continue without accepted batches"
+    }
+  ],
+  "blocks": {
+    "required": 3,
+    "minDistinctSuccessfulMatchedActions": 60,
+    "minMatchedActionsPerBlock": 20,
+    "maxFailedAttempts": 0,
+    "maxUnmatchedAttempts": 0
+  },
+  "browser": {
+    "variants": [
+      {
+        "id": "desktop-chromium-lan-pointer-cold",
+        "engine": "chromium",
+        "device": "desktop",
+        "network": "lan",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 60
+      },
+      {
+        "id": "desktop-chromium-lan-keyboard-warm",
+        "engine": "chromium",
+        "device": "desktop",
+        "network": "lan",
+        "input": "keyboard",
+        "navigation": "warm",
+        "minActions": 60
+      },
+      {
+        "id": "phone-chromium-lan-touch-warm",
+        "engine": "chromium",
+        "device": "midrange-phone",
+        "network": "lan",
+        "input": "touch",
+        "navigation": "warm",
+        "minActions": 60
+      },
+      {
+        "id": "phone-chromium-lan-pointer-cold",
+        "engine": "chromium",
+        "device": "midrange-phone",
+        "network": "lan",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 60
+      },
+      {
+        "id": "desktop-chromium-cpu4x-lan-pointer-cold",
+        "engine": "chromium",
+        "device": "cpu-4x",
+        "network": "lan",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 60
+      },
+      {
+        "id": "desktop-chromium-10-1-40ms-pointer-cold",
+        "engine": "chromium",
+        "device": "desktop",
+        "network": "10-1-40ms",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 60
+      },
+      {
+        "id": "desktop-chromium-1.6-0.256-150ms-pointer-cold",
+        "engine": "chromium",
+        "device": "desktop",
+        "network": "1.6-0.256-150ms",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 60
+      },
+      {
+        "id": "desktop-chromium-intermittent-300ms-pointer-cold",
+        "engine": "chromium",
+        "device": "desktop",
+        "network": "intermittent-300ms",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 60
+      },
+      {
+        "id": "desktop-chromium-offline-pointer-cold",
+        "engine": "chromium",
+        "device": "desktop",
+        "network": "offline",
+        "input": "pointer",
+        "navigation": "cold",
+        "minActions": 0,
+        "expectedFailure": true
+      }
+    ],
+    "cells": [
+      {
+        "id": "workspace-lead",
+        "surface": "workspace",
+        "spec": "e2e/p7/platform/activity/lead-pilot.spec.ts",
+        "project": "p7",
+        "expectedTests": 5,
+        "repeatEach": 4,
+        "flows": [
+          "create-lead",
+          "open-existing-lead",
+          "typed-unlinked",
+          "double-click",
+          "same-title",
+          "permission-denied"
+        ],
+        "modes": ["baseline", "off", "structured", "synthetic", "saturated", "unreachable"],
+        "variants": [
+          "desktop-chromium-lan-pointer-cold",
+          "desktop-chromium-lan-keyboard-warm",
+          "phone-chromium-lan-touch-warm",
+          "desktop-chromium-cpu4x-lan-pointer-cold",
+          "desktop-chromium-10-1-40ms-pointer-cold",
+          "desktop-chromium-1.6-0.256-150ms-pointer-cold",
+          "desktop-chromium-intermittent-300ms-pointer-cold",
+          "desktop-chromium-offline-pointer-cold"
+        ]
+      },
+      {
+        "id": "workspace-telemetry-pref",
+        "surface": "workspace",
+        "spec": "e2e/p7/platform/activity/telemetry-pref.spec.ts",
+        "project": "p7",
+        "expectedTests": 2,
+        "repeatEach": 5,
+        "flows": ["telemetry-pref", "route-negative"],
+        "modes": ["baseline", "off", "structured", "synthetic", "saturated", "unreachable"],
+        "activityTrafficByMode": {
+          "baseline": "none",
+          "off": "none",
+          "structured": "none",
+          "synthetic": "none",
+          "saturated": "none",
+          "unreachable": "none"
+        },
+        "variants": ["desktop-chromium-lan-pointer-cold"]
+      },
+      {
+        "id": "portal-invoices",
+        "surface": "portal",
+        "spec": "e2e/activity/customer-invoices.spec.ts",
+        "project": null,
+        "expectedTests": 3,
+        "repeatEach": 5,
+        "flows": ["portal-invoices"],
+        "modes": ["baseline", "off", "structured", "synthetic", "saturated", "unreachable"],
+        "variants": [
+          "desktop-chromium-lan-pointer-cold",
+          "phone-chromium-lan-pointer-cold",
+          "desktop-chromium-cpu4x-lan-pointer-cold",
+          "desktop-chromium-10-1-40ms-pointer-cold",
+          "desktop-chromium-1.6-0.256-150ms-pointer-cold",
+          "desktop-chromium-intermittent-300ms-pointer-cold"
+        ]
+      },
+      {
+        "id": "portal-vendor-quote",
+        "surface": "portal",
+        "spec": "e2e/activity/vendor-quote.spec.ts",
+        "project": null,
+        "expectedTests": 3,
+        "repeatEach": 5,
+        "flows": ["portal-vendor-quote"],
+        "modes": ["baseline", "off", "structured", "synthetic", "saturated", "unreachable"],
+        "variants": [
+          "desktop-chromium-lan-pointer-cold",
+          "phone-chromium-lan-pointer-cold",
+          "desktop-chromium-cpu4x-lan-pointer-cold",
+          "desktop-chromium-10-1-40ms-pointer-cold",
+          "desktop-chromium-1.6-0.256-150ms-pointer-cold",
+          "desktop-chromium-intermittent-300ms-pointer-cold"
+        ]
+      }
+    ]
+  },
+  "budgets": {
+    "baseline": {
+      "pageGoodMs": 400,
+      "pageGateMs": 500,
+      "pagePoorMs": 1000,
+      "actionBackendGoodMs": 50,
+      "actionBackendPoorMs": 80,
+      "readBackendGoodMs": 300,
+      "readBackendPoorMs": 600,
+      "jobGoodMs": 3000,
+      "jobPoorMs": 10000
+    },
+    "off": {
+      "initialGzipExtraBytes": 1024,
+      "activityRequests": 0,
+      "activityListeners": 0
+    },
+    "on": {
+      "deferredGzipExtraBytes": 4096,
+      "earlyGzipExtraBytes": 1024,
+      "hotDispatchP95Ms": 0.25,
+      "batchTaskP95Ms": 4,
+      "attributableLongTask50Ms": 0,
+      "extraRetainedHeapBytes": 1048576,
+      "heapSlopeBytesPerMinute": 0,
+      "averageTrafficKbPerSecPerTab": 0.6,
+      "ingestP95Ms": 150,
+      "ingestErrorRate": 0.01,
+      "normalKnownDrops": 0,
+      "cpuRisePercentagePoints": 5,
+      "pairedP95DeltaMs": {
+        "acknowledgment": 5,
+        "resultOrNavigation": 10,
+        "firstLoad": 20,
+        "businessBackendAction": 2,
+        "businessBackendRead": 5,
+        "job": 50
+      }
+    }
+  },
+  "k6": {
+    "script": "perf/k6/activity.js",
+    "warmupSeconds": 120,
+    "blockMinutes": 20,
+    "blocks": 3,
+    "concurrency": [25, 50],
+    "roles": ["staff", "customer", "vendor"],
+    "burstMultiplier": 5,
+    "bursts": 5,
+    "soakMinutes": 30,
+    "observedBatchSizesBytes": [1889, 2621],
+    "eventsPerBatch": 12,
+    "normalEventsPerSecond": 1,
+    "burstEventsPerSecond": 20,
+    "sustainedEventsPerSecond": 5,
+    "ingestP95Ms": 150,
+    "ingestErrorRate": 0.01,
+    "maxKnownDrops": 0,
+    "cpuRisePercentagePoints": 5
+  },
+  "evidence": {
+    "requiredRecordFields": [
+      "v",
+      "kind",
+      "cell",
+      "mode",
+      "block",
+      "surface",
+      "flow",
+      "action",
+      "matched",
+      "success",
+      "pageMs",
+      "requestIds",
+      "activityRequests",
+      "activityBytes",
+      "activityAccepted"
+    ],
+    "actionEvidenceFileEnv": "ACTIVITY_EVIDENCE_FILE"
+  }
+}

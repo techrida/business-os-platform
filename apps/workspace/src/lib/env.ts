@@ -35,6 +35,14 @@ export interface WorkspaceEnv {
    * LOGIN_CLAIMS_PER_MINUTE (300).
    */
   BOS_LOGIN_CLAIMS_PER_MINUTE?: number | undefined;
+  /** Testing diagnostics (default off). */
+  DIAG_ACTIVITY_MODE?: 'off' | 'structured' | 'synthetic' | undefined;
+  DIAG_ENV?: string | undefined;
+  DIAG_BUILD_ID?: string | undefined;
+  DIAG_INGEST_URL?: string | undefined;
+  DIAG_MTLS_CERT_FILE?: string | undefined;
+  DIAG_MTLS_KEY_FILE?: string | undefined;
+  DIAG_MTLS_CA_FILE?: string | undefined;
 }
 
 const nonEmpty = z.string().trim().min(1, 'is required');
@@ -120,6 +128,13 @@ const EnvSchema = z
     /** Not gated on NODE_ENV: the compose `app` profile is a production build on `*.localhost`. */
     BOS_DEV_LOGIN_RATE_LIMIT: z.coerce.number().int().min(21).max(10_000).optional(),
     BOS_LOGIN_CLAIMS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).optional(),
+    DIAG_ACTIVITY_MODE: z.enum(['off', 'structured', 'synthetic']).optional(),
+    DIAG_ENV: z.string().trim().max(32).optional(),
+    DIAG_BUILD_ID: z.string().trim().max(64).optional(),
+    DIAG_INGEST_URL: optionalHttpUrl,
+    DIAG_MTLS_CERT_FILE: z.string().trim().min(1).optional(),
+    DIAG_MTLS_KEY_FILE: z.string().trim().min(1).optional(),
+    DIAG_MTLS_CA_FILE: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.BOS_DEV_LOGIN_RATE_LIMIT !== undefined && !isLocalhostUrl(env.WORKSPACE_PUBLIC_URL)) {
@@ -171,6 +186,27 @@ export function getEnv(): WorkspaceEnv {
       })
       .join('; ');
     throw new Error(`Invalid workspace environment: ${problems}`);
+  }
+  // BOS_DEV_TOOLS is inlined by Next at build time. A runtime mode flag alone
+  // cannot opt a production image into synthetic collection.
+  const cfg = parsed.data;
+  if (cfg.DIAG_ACTIVITY_MODE && cfg.DIAG_ACTIVITY_MODE !== 'off') {
+    const syntheticAllowed =
+      process.env.BOS_DEV_TOOLS === '1' &&
+      process.env.DIAG_SYNTHETIC_ENABLED === 'true' &&
+      cfg.DIAG_ENV === 'synthetic';
+    const target = cfg.DIAG_INGEST_URL ? new URL(cfg.DIAG_INGEST_URL) : undefined;
+    if (
+      (cfg.DIAG_ACTIVITY_MODE === 'synthetic' && !syntheticAllowed) ||
+      target?.protocol !== 'https:' ||
+      target.username ||
+      target.password ||
+      !cfg.DIAG_MTLS_CA_FILE ||
+      !cfg.DIAG_MTLS_CERT_FILE ||
+      !cfg.DIAG_MTLS_KEY_FILE
+    ) {
+      cfg.DIAG_ACTIVITY_MODE = 'off';
+    }
   }
   cached = parsed.data;
   return cached;

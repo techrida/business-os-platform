@@ -149,6 +149,27 @@ const coreShape = (service: ServiceName) => ({
       .refine(urlWithProtocol(['https:']), 'must be an https URL')
       .optional(),
   ),
+  // Testing diagnostics (default off). Dedicated bos_diag DB URL — never the business DATABASE_URL.
+  DIAG_ACTIVITY_MODE: z.enum(['off', 'structured', 'synthetic']).default('off'),
+  DIAG_ENV: blankAsUnset.pipe(z.string().max(32).optional()),
+  DIAG_BUILD_ID: blankAsUnset.pipe(z.string().max(64).optional()),
+  DIAG_HARD_END_UTC: blankAsUnset.pipe(z.string().max(64).optional()),
+  DIAG_DATABASE_URL: blankAsUnset.pipe(
+    z
+      .string()
+      .refine(
+        urlWithProtocol(['postgres:', 'postgresql:']),
+        'must be a postgres:// or postgresql:// URL',
+      )
+      .optional(),
+  ),
+  DIAG_OPERATOR_SUBS: blankAsUnset.pipe(z.string().max(4000).optional()),
+  DIAG_LISTEN_HOST: blankAsUnset.pipe(z.string().max(128).optional()),
+  DIAG_LISTEN_PORT: port.optional(),
+  DIAG_MTLS_CERT_FILE: blankAsUnset.pipe(z.string().max(512).optional()),
+  DIAG_MTLS_KEY_FILE: blankAsUnset.pipe(z.string().max(512).optional()),
+  DIAG_MTLS_CA_FILE: blankAsUnset.pipe(z.string().max(512).optional()),
+  DIAG_SYNTHETIC_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
 /** The compose service name; applied outside production only. */
@@ -636,6 +657,19 @@ const coreSchema = (service: ServiceName) =>
 const apiSchema = z
   .object({ ...coreShape('api'), ...apiShape })
   .superRefine((cfg, ctx) => {
+    if (
+      (cfg.DIAG_ACTIVITY_MODE === 'synthetic' || cfg.DIAG_SYNTHETIC_ENABLED === 'true') &&
+      (cfg.NODE_ENV === 'production' ||
+        cfg.DIAG_ENV !== 'synthetic' ||
+        cfg.DIAG_SYNTHETIC_ENABLED !== 'true')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DIAG_ACTIVITY_MODE'],
+        message:
+          'synthetic capture requires a dedicated non-production synthetic environment and explicit enablement',
+      });
+    }
     const problem = issuerProblem(cfg.OIDC_ISSUER, cfg.NODE_ENV);
     if (problem !== undefined)
       ctx.addIssue({ code: 'custom', path: ['OIDC_ISSUER'], message: problem });
@@ -719,6 +753,19 @@ export abstract class CoreConfig {
   abstract readonly FIELD_ENC_KEYS?: FieldKeyring | undefined;
   /** Global Discord webhook for operator alerts; a stored alerts.discord_webhook overrides it. Secret: never log. */
   abstract readonly BOS_ALERTS_DISCORD_WEBHOOK_URL?: string | undefined;
+  /** Testing diagnostics (default off). Dedicated bos_diag DB URL — never the business DATABASE_URL. */
+  abstract readonly DIAG_ACTIVITY_MODE: 'off' | 'structured' | 'synthetic';
+  abstract readonly DIAG_ENV?: string | undefined;
+  abstract readonly DIAG_BUILD_ID?: string | undefined;
+  abstract readonly DIAG_HARD_END_UTC?: string | undefined;
+  abstract readonly DIAG_DATABASE_URL?: string | undefined;
+  abstract readonly DIAG_OPERATOR_SUBS?: string | undefined;
+  abstract readonly DIAG_LISTEN_HOST?: string | undefined;
+  abstract readonly DIAG_LISTEN_PORT?: number | undefined;
+  abstract readonly DIAG_MTLS_CERT_FILE?: string | undefined;
+  abstract readonly DIAG_MTLS_KEY_FILE?: string | undefined;
+  abstract readonly DIAG_MTLS_CA_FILE?: string | undefined;
+  abstract readonly DIAG_SYNTHETIC_ENABLED: 'true' | 'false';
 }
 
 /** The API's config: the core plus its port and the OIDC settings. */

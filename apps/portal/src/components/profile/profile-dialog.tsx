@@ -1,6 +1,7 @@
 'use client';
 
 import type { MyProfile } from '@bos/contracts';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
@@ -90,6 +91,8 @@ export function ProfileDialog({
 /** Mounted only while the dialog is open, so every opening reads fresh data and closing drops it. */
 function ProfileBody({ canSetPicture }: { canSetPicture: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const telemetryHref = pathname.startsWith('/vendor') ? '/vendor/telemetry' : '/telemetry';
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -183,6 +186,10 @@ function ProfileBody({ canSetPicture }: { canSetPicture: boolean }) {
           <p className={styles.role}>{roleLabel(profile.roles)}</p>
         </div>
       </section>
+      <div className={styles.preferenceLink}>
+        <Link href={telemetryHref}>Telemetry preferences</Link>
+        <span>Choose whether diagnostic telemetry is collected for your account.</span>
+      </div>
       <ProfileSecurity />
       <PortalFooter />
     </div>

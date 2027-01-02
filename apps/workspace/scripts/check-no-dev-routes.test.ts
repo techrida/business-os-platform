@@ -164,6 +164,15 @@ describe('check-no-dev-routes', () => {
     expect(run([nextDir]).status).toBe(1);
   });
 
+  it('rejects the synthetic diagnostics marker in production chunks', () => {
+    const nextDir = fixtureBuild({
+      files: { 'static/chunks/activity.js': 'BOS_DIAG_SYNTHETIC' },
+    });
+    const result = run([nextDir]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('BOS_DIAG_SYNTHETIC');
+  });
+
   it('fails when the DEV MENU marker is in a client static chunk', () => {
     const nextDir = fixtureBuild({
       files: { 'static/chunks/dev-menu.js': `h("div",{"data-marker":"${DEV_MENU_MARKER}"})` },

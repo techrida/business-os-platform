@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: Business OS Internal Activity Diagnostics API
+  version: 1.0.0
+  description: >
+    Private internal contract for BFF-to-API activity ingestion and operator-only
+    diagnostics queries. Never published to docs/openapi.json or exposed to MCP.
+servers:
+  - url: /
+    description: Authenticated application API
+security:
+  - userSession: []
+components:
+  securitySchemes:
+    userSession:
+      type: http
+      scheme: bearer
+    serviceCertificate:
+      type: mutualTLS
+  schemas:
+    Preference:
+      type: object
+      additionalProperties: false
+      required: [optIn]
+      properties:
+        optIn: { type: boolean }
+    Search:
+      type: object
+      additionalProperties: false
+      required: [fromMs, toMs]
+      properties:
+        fromMs: { type: integer, minimum: 0 }
+        toMs: { type: integer, minimum: 0 }
+        surface: { enum: [workspace, portal] }
+        release: { type: string }
+        kind: { type: string }
+        result: { enum: [success, failure, unknown, info] }
+        route: { type: string }
+        actorId: { type: string, format: uuid }
+        sessionAlias: { type: string, format: uuid }
+        tabId: { type: string, format: uuid }
+        requestId: { type: string }
+        traceId: { type: string }
+        actionId: { type: string, format: uuid }
+        partyId: { type: string, format: uuid }
+        cursor: { type: string, maxLength: 256 }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 50 }
+  requestBodies:
+    Filters:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Search' }
+  responses:
+    SavedPreference:
+      description: Current telemetry preference for the authenticated account
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Preference' }
+paths:
+  /v1/me/telemetry:
+    get:
+      summary: Read your preference independently of the global capture mode
+      responses:
+        '200': { $ref: '#/components/responses/SavedPreference' }
+        '401': { description: Authentication required }
+    patch:
+      summary: Save your choice for this account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Preference' }
+      responses:
+        '200': { $ref: '#/components/responses/SavedPreference' }
+        '400': { description: Invalid preference }
+        '401': { description: Authentication required }
+  /internal/activity/v1/batches:
+    servers:
+      - url: https://api-diag.internal
+        description: Dedicated private listener without a public route
+    post:
+      security:
+        - serviceCertificate: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              description: ActivityIngestEnvelopeSchema from packages/contracts/src/activity.ts
+              type: object
+              required:
+                [
+                  v,
+                  surface,
+                  environment,
+                  service,
+                  nonce,
+                  sentAtMs,
+                  binding,
+                  webBuild,
+                  ingestRequestId,
+                  batch,
+                ]
+      summary: Ingest a verified, secret-scrubbed activity batch from Workspace or Portal BFF
+      responses:
+        '200': { description: Persisted receipt }
+        '400': { description: Invalid envelope or batch }
+        '401': { description: Unauthenticated }
+        '403': { description: Disabled, opted out, or missing alias }
+        '409': { description: Replay, clock skew, alias mismatch, or sequence conflict }
+        '413': { description: Envelope exceeds 15, 360 bytes }
+        '415': { description: Unsupported content type or encoding }
+        '422': { description: Unsupported contract version }
+        '429': { description: Rate limited }
+        '503': { description: Replay store or bos_diag unavailable }
+  /internal/activity/v1/facts:
+    servers:
+      - url: https://api-diag.internal
+    post:
+      summary: Record bounded web server observations from a certified service
+      security:
+        - serviceCertificate: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [v, facts]
+              properties:
+                v: { const: 1 }
+                facts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    description: ServiceFactSchema from packages/contracts/src/activity.ts
+      responses:
+        '200': { description: Accepted observations }
+        '400': { description: Invalid facts }
+        '403': { description: Invalid scope, policy or preference }
+        '413': { description: Body exceeds 64 KiB }
+        '503': { description: Storage or preference check unavailable }
+  /v1/diagnostics/detail:
+    post:
+      summary: Read one event within the current organization after a live grant check
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [eventId, receivedDay]
+              properties:
+                eventId: { type: string, format: uuid }
+                receivedDay: { type: string, format: date }
+      responses:
+        '200': { description: Event within retention }
+        '401': { description: Recent authentication required for business values }
+        '403': { description: Missing grant or operator enrollment }
+        '404': { description: No visible event }
+  /v1/diagnostics/search:
+    post:
+      requestBody: { $ref: '#/components/requestBodies/Filters' }
+      summary: Operator-only filtered timeline search (Founder grant + DIAG_OPERATOR_SUBS)
+      responses:
+        '200': { description: Bounded redacted event page }
+        '403': { description: Missing grant or operator enrollment }
+  /v1/diagnostics/export:
+    post:
+      requestBody: { $ref: '#/components/requestBodies/Filters' }
+      summary: Operator-only JSONL export (capped at 5,000 rows / 5 MiB)
+      responses:
+        '200': { description: application/x-ndjson export }
+        '403': { description: Missing grant or operator enrollment }
+  /v1/diagnostics/policy:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [environment, surface, mode, expiresAtMs]
+              properties:
+                environment: { type: string }
+                surface: { enum: [workspace, portal] }
+                mode: { enum: ['off', structured, synthetic] }
+                expiresAtMs: { type: integer, minimum: 0 }
+                disabled: { type: boolean }
+      summary: Operator-only runtime policy update and emergency kill switch
+      responses:
+        '200': { description: Updated policy }
+        '403': { description: Missing grant or operator enrollment }

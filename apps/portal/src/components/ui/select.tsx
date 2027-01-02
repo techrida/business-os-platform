@@ -29,6 +29,11 @@ import {
 import { Icon, type IconName } from './icon';
 import { dropdownPopoverProps, usePopoverContainer } from './popover-container';
 import { useFormReset } from './use-form-reset';
+import {
+  activityPairedAction,
+  activityRecord,
+  isActivityActive,
+} from '@/lib/activity-bridge';
 import styles from './select.module.css';
 
 /** What `onChange` receives: the parts of a native change event that callers read. */
@@ -73,6 +78,7 @@ export interface SelectProps {
   'aria-labelledby'?: string | undefined;
   'aria-describedby'?: string | undefined;
   'aria-invalid'?: boolean | 'true' | 'false' | undefined;
+  activity?: string | undefined;
 }
 
 /** Key for the empty-string option: React Aria keys must not be empty. */
@@ -143,6 +149,7 @@ export function Select({
   'aria-labelledby': ariaLabelledBy,
   'aria-describedby': ariaDescribedBy,
   'aria-invalid': ariaInvalid,
+  activity,
 }: SelectProps) {
   const all = optionProp ?? readOptions(children);
   const emptyOption = all.find((o) => o.value === '');
@@ -206,13 +213,22 @@ export function Select({
       // Commit before notifying, so a handler that submits the form reads the new value.
       flushSync(() => setInner(next));
       const form = root.current?.closest('form') ?? null;
+      if (activity !== undefined && isActivityActive()) {
+        const paired = activityPairedAction(trigger.current, root.current);
+        activityRecord('selection', next === '' ? 'clear' : 'choose', {
+          control: activity,
+          ...(paired ? { action: paired } : {}),
+          detail: { choice: next === '' ? 'clear' : 'choose' },
+        });
+      }
       onChange?.({
         target: { name: name ?? '', value: next },
         currentTarget: { name: name ?? '', value: next, form },
       });
     },
-    [name, onChange, isResetting],
+    [name, onChange, isResetting, activity],
   );
+  const activityAttr = activity ? { 'data-activity': activity } : {};
 
   return (
     <AriaSelect
@@ -241,7 +257,7 @@ export function Select({
           {...(form ? { form } : {})}
         />
       ) : null}
-      <Trigger ref={trigger} className={styles.trigger ?? ''} {...(id ? { id } : {})}>
+      <Trigger ref={trigger} className={styles.trigger ?? ''} {...(id ? { id } : {})} {...activityAttr}>
         <SelectValue className={styles.value ?? ''} />
         <Icon name="chevron-down" size={20} className={styles.chevron} />
       </Trigger>

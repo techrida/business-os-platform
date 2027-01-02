@@ -4,6 +4,7 @@ import { type Branding, BrandingSchema } from '@bos/contracts';
 
 import { apiFetch } from './api';
 import { readShell } from './api-shell';
+import { ensureDiagBinding } from './diag-binding';
 import { getEnv } from './env';
 import { inRenderPass } from './render-pass';
 import type { Session } from './session';
@@ -16,7 +17,10 @@ import type { Session } from './session';
 export async function getBranding(session: Session): Promise<Branding | null> {
   if (inRenderPass()) {
     const read = await readShell(session.accessToken);
-    if (read.kind === 'ok') return read.shell.branding;
+    if (read.kind === 'ok') {
+      await ensureDiagBinding(session, read.shell.me);
+      return read.shell.branding;
+    }
     if (read.kind === 'failed') return null;
   }
   try {

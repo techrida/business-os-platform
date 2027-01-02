@@ -28,6 +28,8 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/docs/package.json apps/docs/package.json
 COPY apps/workspace/package.json apps/workspace/package.json
 COPY apps/portal/package.json apps/portal/package.json
+COPY packages/activity-browser/package.json packages/activity-browser/package.json
+COPY packages/activity-server/package.json packages/activity-server/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/db/package.json packages/db/package.json
 COPY packages/dev-accounts/package.json packages/dev-accounts/package.json

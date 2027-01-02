@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Button } from './button';
 import { Icon } from './icon';
 import { PopoverContainerContext } from './popover-container';
+import { activityRecord } from '@/lib/activity-bridge';
 import styles from './dialog.module.css';
 
 export type DialogSize = 'small' | 'medium' | 'large' | 'full';
@@ -52,6 +53,7 @@ export interface DialogProps {
   closeLabel?: string | undefined;
   className?: string | undefined;
   bodyClassName?: string | undefined;
+  activity?: string | undefined;
 }
 
 /**
@@ -90,14 +92,24 @@ export function Dialog({
   closeLabel = 'Close',
   className,
   bodyClassName,
+  activity,
 }: DialogProps) {
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
   const scrolls = useOverflow(body);
+  const handleOpenChange = (next: boolean) => {
+    if (activity !== undefined) {
+      activityRecord('dialog', next ? 'open' : 'dismiss', {
+        control: activity,
+        detail: { choice: next ? 'open' : 'dismiss' },
+      });
+    }
+    onOpenChange?.(next);
+  };
   const root: RadixDialog.DialogProps = {
     ...(open !== undefined ? { open } : {}),
     ...(defaultOpen !== undefined ? { defaultOpen } : {}),
-    ...(onOpenChange ? { onOpenChange } : {}),
+    ...(activity !== undefined || onOpenChange ? { onOpenChange: handleOpenChange } : {}),
   };
   return (
     <RadixDialog.Root {...root}>
@@ -197,6 +209,7 @@ export interface ConfirmDialogProps {
    */
   onConfirm: () => void | boolean | Promise<void | boolean>;
   size?: DialogSize | undefined;
+  activity?: string | undefined;
 }
 
 /**
@@ -225,6 +238,7 @@ export function ConfirmDialog({
   destructive = false,
   onConfirm,
   size = 'small',
+  activity,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [innerOpen, setInnerOpen] = useState(defaultOpen ?? false);
@@ -239,6 +253,12 @@ export function ConfirmDialog({
 
   async function confirm() {
     setPending(true);
+    if (activity !== undefined) {
+      activityRecord('dialog', 'confirm', {
+        control: activity,
+        detail: { choice: 'confirm' },
+      });
+    }
     try {
       const result = await onConfirm();
       if (result !== false) setOpen(false);
@@ -258,6 +278,7 @@ export function ConfirmDialog({
     tone: destructive ? 'destructive' : 'default',
     locked: pending,
     closeOnOutsideClick: !destructive,
+    ...(activity !== undefined ? { activity } : {}),
     ...(trigger ? { trigger } : {}),
     ...(description ? { description } : {}),
     ...(destructive ? { initialFocusRef: cancelRef } : {}),
@@ -268,7 +289,15 @@ export function ConfirmDialog({
           variant="secondary"
           className={destructive ? styles.dangerCancel : undefined}
           disabled={pending}
-          onClick={() => setOpen(false)}
+          onClick={() => {
+            if (activity !== undefined) {
+              activityRecord('dialog', 'dismiss', {
+                control: activity,
+                detail: { choice: 'dismiss' },
+              });
+            }
+            setOpen(false);
+          }}
         >
           {cancelLabel}
         </Button>

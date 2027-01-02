@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 
 import { ApiError, getMe } from '@/lib/api';
 import { recordSignIn } from '@/lib/api-sessions';
+import { readLoginDiagBinding } from '@/lib/diag-binding';
 import { getEnv } from '@/lib/env';
 import { portalCookieName } from '@/lib/cookie-name';
 import {
@@ -248,6 +249,11 @@ async function signIn(
       return { signedIn: true, location: '/not-available' };
     }
     if (!me.partyId) return { signedIn: true, location: '/no-access' };
+    const diagBinding = await readLoginDiagBinding(
+      tokens.accessToken,
+      { sub, orgKind: me.orgKind, partyId: me.partyId },
+      me,
+    );
     const sessionId = await createSession(
       {
         sub,
@@ -256,6 +262,7 @@ async function signIn(
         partyId: me.partyId,
         roles: me.roles,
         ...tokens,
+        ...(diagBinding !== undefined ? { diagBinding } : {}),
       },
       seen,
     );

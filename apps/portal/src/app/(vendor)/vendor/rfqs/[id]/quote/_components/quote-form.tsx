@@ -3,7 +3,7 @@
 import { CURRENCIES, type Currency } from '@bos/contracts';
 import { DEFAULT_NUMBER_SYSTEMS, type NumberSystems } from '@bos/locale';
 import Link from 'next/link';
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/portal/alert';
 import { Field, Input } from '@/components/portal/field';
@@ -12,7 +12,18 @@ import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DecimalInput, MoneyInput } from '@/components/ui/number-input';
 import { Select } from '@/components/ui/select';
+import {
+  activityAbandonForm,
+  activityCreateAction,
+  activityFinish,
+  activityPairedAction,
+  activityRecord,
+} from '@/lib/activity-bridge';
 import { currencyOptions } from '@/lib/enabled-currencies';
+import {
+  clearQuoteSubmitPending,
+  markQuoteSubmitPending,
+} from '@/lib/quote-submit-pending';
 
 import { FileUpload } from '../../../../_upload/file-upload';
 import styles from '../../../../_upload/upload.module.css';
@@ -71,16 +82,58 @@ export function QuoteForm({
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const reportedOutcome = useRef<QuoteFormState | null>(null);
 
   useEffect(() => {
     if (state.error) errorRef.current?.focus();
   }, [state]);
 
+  useEffect(() => {
+    if (reportedOutcome.current === state) return;
+    reportedOutcome.current = state;
+    const fields = Object.keys(state.fieldErrors ?? {});
+    if (!state.error && fields.length === 0) return;
+    clearQuoteSubmitPending();
+    const paired = activityPairedAction(formRef.current);
+    const action = paired ?? undefined;
+    const formControl = 'pt.vendor.rfqs.quote.form';
+    if (state.error) {
+      activityRecord('validation', 'invalid', {
+        ...(action ? { action } : {}),
+        control: formControl,
+        detail: { field: 'form', rule: 'form_error', choice: 'field_error' },
+      });
+      activityFinish(action, 'failure', { choice: 'field_error', reason: 'form_error' });
+      return;
+    }
+    for (const field of fields.slice(0, 4)) {
+      activityRecord('validation', 'invalid', {
+        ...(action ? { action } : {}),
+        control: formControl,
+        detail: { field, rule: 'field_error', choice: 'field_error' },
+      });
+    }
+    activityFinish(action, 'failure', { choice: 'field_error', reason: 'field_errors' });
+  }, [state]);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    const action = activityPairedAction(event.currentTarget) ?? activityCreateAction();
+    if (action !== null) markQuoteSubmitPending(action);
+  }
+
   const busy = pending || uploading;
   const currencyCode = CURRENCIES.find((c) => c === currency) ?? 'NPR';
 
   return (
-    <form noValidate action={formAction} className={`${quotation.form} ${styles.formFrame}`}>
+    <form
+      ref={formRef}
+      noValidate
+      action={formAction}
+      onSubmit={onSubmit}
+      className={`${quotation.form} ${styles.formFrame}`}
+      data-activity-form="pt.vendor.rfqs.quote.form"
+    >
       <input type="hidden" name="idempotencyKey" value={state.key} />
       <input type="hidden" name="rfqId" value={rfqId} />
       {documentId ? <input type="hidden" name="documentId" value={documentId} /> : null}
@@ -96,6 +149,7 @@ export function QuoteForm({
         label="Your quotation"
         hint="A PDF or a picture (PNG, JPEG or WebP), up to 25 MB."
         error={fe.file}
+        activity="pt.vendor.rfqs.quote.file"
         onDocument={setDocumentId}
         onBusy={setUploading}
       />
@@ -108,6 +162,7 @@ export function QuoteForm({
               required
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
+              activity="pt.vendor.rfqs.quote.currency"
               {...control}
             >
               {currencyOptions(currencies, currency).map((o) => (
@@ -187,10 +242,19 @@ export function QuoteForm({
       </Field>
 
       <div className={quotation.buttons}>
-        <Button type="submit" disabled={busy}>
+        <Button
+          type="submit"
+          disabled={busy}
+          activity="pt.vendor.rfqs.quote.submit"
+        >
           {pending ? 'Sending…' : 'Submit quotation'}
         </Button>
-        <Link href={`/vendor/rfqs/${rfqId}`}>Cancel</Link>
+        <Link
+          href={`/vendor/rfqs/${rfqId}`}
+          onClick={() => activityAbandonForm(formRef.current, 'cancelled')}
+        >
+          Cancel
+        </Link>
       </div>
       <p className={quotation.liveStatus} role="status">
         {pending ? 'Sending your quotation' : ''}

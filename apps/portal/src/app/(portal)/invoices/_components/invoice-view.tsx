@@ -107,6 +107,7 @@ export function InvoiceView({
                 variant="secondary"
                 size="small"
                 withDownload
+                activity="pt.invoices.document"
               />
             ) : (
               <PdfNotReady failed={view.renderFailed === true} className={styles.muted} />
@@ -115,7 +116,11 @@ export function InvoiceView({
             canSubmitPayment &&
             kybVerified &&
             canPay(view.kind, settlement.settlement) ? (
-              <LinkButton size="small" href={`/payments/new?invoice=${view.id}`}>
+              <LinkButton
+                size="small"
+                href={`/payments/new?invoice=${view.id}`}
+                activity="pt.invoices.payment"
+              >
                 Submit a payment
               </LinkButton>
             ) : null}

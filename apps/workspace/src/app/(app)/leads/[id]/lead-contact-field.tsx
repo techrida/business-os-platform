@@ -172,7 +172,7 @@ function ContactEditor({
   }
 
   return (
-    <form ref={form} noValidate onSubmit={onSubmit} aria-busy={pending || undefined}>
+    <form ref={form} noValidate onSubmit={onSubmit} aria-busy={pending || undefined} data-activity-form="ws.leads.detail.contact">
       <input type="hidden" name="leadId" value={leadId} />
       <input type="hidden" name="expectedVersion" value={version} />
       <Stack gap="small">

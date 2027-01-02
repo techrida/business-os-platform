@@ -139,7 +139,11 @@ export function ProjectFiles({
     <div className={s.stack}>
       <div className={s.heading}>
         <h2>Files</h2>
-        {canShare && <Button onClick={() => setOpen(true)}>Share file</Button>}
+        {canShare && (
+          <Button activity="pt.projects.share" onClick={() => setOpen(true)}>
+            Share file
+          </Button>
+        )}
       </div>
       {!documents.length && <EmptyState title="No shared files yet" headingLevel={3} />}
       {documents.map((doc) => {

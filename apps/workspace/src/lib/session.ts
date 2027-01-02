@@ -27,7 +27,7 @@ const store = createSessionStore<Session>({
   unavailableError: SessionUnavailableError,
 });
 
-export type { GetSessionOptions, Session } from '@bos/bff-core';
+export type { DiagnosticsBinding, GetSessionOptions, Session } from '@bos/bff-core';
 export type { SessionTimes } from '@bos/bff-core';
 export {
   ABSOLUTE_SECONDS,
@@ -56,4 +56,6 @@ export const {
   peekSession,
   sessionTimes,
   getSession,
+  readForDiagnostics,
+  setDiagBinding,
 } = store;

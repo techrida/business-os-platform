@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
+import { ActivityProvider } from '@/components/activity-provider';
 import { SessionWatch } from '@/components/portal/session-watch';
 import { PortalHeader } from '@/components/shell/portal-header';
 import { PortalSidebar } from '@/components/shell/sidebar';
@@ -11,6 +12,7 @@ import { VendorNoAccess } from '@/components/vendor/vendor-no-access';
 import { visibleVendorLinks } from '@/components/vendor/vendor-nav';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { VENDOR_PORTAL_LABEL } from '@/lib/brand';
+import { getEnv } from '@/lib/env';
 import { getAccount } from '@/lib/portal-account';
 import { getVendorOnboarding } from '@/lib/api.vendor';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
@@ -50,9 +52,20 @@ export default async function VendorLayout({ children }: { children: ReactNode }
     );
   }
 
+  let activityEnabled = false;
+  try {
+    const diagMode = getEnv().DIAG_ACTIVITY_MODE;
+    activityEnabled = diagMode === 'structured' || diagMode === 'synthetic';
+  } catch {
+    activityEnabled = false;
+  }
+
   return (
     <ShellFrame>
       <SessionWatch />
+      <Suspense fallback={null}>
+        {activityEnabled ? <ActivityProvider enabled={activityEnabled} surface="portal" /> : null}
+      </Suspense>
       <PortalSidebar
         kind="vendor"
         links={visibleVendorLinks(onboarding.data.capability)}

@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import {
+  __resetActiveServiceFactsForTests,
+  startActiveServiceFacts,
+  stopAllActiveServiceFacts,
+  type ServiceFact,
+} from '@bos/activity-server';
+
 import { ApiError, apiFetch, getMe } from './api';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
@@ -400,3 +407,158 @@ describe('getMe', () => {
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('apiFetch diagnostics correlation and opt-in gating', () => {
+  const REQUEST_ID = '0b6f1c52-3f43-4a52-9a52-5d1f8d3b7c11';
+
+  async function startFacts(service: 'workspace' | 'portal' = 'workspace') {
+    const facts: ServiceFact[] = [];
+    const active = startActiveServiceFacts({
+      service,
+      environment: 'test',
+      build: 'v0.8.11',
+      mode: 'structured',
+      emitReleaseMarker: false,
+      flushMs: 60_000,
+      sink: async (batch) => {
+        facts.push(...batch);
+      },
+    });
+    if (!active) throw new Error('expected active service facts');
+    return { facts, active };
+  }
+
+  afterEach(async () => {
+    await stopAllActiveServiceFacts();
+    __resetActiveServiceFactsForTests();
+  });
+
+  it('sends a valid child traceparent per call and never forwards a caller-supplied one', async () => {
+    const incoming = incomingHeaders;
+    incoming.mockResolvedValue(new Headers({ 'x-request-id': REQUEST_ID }));
+    fetchMock.mockResolvedValue(new Response('{}'));
+    await apiFetch(session, '/v1/me', {
+      headers: {
+        traceparent: '00-00000000000000000000000000000000-0000000000000000-01',
+        tracestate: 'x=y',
+      },
+    });
+    const first = lastCall().headers;
+    expect(first.get('traceparent')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/);
+    expect(first.get('traceparent')).not.toContain('00000000000000000000000000000000');
+    expect(first.has('tracestate')).toBe(false);
+    await apiFetch(session, '/v1/other');
+    const second = lastCall().headers;
+    expect(second.get('traceparent')?.split('-')[1]).toBe(first.get('traceparent')?.split('-')[1]);
+    expect(second.get('traceparent')?.split('-')[2]).not.toBe(
+      first.get('traceparent')?.split('-')[2],
+    );
+  });
+
+  it('records a scrubbed, opted-in request fact with no URL, query, token or raw error', async () => {
+    const { facts, active } = await startFacts();
+    const optedIn: Session = {
+      ...session,
+      diagBinding: {
+        tenantId: '00000000-0000-4000-8000-000000000001',
+        organizationId: '00000000-0000-4000-8000-000000000002',
+        userId: '00000000-0000-4000-8000-000000000003',
+        optIn: true,
+      },
+    };
+    fetchMock.mockResolvedValue(Response.json({ error: 'private canary' }, { status: 503 }));
+    await apiFetch(optedIn, '/v1/secret-path?q=canary-query', {
+      method: 'POST',
+      body: 'canary-body',
+      headers: { 'x-request-id': 'forged-value' },
+    });
+    await active.writer.flush();
+    expect(facts).toHaveLength(1);
+    const fact = facts[0]!;
+    expect(fact).toMatchObject({
+      service: 'workspace',
+      environment: 'test',
+      build: 'v0.8.11',
+      kind: 'request',
+      stage: 'response',
+      result: 'failure',
+      scoped: true,
+      tenantId: optedIn.diagBinding?.tenantId,
+      organizationId: optedIn.diagBinding?.organizationId,
+      actorId: optedIn.diagBinding?.userId,
+      detail: { method: 'POST', status: 503 },
+    });
+    const serialized = JSON.stringify(fact);
+    for (const canary of ['secret-path', 'canary-query', 'canary-body', 'private canary', TOKEN]) {
+      expect(serialized).not.toContain(canary);
+    }
+    expect(fact.requestId).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+    expect(fact.traceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(fact.spanId).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('emits nothing when the user has not opted in (even with an active writer)', async () => {
+    const { facts, active } = await startFacts();
+    fetchMock.mockResolvedValue(new Response('{}'));
+    await apiFetch(session, '/v1/me');
+    await apiFetch({ ...session, diagBinding: { ...optOutBinding, optIn: false } }, '/v1/me');
+    await active.writer.flush();
+    expect(facts).toHaveLength(0);
+  });
+
+  it('projects timeouts and network failures without raw exception strings', async () => {
+    const { facts, active } = await startFacts();
+    const optedIn: Session = {
+      ...session,
+      diagBinding: {
+        tenantId: '00000000-0000-4000-8000-000000000001',
+        organizationId: '00000000-0000-4000-8000-000000000002',
+        userId: '00000000-0000-4000-8000-000000000003',
+        optIn: true,
+      },
+    };
+    const down = new TypeError(`fetch failed for ${TOKEN}`);
+    fetchMock.mockRejectedValueOnce(down);
+    await expect(apiFetch(optedIn, '/v1/me')).rejects.toBe(down);
+    await active.writer.flush();
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).toMatchObject({
+      stage: 'failed',
+      result: 'failure',
+      detail: { method: 'GET', reason: 'network_error' },
+    });
+    expect(JSON.stringify(facts[0])).not.toContain(TOKEN);
+    expect(JSON.stringify(facts[0])).not.toContain('fetch failed');
+
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
+          }),
+      );
+      const pending = apiFetch(optedIn, '/v1/me').catch((err: unknown) => err);
+      await vi.advanceTimersByTimeAsync(15_000);
+      const err = await pending;
+      expect(err).toBeInstanceOf(ApiError);
+      await active.writer.flush();
+      const timeoutFact = facts[1]!;
+      expect(timeoutFact).toMatchObject({
+        stage: 'timeout',
+        result: 'failure',
+        detail: { method: 'GET', reason: 'api_timeout' },
+      });
+      expect(JSON.stringify(timeoutFact)).not.toContain(TOKEN);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+const optOutBinding = {
+  tenantId: '00000000-0000-4000-8000-000000000001',
+  organizationId: '00000000-0000-4000-8000-000000000002',
+  userId: '00000000-0000-4000-8000-000000000003',
+  optIn: true,
+};

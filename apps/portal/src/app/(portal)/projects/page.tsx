@@ -96,7 +96,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                   <span className={summary.code}>{project.code}</span>
                   <div className={summary.heading}>
                     <h2 className={summary.name}>
-                      <Link href={`/projects/${project.id}`}>{project.name}</Link>
+                      <Link
+                        href={`/projects/${project.id}`}
+                        {...{ 'data-activity': 'pt.projects.open' }}
+                      >
+                        {project.name}
+                      </Link>
                     </h2>
                     <ProjectStatusBadge status={project.status} />
                   </div>

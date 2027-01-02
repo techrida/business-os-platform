@@ -35,6 +35,7 @@ function Controls({
         onChange={(values) => setParam('source', values)}
         allLabel="All sources"
         pluralLabel="sources"
+        activity="ws.leads.filter.source"
       />
       {/* The board's columns are the stages, so it has no stage filter. */}
       {view === 'table' ? (
@@ -46,6 +47,7 @@ function Controls({
           onChange={(values) => setParam('stage', values)}
           allLabel="All statuses"
           pluralLabel="statuses"
+          activity="ws.leads.filter.stage"
         />
       ) : null}
       {ownerOptions.length > 0 ? (
@@ -57,6 +59,7 @@ function Controls({
           onChange={(values) => setParam('ownerUserId', values)}
           allLabel="All owners"
           pluralLabel="owners"
+          activity="ws.leads.filter.owner"
         />
       ) : null}
     </>

@@ -115,7 +115,7 @@ export function ActivityForm({
   }, [state, subjectKey, bodyKey]);
 
   return (
-    <form action={submit} noValidate className={styles.activityForm}>
+    <form action={submit} noValidate className={styles.activityForm} data-activity-form="ws.crm.activity.form">
       <input type="hidden" name="subjectKind" value={subjectKind} />
       <input type="hidden" name="subjectId" value={subjectId} />
 

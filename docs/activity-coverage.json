@@ -1,0 +1,6231 @@
+{
+  "version": 1,
+  "counts": {
+    "totalPages": 339,
+    "workspacePages": 299,
+    "portalPages": 40,
+    "enforced": 10,
+    "baseline": 321,
+    "excluded": 8,
+    "errorBoundaries": 15
+  },
+  "routes": [
+    {
+      "surface": "portal",
+      "routePattern": "/",
+      "routeCode": "pt.root",
+      "file": "apps/portal/src/app/(portal)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/auth/error",
+      "routeCode": "pt.auth.error",
+      "file": "apps/portal/src/app/auth/error/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "auth_surface",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/contracts",
+      "routeCode": "pt.contracts",
+      "file": "apps/portal/src/app/(portal)/contracts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/contracts/:id",
+      "routeCode": "pt.contracts.id",
+      "file": "apps/portal/src/app/(portal)/contracts/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/contracts/:id/sign",
+      "routeCode": "pt.contracts.id.sign",
+      "file": "apps/portal/src/app/(portal)/contracts/[id]/sign/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/invoices",
+      "routeCode": "pt.invoices",
+      "file": "apps/portal/src/app/(portal)/invoices/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "selection:choose",
+        "file:download",
+        "file:preview",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.invoices",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/invoices/:id",
+      "routeCode": "pt.invoices.id",
+      "file": "apps/portal/src/app/(portal)/invoices/[id]/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "file:download",
+        "file:preview",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.invoices.id",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/kyb",
+      "routeCode": "pt.kyb",
+      "file": "apps/portal/src/app/(portal)/kyb/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/milestones",
+      "routeCode": "pt.milestones",
+      "file": "apps/portal/src/app/(portal)/milestones/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/milestones/:id",
+      "routeCode": "pt.milestones.id",
+      "file": "apps/portal/src/app/(portal)/milestones/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/no-access",
+      "routeCode": "pt.no_access",
+      "file": "apps/portal/src/app/no-access/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "access_gate",
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/not-available",
+      "routeCode": "pt.not_available",
+      "file": "apps/portal/src/app/not-available/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/offline",
+      "routeCode": "pt.offline",
+      "file": "apps/portal/src/app/offline/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/payments",
+      "routeCode": "pt.payments",
+      "file": "apps/portal/src/app/(portal)/payments/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/payments/new",
+      "routeCode": "pt.payments.new",
+      "file": "apps/portal/src/app/(portal)/payments/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/projects",
+      "routeCode": "pt.projects",
+      "file": "apps/portal/src/app/(portal)/projects/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "control:activate",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.projects",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/projects/:id",
+      "routeCode": "pt.projects.id",
+      "file": "apps/portal/src/app/(portal)/projects/[id]/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "control:activate",
+        "file:upload",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.projects.id",
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/quotations",
+      "routeCode": "pt.quotations",
+      "file": "apps/portal/src/app/(portal)/quotations/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/quotations/:id",
+      "routeCode": "pt.quotations.id",
+      "file": "apps/portal/src/app/(portal)/quotations/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/quotations/request",
+      "routeCode": "pt.quotations.request",
+      "file": "apps/portal/src/app/(portal)/quotations/request/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/quotations/request/:id",
+      "routeCode": "pt.quotations.request.id",
+      "file": "apps/portal/src/app/(portal)/quotations/request/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/statement",
+      "routeCode": "pt.statement",
+      "file": "apps/portal/src/app/(portal)/statement/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/telemetry",
+      "routeCode": "pt.telemetry",
+      "file": "apps/portal/src/app/(portal)/telemetry/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "privacy_preference",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/use-workspace",
+      "routeCode": "pt.use_workspace",
+      "file": "apps/portal/src/app/use-workspace/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/users",
+      "routeCode": "pt.users",
+      "file": "apps/portal/src/app/(portal)/users/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor",
+      "routeCode": "pt.vendor",
+      "file": "apps/portal/src/app/(vendor)/vendor/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/account",
+      "routeCode": "pt.vendor.account",
+      "file": "apps/portal/src/app/(vendor)/vendor/account/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/bank-account",
+      "routeCode": "pt.vendor.bank_account",
+      "file": "apps/portal/src/app/(vendor)/vendor/bank-account/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/bills",
+      "routeCode": "pt.vendor.bills",
+      "file": "apps/portal/src/app/(vendor)/vendor/bills/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/bills/:id",
+      "routeCode": "pt.vendor.bills.id",
+      "file": "apps/portal/src/app/(vendor)/vendor/bills/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/bills/new",
+      "routeCode": "pt.vendor.bills.new",
+      "file": "apps/portal/src/app/(vendor)/vendor/bills/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/deliveries",
+      "routeCode": "pt.vendor.deliveries",
+      "file": "apps/portal/src/app/(vendor)/vendor/deliveries/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/deliveries/new",
+      "routeCode": "pt.vendor.deliveries.new",
+      "file": "apps/portal/src/app/(vendor)/vendor/deliveries/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/onboarding/upload",
+      "routeCode": "pt.vendor.onboarding.upload",
+      "file": "apps/portal/src/app/(vendor)/vendor/onboarding/upload/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/purchase-orders",
+      "routeCode": "pt.vendor.purchase_orders",
+      "file": "apps/portal/src/app/(vendor)/vendor/purchase-orders/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/purchase-orders/:id",
+      "routeCode": "pt.vendor.purchase_orders.id",
+      "file": "apps/portal/src/app/(vendor)/vendor/purchase-orders/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/rfqs",
+      "routeCode": "pt.vendor.rfqs",
+      "file": "apps/portal/src/app/(vendor)/vendor/rfqs/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "control:activate",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.vendor.rfqs",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/rfqs/:id",
+      "routeCode": "pt.vendor.rfqs.id",
+      "file": "apps/portal/src/app/(vendor)/vendor/rfqs/[id]/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "control:activate",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.vendor.rfqs.id",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/rfqs/:id/quote",
+      "routeCode": "pt.vendor.rfqs.id.quote",
+      "file": "apps/portal/src/app/(vendor)/vendor/rfqs/[id]/quote/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "selection:choose",
+        "file:upload",
+        "job:queued",
+        "job:completed",
+        "form:submit",
+        "result:success",
+        "result:failure"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:pt.vendor.rfqs.id.quote",
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor/telemetry",
+      "routeCode": "pt.vendor.telemetry",
+      "file": "apps/portal/src/app/(vendor)/vendor/telemetry/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "privacy_preference",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/",
+      "routeCode": "ws.root",
+      "file": "apps/workspace/src/app/(app)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/accounts",
+      "routeCode": "ws.accounting.accounts",
+      "file": "apps/workspace/src/app/(app)/accounting/accounts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/accounts/:id",
+      "routeCode": "ws.accounting.accounts.id",
+      "file": "apps/workspace/src/app/(app)/accounting/accounts/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/bank",
+      "routeCode": "ws.accounting.bank",
+      "file": "apps/workspace/src/app/(app)/accounting/bank/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/bank/:accountId",
+      "routeCode": "ws.accounting.bank.id",
+      "file": "apps/workspace/src/app/(app)/accounting/bank/[accountId]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/bank/:accountId/import",
+      "routeCode": "ws.accounting.bank.id.import",
+      "file": "apps/workspace/src/app/(app)/accounting/bank/[accountId]/import/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/bank/:accountId/reconcile/:id",
+      "routeCode": "ws.accounting.bank.id.reconcile.id",
+      "file": "apps/workspace/src/app/(app)/accounting/bank/[accountId]/reconcile/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/bank/reconciliations",
+      "routeCode": "ws.accounting.bank.reconciliations",
+      "file": "apps/workspace/src/app/(app)/accounting/bank/reconciliations/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/bank/statements",
+      "routeCode": "ws.accounting.bank.statements",
+      "file": "apps/workspace/src/app/(app)/accounting/bank/statements/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/books",
+      "routeCode": "ws.accounting.books",
+      "file": "apps/workspace/src/app/(app)/accounting/books/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/close",
+      "routeCode": "ws.accounting.close",
+      "file": "apps/workspace/src/app/(app)/accounting/close/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/exceptions",
+      "routeCode": "ws.accounting.exceptions",
+      "file": "apps/workspace/src/app/(app)/accounting/exceptions/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/journals",
+      "routeCode": "ws.accounting.journals",
+      "file": "apps/workspace/src/app/(app)/accounting/journals/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 6
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/journals/:id",
+      "routeCode": "ws.accounting.journals.id",
+      "file": "apps/workspace/src/app/(app)/accounting/journals/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/manual-journals",
+      "routeCode": "ws.accounting.manual_journals",
+      "file": "apps/workspace/src/app/(app)/accounting/manual-journals/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/manual-journals/:id",
+      "routeCode": "ws.accounting.manual_journals.id",
+      "file": "apps/workspace/src/app/(app)/accounting/manual-journals/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/manual-journals/new",
+      "routeCode": "ws.accounting.manual_journals.new",
+      "file": "apps/workspace/src/app/(app)/accounting/manual-journals/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/opening",
+      "routeCode": "ws.accounting.opening",
+      "file": "apps/workspace/src/app/(app)/accounting/opening/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/periods",
+      "routeCode": "ws.accounting.periods",
+      "file": "apps/workspace/src/app/(app)/accounting/periods/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/periods/:id/close",
+      "routeCode": "ws.accounting.periods.id.close",
+      "file": "apps/workspace/src/app/(app)/accounting/periods/[id]/close/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/reports",
+      "routeCode": "ws.accounting.reports",
+      "file": "apps/workspace/src/app/(app)/accounting/reports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/reports/balance-sheet",
+      "routeCode": "ws.accounting.reports.balance_sheet",
+      "file": "apps/workspace/src/app/(app)/accounting/reports/balance-sheet/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/reports/cash-flow",
+      "routeCode": "ws.accounting.reports.cash_flow",
+      "file": "apps/workspace/src/app/(app)/accounting/reports/cash-flow/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/reports/profit-and-loss",
+      "routeCode": "ws.accounting.reports.profit_and_loss",
+      "file": "apps/workspace/src/app/(app)/accounting/reports/profit-and-loss/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/reports/projects",
+      "routeCode": "ws.accounting.reports.projects",
+      "file": "apps/workspace/src/app/(app)/accounting/reports/projects/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/revaluation",
+      "routeCode": "ws.accounting.revaluation",
+      "file": "apps/workspace/src/app/(app)/accounting/revaluation/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/revaluation/:id",
+      "routeCode": "ws.accounting.revaluation.id",
+      "file": "apps/workspace/src/app/(app)/accounting/revaluation/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/accounting/trial-balance",
+      "routeCode": "ws.accounting.trial_balance",
+      "file": "apps/workspace/src/app/(app)/accounting/trial-balance/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/activities",
+      "routeCode": "ws.activities",
+      "file": "apps/workspace/src/app/(app)/activities/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/assets",
+      "routeCode": "ws.assets",
+      "file": "apps/workspace/src/app/(app)/assets/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/assets/:id",
+      "routeCode": "ws.assets.id",
+      "file": "apps/workspace/src/app/(app)/assets/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/assets/classes",
+      "routeCode": "ws.assets.classes",
+      "file": "apps/workspace/src/app/(app)/assets/classes/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/assets/depreciation",
+      "routeCode": "ws.assets.depreciation",
+      "file": "apps/workspace/src/app/(app)/assets/depreciation/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/assets/depreciation/:id",
+      "routeCode": "ws.assets.depreciation.id",
+      "file": "apps/workspace/src/app/(app)/assets/depreciation/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/assets/new",
+      "routeCode": "ws.assets.new",
+      "file": "apps/workspace/src/app/(app)/assets/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance",
+      "routeCode": "ws.attendance",
+      "file": "apps/workspace/src/app/(app)/attendance/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/admin",
+      "routeCode": "ws.attendance.admin",
+      "file": "apps/workspace/src/app/(app)/attendance/admin/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/check-in",
+      "routeCode": "ws.attendance.check_in",
+      "file": "apps/workspace/src/app/(app)/attendance/check-in/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/corrections",
+      "routeCode": "ws.attendance.corrections",
+      "file": "apps/workspace/src/app/(app)/attendance/corrections/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/corrections/:id",
+      "routeCode": "ws.attendance.corrections.id",
+      "file": "apps/workspace/src/app/(app)/attendance/corrections/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/corrections/new",
+      "routeCode": "ws.attendance.corrections.new",
+      "file": "apps/workspace/src/app/(app)/attendance/corrections/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/days/:employeeId/:date",
+      "routeCode": "ws.attendance.days.id.id",
+      "file": "apps/workspace/src/app/(app)/attendance/days/[employeeId]/[date]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/exceptions",
+      "routeCode": "ws.attendance.exceptions",
+      "file": "apps/workspace/src/app/(app)/attendance/exceptions/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/imports",
+      "routeCode": "ws.attendance.imports",
+      "file": "apps/workspace/src/app/(app)/attendance/imports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/imports/:id",
+      "routeCode": "ws.attendance.imports.id",
+      "file": "apps/workspace/src/app/(app)/attendance/imports/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/periods",
+      "routeCode": "ws.attendance.periods",
+      "file": "apps/workspace/src/app/(app)/attendance/periods/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/attendance/team",
+      "routeCode": "ws.attendance.team",
+      "file": "apps/workspace/src/app/(app)/attendance/team/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/auth/error",
+      "routeCode": "ws.auth.error",
+      "file": "apps/workspace/src/app/auth/error/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "auth_surface",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/contracts",
+      "routeCode": "ws.contracts",
+      "file": "apps/workspace/src/app/(app)/contracts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/contracts/:id",
+      "routeCode": "ws.contracts.id",
+      "file": "apps/workspace/src/app/(app)/contracts/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/customers",
+      "routeCode": "ws.customers",
+      "file": "apps/workspace/src/app/(app)/customers/(list)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/customers/:id",
+      "routeCode": "ws.customers.id",
+      "file": "apps/workspace/src/app/(app)/customers/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 9
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/customers/:id/edit",
+      "routeCode": "ws.customers.id.edit",
+      "file": "apps/workspace/src/app/(app)/customers/[id]/edit/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/customers/new",
+      "routeCode": "ws.customers.new",
+      "file": "apps/workspace/src/app/(app)/customers/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/customers/verification",
+      "routeCode": "ws.customers.verification",
+      "file": "apps/workspace/src/app/(app)/customers/verification/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses",
+      "routeCode": "ws.expenses",
+      "file": "apps/workspace/src/app/(app)/expenses/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/advances",
+      "routeCode": "ws.expenses.advances",
+      "file": "apps/workspace/src/app/(app)/expenses/advances/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/advances/:id",
+      "routeCode": "ws.expenses.advances.id",
+      "file": "apps/workspace/src/app/(app)/expenses/advances/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/advances/new",
+      "routeCode": "ws.expenses.advances.new",
+      "file": "apps/workspace/src/app/(app)/expenses/advances/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/all",
+      "routeCode": "ws.expenses.all",
+      "file": "apps/workspace/src/app/(app)/expenses/all/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/claims/:id",
+      "routeCode": "ws.expenses.claims.id",
+      "file": "apps/workspace/src/app/(app)/expenses/claims/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/claims/new",
+      "routeCode": "ws.expenses.claims.new",
+      "file": "apps/workspace/src/app/(app)/expenses/claims/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/expenses/team",
+      "routeCode": "ws.expenses.team",
+      "file": "apps/workspace/src/app/(app)/expenses/team/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/handovers",
+      "routeCode": "ws.handovers",
+      "file": "apps/workspace/src/app/(app)/handovers/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/handovers/:id",
+      "routeCode": "ws.handovers.id",
+      "file": "apps/workspace/src/app/(app)/handovers/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/imports",
+      "routeCode": "ws.imports",
+      "file": "apps/workspace/src/app/(app)/imports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/imports/customers",
+      "routeCode": "ws.imports.customers",
+      "file": "apps/workspace/src/app/(app)/imports/customers/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/imports/result/:id",
+      "routeCode": "ws.imports.result.id",
+      "file": "apps/workspace/src/app/(app)/imports/result/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/imports/vendors",
+      "routeCode": "ws.imports.vendors",
+      "file": "apps/workspace/src/app/(app)/imports/vendors/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inbox",
+      "routeCode": "ws.inbox",
+      "file": "apps/workspace/src/app/(app)/inbox/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inbox/:id",
+      "routeCode": "ws.inbox.id",
+      "file": "apps/workspace/src/app/(app)/inbox/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/adjustments",
+      "routeCode": "ws.inventory.adjustments",
+      "file": "apps/workspace/src/app/(app)/inventory/adjustments/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/adjustments/:id",
+      "routeCode": "ws.inventory.adjustments.id",
+      "file": "apps/workspace/src/app/(app)/inventory/adjustments/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/adjustments/new",
+      "routeCode": "ws.inventory.adjustments.new",
+      "file": "apps/workspace/src/app/(app)/inventory/adjustments/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/counts",
+      "routeCode": "ws.inventory.counts",
+      "file": "apps/workspace/src/app/(app)/inventory/counts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/counts/:id",
+      "routeCode": "ws.inventory.counts.id",
+      "file": "apps/workspace/src/app/(app)/inventory/counts/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/counts/new",
+      "routeCode": "ws.inventory.counts.new",
+      "file": "apps/workspace/src/app/(app)/inventory/counts/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/deliveries",
+      "routeCode": "ws.inventory.deliveries",
+      "file": "apps/workspace/src/app/(app)/inventory/deliveries/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/deliveries/:id",
+      "routeCode": "ws.inventory.deliveries.id",
+      "file": "apps/workspace/src/app/(app)/inventory/deliveries/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/deliveries/new",
+      "routeCode": "ws.inventory.deliveries.new",
+      "file": "apps/workspace/src/app/(app)/inventory/deliveries/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/issues",
+      "routeCode": "ws.inventory.issues",
+      "file": "apps/workspace/src/app/(app)/inventory/issues/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/issues/:id",
+      "routeCode": "ws.inventory.issues.id",
+      "file": "apps/workspace/src/app/(app)/inventory/issues/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/issues/new",
+      "routeCode": "ws.inventory.issues.new",
+      "file": "apps/workspace/src/app/(app)/inventory/issues/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/items",
+      "routeCode": "ws.inventory.items",
+      "file": "apps/workspace/src/app/(app)/inventory/items/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/items/:id",
+      "routeCode": "ws.inventory.items.id",
+      "file": "apps/workspace/src/app/(app)/inventory/items/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/items/:id/edit",
+      "routeCode": "ws.inventory.items.id.edit",
+      "file": "apps/workspace/src/app/(app)/inventory/items/[id]/edit/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/items/import",
+      "routeCode": "ws.inventory.items.import",
+      "file": "apps/workspace/src/app/(app)/inventory/items/import/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/items/new",
+      "routeCode": "ws.inventory.items.new",
+      "file": "apps/workspace/src/app/(app)/inventory/items/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/movements",
+      "routeCode": "ws.inventory.movements",
+      "file": "apps/workspace/src/app/(app)/inventory/movements/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/reorder",
+      "routeCode": "ws.inventory.reorder",
+      "file": "apps/workspace/src/app/(app)/inventory/reorder/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/reports",
+      "routeCode": "ws.inventory.reports",
+      "file": "apps/workspace/src/app/(app)/inventory/reports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/reports/:name",
+      "routeCode": "ws.inventory.reports.id",
+      "file": "apps/workspace/src/app/(app)/inventory/reports/[name]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/returns",
+      "routeCode": "ws.inventory.returns",
+      "file": "apps/workspace/src/app/(app)/inventory/returns/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/returns/:id",
+      "routeCode": "ws.inventory.returns.id",
+      "file": "apps/workspace/src/app/(app)/inventory/returns/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 8
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/returns/new",
+      "routeCode": "ws.inventory.returns.new",
+      "file": "apps/workspace/src/app/(app)/inventory/returns/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/returns/new-vendor",
+      "routeCode": "ws.inventory.returns.new_vendor",
+      "file": "apps/workspace/src/app/(app)/inventory/returns/new-vendor/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/serials",
+      "routeCode": "ws.inventory.serials",
+      "file": "apps/workspace/src/app/(app)/inventory/serials/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/serials/:id",
+      "routeCode": "ws.inventory.serials.id",
+      "file": "apps/workspace/src/app/(app)/inventory/serials/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/stock",
+      "routeCode": "ws.inventory.stock",
+      "file": "apps/workspace/src/app/(app)/inventory/stock/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/transfers",
+      "routeCode": "ws.inventory.transfers",
+      "file": "apps/workspace/src/app/(app)/inventory/transfers/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/transfers/:id",
+      "routeCode": "ws.inventory.transfers.id",
+      "file": "apps/workspace/src/app/(app)/inventory/transfers/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/transfers/new",
+      "routeCode": "ws.inventory.transfers.new",
+      "file": "apps/workspace/src/app/(app)/inventory/transfers/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/warehouses",
+      "routeCode": "ws.inventory.warehouses",
+      "file": "apps/workspace/src/app/(app)/inventory/warehouses/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/inventory/warehouses/:id",
+      "routeCode": "ws.inventory.warehouses.id",
+      "file": "apps/workspace/src/app/(app)/inventory/warehouses/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices",
+      "routeCode": "ws.invoices",
+      "file": "apps/workspace/src/app/(app)/invoices/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices/:id",
+      "routeCode": "ws.invoices.id",
+      "file": "apps/workspace/src/app/(app)/invoices/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices/new",
+      "routeCode": "ws.invoices.new",
+      "file": "apps/workspace/src/app/(app)/invoices/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices/vat-register",
+      "routeCode": "ws.invoices.vat_register",
+      "file": "apps/workspace/src/app/(app)/invoices/vat-register/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leads",
+      "routeCode": "ws.leads",
+      "file": "apps/workspace/src/app/(app)/leads/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "control:activate",
+        "selection:choose",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:ws.leads",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leads/:id",
+      "routeCode": "ws.leads.id",
+      "file": "apps/workspace/src/app/(app)/leads/[id]/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "form:change",
+        "form:submit",
+        "error:action_missing",
+        "error:recovered",
+        "result:visible"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:ws.leads.id",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leads/new",
+      "routeCode": "ws.leads.new",
+      "file": "apps/workspace/src/app/(app)/leads/new/page.tsx",
+      "tier": "enforced",
+      "semanticOwner": "pilot",
+      "expectedEdges": [
+        "page:commit",
+        "form:begin",
+        "form:change",
+        "form:submit",
+        "selection:choose",
+        "validation:invalid",
+        "result:success",
+        "result:failure",
+        "result:unknown"
+      ],
+      "exclusionReason": null,
+      "testId": "activity:ws.leads.new",
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave",
+      "routeCode": "ws.leave",
+      "file": "apps/workspace/src/app/(app)/leave/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/:id",
+      "routeCode": "ws.leave.id",
+      "file": "apps/workspace/src/app/(app)/leave/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/admin",
+      "routeCode": "ws.leave.admin",
+      "file": "apps/workspace/src/app/(app)/leave/admin/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/admin/:employeeId",
+      "routeCode": "ws.leave.admin.id",
+      "file": "apps/workspace/src/app/(app)/leave/admin/[employeeId]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/admin/accrual-runs",
+      "routeCode": "ws.leave.admin.accrual_runs",
+      "file": "apps/workspace/src/app/(app)/leave/admin/accrual-runs/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/new",
+      "routeCode": "ws.leave.new",
+      "file": "apps/workspace/src/app/(app)/leave/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/requests",
+      "routeCode": "ws.leave.requests",
+      "file": "apps/workspace/src/app/(app)/leave/requests/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/leave/team",
+      "routeCode": "ws.leave.team",
+      "file": "apps/workspace/src/app/(app)/leave/team/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/me",
+      "routeCode": "ws.me",
+      "file": "apps/workspace/src/app/(app)/me/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/me/documents",
+      "routeCode": "ws.me.documents",
+      "file": "apps/workspace/src/app/(app)/me/documents/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/me/payslips",
+      "routeCode": "ws.me.payslips",
+      "file": "apps/workspace/src/app/(app)/me/payslips/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/me/profile",
+      "routeCode": "ws.me.profile",
+      "file": "apps/workspace/src/app/(app)/me/profile/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/me/reviews",
+      "routeCode": "ws.me.reviews",
+      "file": "apps/workspace/src/app/(app)/me/reviews/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/memos",
+      "routeCode": "ws.memos",
+      "file": "apps/workspace/src/app/(app)/memos/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/memos/:id",
+      "routeCode": "ws.memos.id",
+      "file": "apps/workspace/src/app/(app)/memos/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/memos/new",
+      "routeCode": "ws.memos.new",
+      "file": "apps/workspace/src/app/(app)/memos/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/no-access",
+      "routeCode": "ws.no_access",
+      "file": "apps/workspace/src/app/no-access/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/offline",
+      "routeCode": "ws.offline",
+      "file": "apps/workspace/src/app/offline/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/opportunities",
+      "routeCode": "ws.opportunities",
+      "file": "apps/workspace/src/app/(app)/opportunities/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/opportunities/:id",
+      "routeCode": "ws.opportunities.id",
+      "file": "apps/workspace/src/app/(app)/opportunities/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 6
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/parties",
+      "routeCode": "ws.parties",
+      "file": "apps/workspace/src/app/(app)/parties/(list)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/parties/:id",
+      "routeCode": "ws.parties.id",
+      "file": "apps/workspace/src/app/(app)/parties/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/parties/new",
+      "routeCode": "ws.parties.new",
+      "file": "apps/workspace/src/app/(app)/parties/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/aging",
+      "routeCode": "ws.payables.aging",
+      "file": "apps/workspace/src/app/(app)/payables/aging/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/batches",
+      "routeCode": "ws.payables.batches",
+      "file": "apps/workspace/src/app/(app)/payables/batches/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/batches/:id",
+      "routeCode": "ws.payables.batches.id",
+      "file": "apps/workspace/src/app/(app)/payables/batches/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/bills",
+      "routeCode": "ws.payables.bills",
+      "file": "apps/workspace/src/app/(app)/payables/bills/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/bills/:id",
+      "routeCode": "ws.payables.bills.id",
+      "file": "apps/workspace/src/app/(app)/payables/bills/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/bills/new",
+      "routeCode": "ws.payables.bills.new",
+      "file": "apps/workspace/src/app/(app)/payables/bills/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/due",
+      "routeCode": "ws.payables.due",
+      "file": "apps/workspace/src/app/(app)/payables/due/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/employees",
+      "routeCode": "ws.payables.employees",
+      "file": "apps/workspace/src/app/(app)/payables/employees/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/inbox",
+      "routeCode": "ws.payables.inbox",
+      "file": "apps/workspace/src/app/(app)/payables/inbox/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/payment-requests",
+      "routeCode": "ws.payables.payment_requests",
+      "file": "apps/workspace/src/app/(app)/payables/payment-requests/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/payment-requests/:id",
+      "routeCode": "ws.payables.payment_requests.id",
+      "file": "apps/workspace/src/app/(app)/payables/payment-requests/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/payment-requests/new",
+      "routeCode": "ws.payables.payment_requests.new",
+      "file": "apps/workspace/src/app/(app)/payables/payment-requests/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/payment-requests/new-advance",
+      "routeCode": "ws.payables.payment_requests.new_advance",
+      "file": "apps/workspace/src/app/(app)/payables/payment-requests/new-advance/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/payouts",
+      "routeCode": "ws.payables.payouts",
+      "file": "apps/workspace/src/app/(app)/payables/payouts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/payouts/:id",
+      "routeCode": "ws.payables.payouts.id",
+      "file": "apps/workspace/src/app/(app)/payables/payouts/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/vat-register",
+      "routeCode": "ws.payables.vat_register",
+      "file": "apps/workspace/src/app/(app)/payables/vat-register/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payables/vendors/:id",
+      "routeCode": "ws.payables.vendors.id",
+      "file": "apps/workspace/src/app/(app)/payables/vendors/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payments",
+      "routeCode": "ws.payments",
+      "file": "apps/workspace/src/app/(app)/payments/(list)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payments/:id",
+      "routeCode": "ws.payments.id",
+      "file": "apps/workspace/src/app/(app)/payments/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payments/new",
+      "routeCode": "ws.payments.new",
+      "file": "apps/workspace/src/app/(app)/payments/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payments/unassigned",
+      "routeCode": "ws.payments.unassigned",
+      "file": "apps/workspace/src/app/(app)/payments/unassigned/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll-inputs",
+      "routeCode": "ws.payroll_inputs",
+      "file": "apps/workspace/src/app/(app)/payroll-inputs/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll-inputs/:id",
+      "routeCode": "ws.payroll_inputs.id",
+      "file": "apps/workspace/src/app/(app)/payroll-inputs/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll-inputs/manual",
+      "routeCode": "ws.payroll_inputs.manual",
+      "file": "apps/workspace/src/app/(app)/payroll-inputs/manual/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/components",
+      "routeCode": "ws.payroll.components",
+      "file": "apps/workspace/src/app/(app)/payroll/components/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/employees",
+      "routeCode": "ws.payroll.employees",
+      "file": "apps/workspace/src/app/(app)/payroll/employees/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/employees/:id",
+      "routeCode": "ws.payroll.employees.id",
+      "file": "apps/workspace/src/app/(app)/payroll/employees/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/payslips",
+      "routeCode": "ws.payroll.payslips",
+      "file": "apps/workspace/src/app/(app)/payroll/payslips/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/reports",
+      "routeCode": "ws.payroll.reports",
+      "file": "apps/workspace/src/app/(app)/payroll/reports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/runs",
+      "routeCode": "ws.payroll.runs",
+      "file": "apps/workspace/src/app/(app)/payroll/runs/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/runs/:id",
+      "routeCode": "ws.payroll.runs.id",
+      "file": "apps/workspace/src/app/(app)/payroll/runs/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/runs/:id/outputs",
+      "routeCode": "ws.payroll.runs.id.outputs",
+      "file": "apps/workspace/src/app/(app)/payroll/runs/[id]/outputs/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/structures",
+      "routeCode": "ws.payroll.structures",
+      "file": "apps/workspace/src/app/(app)/payroll/structures/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payroll/tables",
+      "routeCode": "ws.payroll.tables",
+      "file": "apps/workspace/src/app/(app)/payroll/tables/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/people",
+      "routeCode": "ws.people",
+      "file": "apps/workspace/src/app/(app)/people/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/people/:id",
+      "routeCode": "ws.people.id",
+      "file": "apps/workspace/src/app/(app)/people/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/people/gaps",
+      "routeCode": "ws.people.gaps",
+      "file": "apps/workspace/src/app/(app)/people/gaps/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/people/new",
+      "routeCode": "ws.people.new",
+      "file": "apps/workspace/src/app/(app)/people/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/people/structure",
+      "routeCode": "ws.people.structure",
+      "file": "apps/workspace/src/app/(app)/people/structure/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/performance",
+      "routeCode": "ws.performance",
+      "file": "apps/workspace/src/app/(app)/performance/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/performance/cycles",
+      "routeCode": "ws.performance.cycles",
+      "file": "apps/workspace/src/app/(app)/performance/cycles/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/performance/cycles/:id",
+      "routeCode": "ws.performance.cycles.id",
+      "file": "apps/workspace/src/app/(app)/performance/cycles/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/performance/cycles/new",
+      "routeCode": "ws.performance.cycles.new",
+      "file": "apps/workspace/src/app/(app)/performance/cycles/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/performance/reviews/:id",
+      "routeCode": "ws.performance.reviews.id",
+      "file": "apps/workspace/src/app/(app)/performance/reviews/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/performance/team",
+      "routeCode": "ws.performance.team",
+      "file": "apps/workspace/src/app/(app)/performance/team/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/orders",
+      "routeCode": "ws.procurement.orders",
+      "file": "apps/workspace/src/app/(app)/procurement/orders/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/orders/:id",
+      "routeCode": "ws.procurement.orders.id",
+      "file": "apps/workspace/src/app/(app)/procurement/orders/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/receipts",
+      "routeCode": "ws.procurement.receipts",
+      "file": "apps/workspace/src/app/(app)/procurement/receipts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 6
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/receipts/:id",
+      "routeCode": "ws.procurement.receipts.id",
+      "file": "apps/workspace/src/app/(app)/procurement/receipts/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/receipts/new",
+      "routeCode": "ws.procurement.receipts.new",
+      "file": "apps/workspace/src/app/(app)/procurement/receipts/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/reports",
+      "routeCode": "ws.procurement.reports",
+      "file": "apps/workspace/src/app/(app)/procurement/reports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/reports/:name",
+      "routeCode": "ws.procurement.reports.id",
+      "file": "apps/workspace/src/app/(app)/procurement/reports/[name]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/requests",
+      "routeCode": "ws.procurement.requests",
+      "file": "apps/workspace/src/app/(app)/procurement/requests/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/requests/:id",
+      "routeCode": "ws.procurement.requests.id",
+      "file": "apps/workspace/src/app/(app)/procurement/requests/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/requests/:id/edit",
+      "routeCode": "ws.procurement.requests.id.edit",
+      "file": "apps/workspace/src/app/(app)/procurement/requests/[id]/edit/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/requests/new",
+      "routeCode": "ws.procurement.requests.new",
+      "file": "apps/workspace/src/app/(app)/procurement/requests/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/rfqs",
+      "routeCode": "ws.procurement.rfqs",
+      "file": "apps/workspace/src/app/(app)/procurement/rfqs/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/rfqs/:id",
+      "routeCode": "ws.procurement.rfqs.id",
+      "file": "apps/workspace/src/app/(app)/procurement/rfqs/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/rfqs/:id/compare",
+      "routeCode": "ws.procurement.rfqs.id.compare",
+      "file": "apps/workspace/src/app/(app)/procurement/rfqs/[id]/compare/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/rfqs/:id/quotations/new",
+      "routeCode": "ws.procurement.rfqs.id.quotations.new",
+      "file": "apps/workspace/src/app/(app)/procurement/rfqs/[id]/quotations/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/procurement/rfqs/new",
+      "routeCode": "ws.procurement.rfqs.new",
+      "file": "apps/workspace/src/app/(app)/procurement/rfqs/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects",
+      "routeCode": "ws.projects",
+      "file": "apps/workspace/src/app/(app)/projects/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id",
+      "routeCode": "ws.projects.id",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/billing-rates",
+      "routeCode": "ws.projects.id.billing_rates",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/billing-rates/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/board",
+      "routeCode": "ws.projects.id.board",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/board/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/budget",
+      "routeCode": "ws.projects.id.budget",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/budget/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/change-requests",
+      "routeCode": "ws.projects.id.change_requests",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/change-requests/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/change-requests/:crId",
+      "routeCode": "ws.projects.id.change_requests.id",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/change-requests/[crId]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/closure",
+      "routeCode": "ws.projects.id.closure",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/closure/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/cycles",
+      "routeCode": "ws.projects.id.cycles",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/cycles/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/milestones",
+      "routeCode": "ws.projects.id.milestones",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/milestones/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/projects/:id/uat",
+      "routeCode": "ws.projects.id.uat",
+      "file": "apps/workspace/src/app/(app)/projects/[id]/uat/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations",
+      "routeCode": "ws.quotations",
+      "file": "apps/workspace/src/app/(app)/quotations/(list)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations/:id",
+      "routeCode": "ws.quotations.id",
+      "file": "apps/workspace/src/app/(app)/quotations/[id]/(detail)/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 6
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations/:id/compare",
+      "routeCode": "ws.quotations.id.compare",
+      "file": "apps/workspace/src/app/(app)/quotations/[id]/compare/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations/:id/edit",
+      "routeCode": "ws.quotations.id.edit",
+      "file": "apps/workspace/src/app/(app)/quotations/[id]/edit/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations/new",
+      "routeCode": "ws.quotations.new",
+      "file": "apps/workspace/src/app/(app)/quotations/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/receivables/aging",
+      "routeCode": "ws.receivables.aging",
+      "file": "apps/workspace/src/app/(app)/receivables/aging/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/receivables/customers/:id",
+      "routeCode": "ws.receivables.customers.id",
+      "file": "apps/workspace/src/app/(app)/receivables/customers/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/receivables/reminders",
+      "routeCode": "ws.receivables.reminders",
+      "file": "apps/workspace/src/app/(app)/receivables/reminders/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/receivables/statements",
+      "routeCode": "ws.receivables.statements",
+      "file": "apps/workspace/src/app/(app)/receivables/statements/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/reports",
+      "routeCode": "ws.reports",
+      "file": "apps/workspace/src/app/(app)/reports/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/reports/:key",
+      "routeCode": "ws.reports.id",
+      "file": "apps/workspace/src/app/(app)/reports/[key]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/reports/commercial",
+      "routeCode": "ws.reports.commercial",
+      "file": "apps/workspace/src/app/(app)/reports/commercial/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/reports/lost-deals",
+      "routeCode": "ws.reports.lost_deals",
+      "file": "apps/workspace/src/app/(app)/reports/lost-deals/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/sales-orders",
+      "routeCode": "ws.sales_orders",
+      "file": "apps/workspace/src/app/(app)/sales-orders/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/sales-orders/:id",
+      "routeCode": "ws.sales_orders.id",
+      "file": "apps/workspace/src/app/(app)/sales-orders/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings",
+      "routeCode": "ws.settings",
+      "file": "apps/workspace/src/app/(app)/settings/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/access",
+      "routeCode": "ws.settings.access",
+      "file": "apps/workspace/src/app/(app)/settings/access/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/access/check",
+      "routeCode": "ws.settings.access.check",
+      "file": "apps/workspace/src/app/(app)/settings/access/check/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/access/history",
+      "routeCode": "ws.settings.access.history",
+      "file": "apps/workspace/src/app/(app)/settings/access/history/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/access/roles",
+      "routeCode": "ws.settings.access.roles",
+      "file": "apps/workspace/src/app/(app)/settings/access/roles/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/access/roles/:role",
+      "routeCode": "ws.settings.access.roles.id",
+      "file": "apps/workspace/src/app/(app)/settings/access/roles/[role]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/alerts",
+      "routeCode": "ws.settings.alerts",
+      "file": "apps/workspace/src/app/(app)/settings/alerts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/audit",
+      "routeCode": "ws.settings.audit",
+      "file": "apps/workspace/src/app/(app)/settings/audit/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/audit/:id",
+      "routeCode": "ws.settings.audit.id",
+      "file": "apps/workspace/src/app/(app)/settings/audit/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/books-defaults",
+      "routeCode": "ws.settings.books_defaults",
+      "file": "apps/workspace/src/app/(app)/settings/books-defaults/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/client-access-items",
+      "routeCode": "ws.settings.client_access_items",
+      "file": "apps/workspace/src/app/(app)/settings/client-access-items/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/company",
+      "routeCode": "ws.settings.company",
+      "file": "apps/workspace/src/app/(app)/settings/company/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/company-accounts",
+      "routeCode": "ws.settings.company_accounts",
+      "file": "apps/workspace/src/app/(app)/settings/company-accounts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/company-setup",
+      "routeCode": "ws.settings.company_setup",
+      "file": "apps/workspace/src/app/(app)/settings/company-setup/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/cost-centres",
+      "routeCode": "ws.settings.cost_centres",
+      "file": "apps/workspace/src/app/(app)/settings/cost-centres/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/cost-rates",
+      "routeCode": "ws.settings.cost_rates",
+      "file": "apps/workspace/src/app/(app)/settings/cost-rates/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/currencies",
+      "routeCode": "ws.settings.currencies",
+      "file": "apps/workspace/src/app/(app)/settings/currencies/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/denied",
+      "routeCode": "ws.settings.denied",
+      "file": "apps/workspace/src/app/(app)/settings/denied/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/departments",
+      "routeCode": "ws.settings.departments",
+      "file": "apps/workspace/src/app/(app)/settings/departments/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/departments/:id",
+      "routeCode": "ws.settings.departments.id",
+      "file": "apps/workspace/src/app/(app)/settings/departments/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/departments/unassigned",
+      "routeCode": "ws.settings.departments.unassigned",
+      "file": "apps/workspace/src/app/(app)/settings/departments/unassigned/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/diagnostics",
+      "routeCode": "ws.settings.diagnostics",
+      "file": "apps/workspace/src/app/(app)/settings/diagnostics/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "diagnostics_viewer",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/documents",
+      "routeCode": "ws.settings.documents",
+      "file": "apps/workspace/src/app/(app)/settings/documents/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/documents/templates",
+      "routeCode": "ws.settings.documents.templates",
+      "file": "apps/workspace/src/app/(app)/settings/documents/templates/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/documents/templates/:id",
+      "routeCode": "ws.settings.documents.templates.id",
+      "file": "apps/workspace/src/app/(app)/settings/documents/templates/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/email-delivery",
+      "routeCode": "ws.settings.email_delivery",
+      "file": "apps/workspace/src/app/(app)/settings/email-delivery/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/finance",
+      "routeCode": "ws.settings.finance",
+      "file": "apps/workspace/src/app/(app)/settings/finance/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/formats",
+      "routeCode": "ws.settings.formats",
+      "file": "apps/workspace/src/app/(app)/settings/formats/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/integrations",
+      "routeCode": "ws.settings.integrations",
+      "file": "apps/workspace/src/app/(app)/settings/integrations/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/integrations/api-clients",
+      "routeCode": "ws.settings.integrations.api_clients",
+      "file": "apps/workspace/src/app/(app)/settings/integrations/api-clients/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/integrations/connections",
+      "routeCode": "ws.settings.integrations.connections",
+      "file": "apps/workspace/src/app/(app)/settings/integrations/connections/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/integrations/connections/:id",
+      "routeCode": "ws.settings.integrations.connections.id",
+      "file": "apps/workspace/src/app/(app)/settings/integrations/connections/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/integrations/webhooks",
+      "routeCode": "ws.settings.integrations.webhooks",
+      "file": "apps/workspace/src/app/(app)/settings/integrations/webhooks/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/integrations/webhooks/:id",
+      "routeCode": "ws.settings.integrations.webhooks.id",
+      "file": "apps/workspace/src/app/(app)/settings/integrations/webhooks/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/inventory",
+      "routeCode": "ws.settings.inventory",
+      "file": "apps/workspace/src/app/(app)/settings/inventory/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/inventory/categories",
+      "routeCode": "ws.settings.inventory.categories",
+      "file": "apps/workspace/src/app/(app)/settings/inventory/categories/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/inventory/rules",
+      "routeCode": "ws.settings.inventory.rules",
+      "file": "apps/workspace/src/app/(app)/settings/inventory/rules/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/line-items",
+      "routeCode": "ws.settings.line_items",
+      "file": "apps/workspace/src/app/(app)/settings/line-items/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/numbering",
+      "routeCode": "ws.settings.numbering",
+      "file": "apps/workspace/src/app/(app)/settings/numbering/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/organisation",
+      "routeCode": "ws.settings.organisation",
+      "file": "apps/workspace/src/app/(app)/settings/organisation/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/outbound-messages",
+      "routeCode": "ws.settings.outbound_messages",
+      "file": "apps/workspace/src/app/(app)/settings/outbound-messages/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people",
+      "routeCode": "ws.settings.people",
+      "file": "apps/workspace/src/app/(app)/settings/people/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/attendance",
+      "routeCode": "ws.settings.people.attendance",
+      "file": "apps/workspace/src/app/(app)/settings/people/attendance/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/calendar",
+      "routeCode": "ws.settings.people.calendar",
+      "file": "apps/workspace/src/app/(app)/settings/people/calendar/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/expenses",
+      "routeCode": "ws.settings.people.expenses",
+      "file": "apps/workspace/src/app/(app)/settings/people/expenses/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/go-live",
+      "routeCode": "ws.settings.people.go_live",
+      "file": "apps/workspace/src/app/(app)/settings/people/go-live/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/leave-types",
+      "routeCode": "ws.settings.people.leave_types",
+      "file": "apps/workspace/src/app/(app)/settings/people/leave-types/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/leave-types/:id",
+      "routeCode": "ws.settings.people.leave_types.id",
+      "file": "apps/workspace/src/app/(app)/settings/people/leave-types/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/performance-templates",
+      "routeCode": "ws.settings.people.performance_templates",
+      "file": "apps/workspace/src/app/(app)/settings/people/performance-templates/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/performance-templates/:id",
+      "routeCode": "ws.settings.people.performance_templates.id",
+      "file": "apps/workspace/src/app/(app)/settings/people/performance-templates/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/positions",
+      "routeCode": "ws.settings.people.positions",
+      "file": "apps/workspace/src/app/(app)/settings/people/positions/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/retention",
+      "routeCode": "ws.settings.people.retention",
+      "file": "apps/workspace/src/app/(app)/settings/people/retention/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/people/shifts",
+      "routeCode": "ws.settings.people.shifts",
+      "file": "apps/workspace/src/app/(app)/settings/people/shifts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/posting-rules",
+      "routeCode": "ws.settings.posting_rules",
+      "file": "apps/workspace/src/app/(app)/settings/posting-rules/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/purchasing",
+      "routeCode": "ws.settings.purchasing",
+      "file": "apps/workspace/src/app/(app)/settings/purchasing/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/report-layouts",
+      "routeCode": "ws.settings.report_layouts",
+      "file": "apps/workspace/src/app/(app)/settings/report-layouts/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/sales",
+      "routeCode": "ws.settings.sales",
+      "file": "apps/workspace/src/app/(app)/settings/sales/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/sales-and-purchasing",
+      "routeCode": "ws.settings.sales_and_purchasing",
+      "file": "apps/workspace/src/app/(app)/settings/sales-and-purchasing/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/stock-valuation",
+      "routeCode": "ws.settings.stock_valuation",
+      "file": "apps/workspace/src/app/(app)/settings/stock-valuation/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/tax",
+      "routeCode": "ws.settings.tax",
+      "file": "apps/workspace/src/app/(app)/settings/tax/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/telemetry",
+      "routeCode": "ws.settings.telemetry",
+      "file": "apps/workspace/src/app/(app)/settings/telemetry/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "privacy_preference",
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/terms",
+      "routeCode": "ws.settings.terms",
+      "file": "apps/workspace/src/app/(app)/settings/terms/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/users",
+      "routeCode": "ws.settings.users",
+      "file": "apps/workspace/src/app/(app)/settings/users/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/users/flagged",
+      "routeCode": "ws.settings.users.flagged",
+      "file": "apps/workspace/src/app/(app)/settings/users/flagged/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/users/new",
+      "routeCode": "ws.settings.users.new",
+      "file": "apps/workspace/src/app/(app)/settings/users/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/workflows",
+      "routeCode": "ws.settings.workflows",
+      "file": "apps/workspace/src/app/(app)/settings/workflows/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 5
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/staff-only",
+      "routeCode": "ws.staff_only",
+      "file": "apps/workspace/src/app/staff-only/page.tsx",
+      "tier": "excluded",
+      "semanticOwner": "none",
+      "expectedEdges": [],
+      "exclusionReason": "access_gate",
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/tax/tds",
+      "routeCode": "ws.tax.tds",
+      "file": "apps/workspace/src/app/(app)/tax/tds/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": true,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 2
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/tax/vat",
+      "routeCode": "ws.tax.vat",
+      "file": "apps/workspace/src/app/(app)/tax/vat/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 1
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/tax/vat/:periodId",
+      "routeCode": "ws.tax.vat.id",
+      "file": "apps/workspace/src/app/(app)/tax/vat/[periodId]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/timesheets",
+      "routeCode": "ws.timesheets",
+      "file": "apps/workspace/src/app/(app)/timesheets/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/vendors",
+      "routeCode": "ws.vendors",
+      "file": "apps/workspace/src/app/(app)/vendors/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 4
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/vendors/:id",
+      "routeCode": "ws.vendors.id",
+      "file": "apps/workspace/src/app/(app)/vendors/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 6
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/vendors/:id/edit",
+      "routeCode": "ws.vendors.id.edit",
+      "file": "apps/workspace/src/app/(app)/vendors/[id]/edit/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/vendors/new",
+      "routeCode": "ws.vendors.new",
+      "file": "apps/workspace/src/app/(app)/vendors/new/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/vendors/verification",
+      "routeCode": "ws.vendors.verification",
+      "file": "apps/workspace/src/app/(app)/vendors/verification/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/verification",
+      "routeCode": "ws.verification",
+      "file": "apps/workspace/src/app/(app)/verification/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": false,
+      "hasDownload": false,
+      "hasServerAction": false,
+      "interactiveCount": 0
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/verification/:id",
+      "routeCode": "ws.verification.id",
+      "file": "apps/workspace/src/app/(app)/verification/[id]/page.tsx",
+      "tier": "baseline",
+      "semanticOwner": "generic",
+      "expectedEdges": [
+        "page:commit"
+      ],
+      "exclusionReason": null,
+      "testId": null,
+      "hasForm": false,
+      "hasUpload": true,
+      "hasDownload": true,
+      "hasServerAction": false,
+      "interactiveCount": 3
+    }
+  ],
+  "boundaries": [
+    {
+      "surface": "portal",
+      "routePattern": "/",
+      "file": "apps/portal/src/app/(portal)/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/vendor",
+      "file": "apps/portal/src/app/(vendor)/vendor/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "portal",
+      "routePattern": "/",
+      "file": "apps/portal/src/app/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices/:id",
+      "file": "apps/workspace/src/app/(app)/invoices/[id]/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices",
+      "file": "apps/workspace/src/app/(app)/invoices/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/invoices/new",
+      "file": "apps/workspace/src/app/(app)/invoices/new/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/payments/new",
+      "file": "apps/workspace/src/app/(app)/payments/new/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations/:id/edit",
+      "file": "apps/workspace/src/app/(app)/quotations/[id]/edit/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/quotations/new",
+      "file": "apps/workspace/src/app/(app)/quotations/new/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/receivables/aging",
+      "file": "apps/workspace/src/app/(app)/receivables/aging/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/receivables/customers/:id",
+      "file": "apps/workspace/src/app/(app)/receivables/customers/[id]/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/sales-orders/:id",
+      "file": "apps/workspace/src/app/(app)/sales-orders/[id]/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/sales-orders",
+      "file": "apps/workspace/src/app/(app)/sales-orders/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/settings/diagnostics",
+      "file": "apps/workspace/src/app/(app)/settings/diagnostics/error.tsx",
+      "kind": "error.tsx"
+    },
+    {
+      "surface": "workspace",
+      "routePattern": "/",
+      "file": "apps/workspace/src/app/error.tsx",
+      "kind": "error.tsx"
+    }
+  ]
+}

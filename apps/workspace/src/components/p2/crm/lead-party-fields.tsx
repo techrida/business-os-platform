@@ -14,13 +14,19 @@ import {
   type CountryCode,
   type LeadStage,
 } from '@bos/contracts';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type CompanySearcher, useCompanySearch } from '@/app/(app)/leads/_lib/use-company-search';
 import type { ContactLoader, LeadContactOption } from '@/app/(app)/leads/_lib/customer-contacts';
 import { Combobox } from '@/components/ui/combobox';
 import type { ComboboxOption } from '@/components/ui/combobox-model';
 import { Input, type FieldControlProps } from '@/components/ui/field';
+import {
+  activityCreateAction,
+  activityPairedAction,
+  activityRecord,
+  isActivityActive,
+} from '@/lib/activity-bridge';
 
 const CUSTOMER_PREFIX = 'c:';
 const LEAD_PREFIX = 'l:';
@@ -66,6 +72,26 @@ export function CompanyField({
   onOpenLead?: ((leadId: string) => void) | undefined;
 }) {
   const matches = useCompanySearch(text, search, delayMs);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const companyControl = 'ws.leads.new.company';
+  const emitSelection = (
+    stage: 'choose' | 'clear' | 'results',
+    choice: string,
+    extra?: Record<string, string | number | boolean | null>,
+  ) => {
+    if (!isActivityActive()) return;
+    const active = typeof document === 'undefined' ? null : document.activeElement;
+    const paired = activityPairedAction(active, inputRef.current) ?? activityCreateAction();
+    activityRecord('selection', stage, {
+      ...(paired ? { action: paired } : {}),
+      control: companyControl,
+      detail: { choice, ...(extra ?? {}) },
+    });
+  };
+  useEffect(() => {
+    if (matches.length > 0) emitSelection('results', 'duplicate_hint', { count: matches.length });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matches]);
   const [open, setOpen] = useState(false);
   const options = useMemo<ComboboxOption[]>(() => {
     // Customers first, then leads; the API's own order (strongest match first) holds inside each group.
@@ -113,20 +139,28 @@ export function CompanyField({
         ungroupedLabel=""
         options={options}
         inputValue={text}
+        inputRef={inputRef}
+        activity={companyControl}
+        emitActivity={false}
         onInputChange={(next) => {
+          if (linkedCustomerId !== null) {
+            emitSelection('clear', 'type_unlinked', { cleared: true });
+            onUnlink();
+          }
           onTextChange(next);
-          if (linkedCustomerId !== null) onUnlink();
         }}
         value={linkedCustomerId === null ? '' : `${CUSTOMER_PREFIX}${linkedCustomerId}`}
         onChange={(id) => {
           if (id === '') {
             if (linkedCustomerId !== null) onUnlink();
           } else if (id.startsWith(LEAD_PREFIX)) {
+            emitSelection('choose', 'open_existing_lead');
             onOpenLead?.(id.slice(LEAD_PREFIX.length));
           } else if (id.startsWith(CUSTOMER_PREFIX)) {
             const customerId = id.slice(CUSTOMER_PREFIX.length);
             const found = matches.find((m) => m.kind === 'customer' && m.id === customerId);
             if (found !== undefined) {
+              emitSelection('choose', 'select_customer');
               const country = CountryCodeSchema.safeParse(found.country);
               onPick({
                 id: found.id,
@@ -142,7 +176,8 @@ export function CompanyField({
           always: true,
           label: (text) => (matches.length > 0 ? CONTINUE_NEW_LEAD : createLabel(text)),
           // Continuing keeps the typed company text, the other inputs and a chosen customer link.
-          onAdd: () => undefined,
+          onAdd: () =>
+            emitSelection('choose', matches.length > 0 ? 'continue_new' : 'create_new'),
         }}
         emptyText="Type at least 3 letters to search customers and leads."
         noMatchText="No matching customer or lead."
@@ -241,6 +276,7 @@ export function ContactField({
         groupThreshold={Number.POSITIVE_INFINITY}
         options={options}
         inputValue={text}
+        activity="ws.leads.new.contact"
         onInputChange={(next) => {
           onTextChange(next);
           if (linkedContactId !== null) onUnlink();

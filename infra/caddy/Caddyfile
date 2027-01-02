@@ -35,6 +35,11 @@
 # Keep keepalive below the upstream's idle timeout if that is ever raised.
 (node_upstream) {
 	header_up X-Forwarded-For {client_ip}
+	# Private correlation/activity headers are trusted only inside the stack. Start fresh traces at the edge.
+	header_up -Traceparent
+	header_up -Tracestate
+	header_up -Baggage
+	header_up -X-Bos-Activity-Service
 	lb_retries 1
 	lb_try_duration 3s
 	transport http {
@@ -49,6 +54,10 @@
 # The rate limit for these paths is the rate_limit zone in each site (120 a minute per address by default).
 (node_upstream_anonymous) {
 	header_up X-Forwarded-For {client_ip}
+	header_up -Traceparent
+	header_up -Tracestate
+	header_up -Baggage
+	header_up -X-Bos-Activity-Service
 	lb_retries 1
 	lb_try_duration 3s
 	transport http {
@@ -164,6 +173,16 @@
 {$APP_HOST:app.localhost} {
 	import site_tls
 
+	# Edge correlation id on every response, including Caddy 429/502 error responses.
+	header X-Request-Id {http.request.uuid}
+	# Dynamic Server Action POSTs carry only the opaque edge request id in Server-Timing. The
+	# Next-Action header is matched for presence only; its value is never read or reflected.
+	@next_action {
+		method POST
+		header Next-Action *
+	}
+	header @next_action Server-Timing "req;desc=\"{http.request.uuid}\""
+
 	# Anonymous logo requests per client address (U3-07).
 	rate_limit {
 		zone app_logo {
@@ -202,6 +221,14 @@
 {$PORTAL_HOST:portal.localhost} {
 	import site_tls
 
+	# Edge correlation id on every response, including Caddy 429/502 error responses.
+	header X-Request-Id {http.request.uuid}
+	@next_action {
+		method POST
+		header Next-Action *
+	}
+	header @next_action Server-Timing "req;desc=\"{http.request.uuid}\""
+
 	# Anonymous logo requests per client address (U3-07).
 	rate_limit {
 		zone portal_logo {
@@ -236,6 +263,9 @@
 {$API_HOST:api.localhost} {
 	import site_tls
 
+	# Edge correlation id on every response, including Caddy 429/502 error responses.
+	header X-Request-Id {http.request.uuid}
+
 	# Webhooks (Postal) and anonymous logo requests per client address (U3-07). ZITADEL calls the API directly,
 	# not through Caddy.
 	rate_limit {
@@ -263,6 +293,13 @@
 
 	@metrics path /metrics /metrics/*
 	handle @metrics {
+		respond 404
+	}
+
+	# Diagnostics admin APIs and the private activity ingest listener are internal-only; the BFFs
+	# call API_INTERNAL_URL directly and never route these through the public API host.
+	@diag_internal path /v1/diagnostics /v1/diagnostics/* /internal/activity /internal/activity/*
+	handle @diag_internal {
 		respond 404
 	}
 

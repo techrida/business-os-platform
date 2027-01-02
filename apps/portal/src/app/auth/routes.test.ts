@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('server-only', () => ({}));
+
 // The libs are mocked: these tests cover what the route handlers decide (what they pass on,
 // where they redirect, what they log), not OIDC or Valkey, which U5a tests on their side.
 const m = vi.hoisted(() => ({
@@ -10,6 +12,7 @@ const m = vi.hoisted(() => ({
   settleLogin: vi.fn(),
   endSessionUrl: vi.fn(),
   getMe: vi.fn(),
+  readLoginDiagBinding: vi.fn(),
   recordSignIn: vi.fn(),
   sessionRef: vi.fn(),
   createSession: vi.fn(),
@@ -86,6 +89,7 @@ vi.mock('@/lib/oidc', () => ({
 vi.mock('next/headers', () => ({ cookies: m.cookies }));
 vi.mock('@/lib/api', () => ({ ApiError, getMe: m.getMe }));
 vi.mock('@/lib/api-sessions', () => ({ recordSignIn: m.recordSignIn }));
+vi.mock('@/lib/diag-binding', () => ({ readLoginDiagBinding: m.readLoginDiagBinding }));
 vi.mock('@/lib/session', () => ({
   // Pinned to the literal, like LOGIN_COOKIE: logout reads this cookie itself.
   SESSION_COOKIE: '__Host-bos_portal_session',
@@ -144,6 +148,7 @@ beforeEach(() => {
   m.foreignIssuer.mockResolvedValue(false);
   m.settleLogin.mockResolvedValue(undefined);
   m.getSession.mockResolvedValue(null);
+  m.readLoginDiagBinding.mockResolvedValue(undefined);
   // Same contract as the real one: a same-origin relative path survives, anything else is '/'.
   m.safeReturnTo.mockImplementation((raw: string | null | undefined) =>
     raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/',
@@ -414,6 +419,30 @@ describe('GET /auth/callback', () => {
     expect(m.setSessionCookie).toHaveBeenCalledWith('sid-1');
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('https://portal.localhost/orders');
+  });
+
+  it('stores the validated login diagnostics binding when diag mode is enabled', async () => {
+    m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/orders' });
+    m.getMe.mockResolvedValue(CUSTOMER_ME);
+    const binding = {
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      organizationId: 'org-1',
+      userId: '33333333-3333-4333-8333-333333333333',
+      optIn: true,
+      expiresAtMs: 1_900_000_000_000,
+    };
+    m.readLoginDiagBinding.mockResolvedValue(binding);
+    m.createSession.mockResolvedValue('sid-1');
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    await call('?code=c&state=s');
+
+    expect(m.readLoginDiagBinding).toHaveBeenCalledWith(
+      ACCESS,
+      { sub: 'user-1', orgKind: 'customer', partyId: PARTY_ID },
+      CUSTOMER_ME,
+    );
+    expect(m.createSession.mock.calls[0]?.[0]).toMatchObject({ diagBinding: binding });
   });
 
   it('records the new session and keeps the browser sign-in details in the log', async () => {

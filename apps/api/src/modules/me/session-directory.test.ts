@@ -75,4 +75,51 @@ describe('ValkeySessionDirectory', () => {
     expect(revokeTtl).toBeGreaterThanOrEqual(1);
     expect(revokeTtl).toBeLessThanOrEqual(900);
   });
+
+  it('writes the API-only consent key and the tenant-scoped override with atomic revision/compare scripts', async () => {
+    const calls: Array<{ script: string; keys: string[]; args: string[] }> = [];
+    let evalResult: number = 1;
+    const evalMock = async (script: string, numKeys: number, ...rest: string[]) => {
+      calls.push({ script, keys: rest.slice(0, numKeys), args: rest.slice(numKeys) });
+      return evalResult;
+    };
+    const redis = {
+      eval: evalMock,
+      disconnect(): void {},
+    };
+    directory = new ValkeySessionDirectory({ VALKEY_URL: 'redis://127.0.0.1:1' } as CoreConfig);
+    directory.onApplicationShutdown();
+    Object.defineProperty(directory, 'redis', { configurable: true, value: redis });
+
+    const tenant = '11111111-1111-4111-8111-111111111111';
+    const user = '33333333-3333-4333-8333-333333333333';
+    expect(
+      await directory.setDiagnosticPreference({
+        tenantId: tenant,
+        userId: user,
+        optIn: false,
+        revision: '1767350000000000',
+      }),
+    ).toBe(true);
+    expect(calls[0]?.keys).toEqual([
+      `bos:diag:policy:optin:${tenant}:${user}`,
+      `t:${tenant}:diag:consent:${user}`,
+      `bos:diag:policy:optin:${tenant}:${user}:revision`,
+    ]);
+    expect(calls[0]?.args.slice(0, 2)).toEqual(['0', '1767350000000000']);
+    expect(calls[0]?.script).toContain('incoming <= current');
+    expect(calls[0]?.script).toContain("redis.call('DEL', KEYS[2])");
+
+    calls.length = 0;
+    evalResult = 0;
+    expect(
+      await directory.refreshDiagnosticConsent({ tenantId: tenant, userId: user, optIn: true }),
+    ).toBe(false);
+    expect(calls[0]?.keys).toEqual([
+      `bos:diag:policy:optin:${tenant}:${user}`,
+      `t:${tenant}:diag:consent:${user}`,
+    ]);
+    expect(calls[0]?.script).not.toContain("redis.call('SET', KEYS[1]");
+    expect(calls[0]?.script).not.toContain('revision');
+  });
 });

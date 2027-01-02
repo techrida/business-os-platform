@@ -59,6 +59,17 @@ class FakeSessionDirectory extends SessionDirectory {
   readonly sessions = new Map<string, IndexedSession[]>();
   readonly seconds = new Map<string, number>();
   readonly revoked: Array<{ ref: string; seconds: number }> = [];
+  readonly diagnosticPreferences: Array<{
+    tenantId: string;
+    userId: string;
+    optIn: boolean;
+    revision: string;
+  }> = [];
+  readonly diagnosticConsents: Array<{
+    tenantId: string;
+    userId: string;
+    optIn: boolean;
+  }> = [];
   failNext = false;
 
   liveSessions(zitadelUserId: string): Promise<IndexedSession[]> {
@@ -79,6 +90,27 @@ class FakeSessionDirectory extends SessionDirectory {
       (this.sessions.get(zitadelUserId) ?? []).filter((item) => item.ref !== session.ref),
     );
     return Promise.resolve();
+  }
+
+  setDiagnosticPreference(input: {
+    tenantId: string;
+    userId: string;
+    optIn: boolean;
+    revision: string;
+  }): Promise<boolean> {
+    this.failIfRequested();
+    this.diagnosticPreferences.push(input);
+    return Promise.resolve(true);
+  }
+
+  refreshDiagnosticConsent(input: {
+    tenantId: string;
+    userId: string;
+    optIn: boolean;
+  }): Promise<boolean> {
+    this.failIfRequested();
+    this.diagnosticConsents.push(input);
+    return Promise.resolve(true);
   }
 
   private failIfRequested(): void {

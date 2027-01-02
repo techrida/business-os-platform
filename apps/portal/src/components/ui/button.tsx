@@ -22,9 +22,11 @@ export function Button({
   size,
   className,
   type = 'button',
+  activity,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & Look & { ref?: Ref<HTMLButtonElement> }) {
-  return <button type={type} className={classes({ variant, size }, className)} {...rest} />;
+}: ButtonHTMLAttributes<HTMLButtonElement> & Look & { ref?: Ref<HTMLButtonElement>; activity?: string | undefined }) {
+  const dataActivity = activity ? { 'data-activity': activity } : {};
+  return <button type={type} className={classes({ variant, size }, className)} {...rest} {...dataActivity} />;
 }
 
 type LinkRest = Omit<ComponentProps<typeof Link>, 'href' | 'className' | 'prefetch'>;
@@ -42,13 +44,17 @@ export function LinkButton({
   className,
   native,
   href,
+  activity,
   ...rest
 }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> &
-  Look & { href: string; native?: boolean }) {
+  Look & { href: string; native?: boolean; activity?: string | undefined }) {
   const cls = classes({ variant, size }, className);
+  const dataActivity = activity ? { 'data-activity': activity } : {};
   if (linkKind({ href, download: rest.download, target: rest.target, native }) === 'router') {
     // Anchor props are a subset of Link's; exactOptionalPropertyTypes only objects to the `undefined`s.
-    return <Link href={href} prefetch={false} className={cls} {...(rest as LinkRest)} />;
+    return (
+      <Link href={href} prefetch={false} className={cls} {...(rest as LinkRest)} {...dataActivity} />
+    );
   }
-  return <a href={href} className={cls} {...rest} />;
+  return <a href={href} className={cls} {...rest} {...dataActivity} />;
 }

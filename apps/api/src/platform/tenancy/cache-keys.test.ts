@@ -14,6 +14,29 @@ const ROOT = resolve(fileURLToPath(new URL('../../../../../', import.meta.url)))
 
 /** Every file that talks to Valkey, from the repository root, and the key prefixes it writes or reads. */
 const KEY_FILES: Record<string, readonly string[]> = {
+  'apps/api/src/modules/telemetry/activity-facts.service.ts': ['t:<tenantId>:diag:consent:'],
+  'apps/api/src/modules/telemetry/activity.service.ts': [
+    't:<tenantId>:diag:consent:',
+    'bos:diag:nonce:',
+  ],
+  'apps/api/src/modules/telemetry/activity-policy.service.ts': [
+    'bos:diag:policy:',
+    'bos:diag:policy:disabled',
+  ],
+  'apps/workspace/src/instrumentation.ts': ['bos:diag:policy:', 'bos:diag:policy:disabled'],
+  'apps/portal/src/instrumentation.ts': ['bos:diag:policy:', 'bos:diag:policy:disabled'],
+  'packages/bff-core/src/activity-policy.ts': [
+    'bos:diag:policy:',
+    'bos:diag:policy:disabled',
+    'bos:diag:policy:optin:',
+  ],
+  'packages/bff-core/src/activity-lease.ts': ['bos:diag:policy:', 'bos:diag:policy:disabled'],
+  'packages/bff-core/src/activity-forward.ts': [
+    'bos:diag:policy:',
+    'bos:diag:policy:disabled',
+    'ws:diag:rl:',
+    'pt:diag:rl:',
+  ],
   'apps/api/src/platform/notify/postal-replay.guard.ts': ['postal-hook:'],
   'apps/api/src/platform/alerts/alerts.store.ts': [
     't:<tenantId>:alert:',
@@ -31,6 +54,8 @@ const KEY_FILES: Record<string, readonly string[]> = {
   'apps/api/src/platform/health/health.service.ts': ['bos:valkey-instance', 'bull:'],
   'apps/api/src/platform/users/sign-out-marks.ts': ['bos:sign-out:'],
   'apps/api/src/modules/me/session-directory.ts': [
+    't:<tenantId>:diag:consent:',
+    'bos:diag:policy:optin:',
     'ws:sess:',
     'pt:sess:',
     'bos:sessions:',
@@ -50,6 +75,7 @@ const KEY_FILES: Record<string, readonly string[]> = {
     'ws:oidc:used:',
   ],
   'packages/bff-core/src/session-store.ts': [
+    'bos:diag:policy:optin:',
     'pt:sess:',
     'ws:sess:',
     'bos:sign-out:',

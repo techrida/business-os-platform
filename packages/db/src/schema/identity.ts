@@ -145,6 +145,8 @@ export const users = appSchema.table(
      * the Users list and its counts leave it out. NULL for a person.
      */
     hiddenReason: text('hidden_reason', { enum: USER_HIDDEN_REASONS }),
+    /** Per-user telemetry opt-in (default true for production accounts; toggleable in Settings). */
+    telemetryOptIn: boolean('telemetry_opt_in').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

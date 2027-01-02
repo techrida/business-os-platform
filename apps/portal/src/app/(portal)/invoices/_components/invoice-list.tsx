@@ -42,7 +42,11 @@ export function InvoiceList({
           {items.map((inv) => (
             <tr key={inv.id}>
               <th scope="row">
-                <a className={styles.rowLink} href={`/invoices/${inv.id}`}>
+                <a
+                  className={styles.rowLink}
+                  href={`/invoices/${inv.id}`}
+                  data-activity="pt.invoices.open"
+                >
                   {inv.number}
                 </a>
                 {inv.underReview === true ? (

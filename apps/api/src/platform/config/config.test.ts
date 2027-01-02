@@ -985,3 +985,22 @@ describe('DOCUMENTS_SCAN_MODE (whether uploads are virus-scanned)', () => {
     }
   });
 });
+
+describe('diagnostics environment limits', () => {
+  const enabled = {
+    DIAG_ACTIVITY_MODE: 'synthetic',
+    DIAG_ENV: 'synthetic',
+    DIAG_SYNTHETIC_ENABLED: 'true',
+  };
+  it('defaults off and rejects synthetic capture in a production process', () => {
+    expect(loadAppConfig(prod).DIAG_ACTIVITY_MODE).toBe('off');
+    expect(() => loadAppConfig({ ...prod, ...enabled })).toThrow(/DIAG_ACTIVITY_MODE/);
+    expect(() => loadAppConfig({ ...base, ...enabled, DIAG_ENV: 'demo' })).toThrow(
+      /DIAG_ACTIVITY_MODE/,
+    );
+    expect(() => loadAppConfig({ ...base, ...enabled, DIAG_SYNTHETIC_ENABLED: 'false' })).toThrow(
+      /DIAG_ACTIVITY_MODE/,
+    );
+    expect(loadAppConfig({ ...base, ...enabled }).DIAG_ACTIVITY_MODE).toBe('synthetic');
+  });
+});
