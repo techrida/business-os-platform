@@ -32,6 +32,9 @@ Thirteen built-in roles are seeded by default and can be adjusted in **Settings 
 
 ### Leads and opportunities
 
+- Start a separate lead for each project from **New Lead** on the customer profile. The **Leads** and **Opportunities** panels list linked records within your access scope, with independent pagination.
+- Filter the leads list, lead summary and opportunities list by `customerId` before pagination. The `bos_list_leads` tool accepts the same customer filter.
+
 - Track leads across six stages: `new`, `contacted`, `qualified`, `converted`, `lost`, and `on_hold`.
 - Detect potential duplicates before conversion.
 - Support cross-team lead intake: Finance, Accountant, and PMO users can open leads for a Sales owner while retaining read access to leads they created. Marketing hands qualified leads over to Sales according to configured handover rules.
