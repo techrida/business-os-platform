@@ -278,6 +278,24 @@ describe('customer detail related leads and opportunities', () => {
     expect(html).toContain(`href="/customers/${ID}?leadsPage=2&amp;opportunitiesPage=3"`);
   });
 
+  it('preserves both pages when retrying a failed leads panel', async () => {
+    lists.listLeadsPage.mockRejectedValue(new ApiError(500, 'internal error'));
+    lists.listOpportunitiesPage.mockResolvedValue({ items: [opportunity()], total: 11 });
+    const html = await renderHtml({ leadsPage: '2', opportunitiesPage: '3' });
+    expect(html).toContain('Warehouse fit-out');
+    expect(html).toMatch(
+      new RegExp(`href="/customers/${ID}\\?leadsPage=2&amp;opportunitiesPage=3"[^>]*>Try again`),
+    );
+  });
+
+  it('uses the latest total for the range after a last-page refetch', async () => {
+    lists.listLeadsPage.mockResolvedValueOnce({ items: [], total: 6 }).mockResolvedValueOnce({
+      items: [lead(), lead({ id: '55555555-5555-4555-8555-555555555555' })],
+      total: 7,
+    });
+    expect(await renderText({ leadsPage: '9' })).toContain('Showing 6–7 of 7 leads');
+  });
+
   it('clamps a page past the end and refetches the last page, and shows empty states at zero', async () => {
     lists.listLeadsPage.mockImplementation((_session: unknown, query: { offset?: number }) =>
       Promise.resolve(

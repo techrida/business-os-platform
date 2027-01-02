@@ -252,3 +252,18 @@
     height: 64px;
   }
 }
+
+.relatedRow {
+  position: relative;
+}
+
+.relatedLink {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.relatedLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}

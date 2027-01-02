@@ -13,6 +13,8 @@ import { failureOf } from '@/lib/api-kernel';
 import { hrefWith, type RawParams } from '@/lib/list-params';
 import type { Session } from '@/lib/session';
 
+import styles from './customer.module.css';
+
 /** How many related rows the customer page shows per list page. */
 export const RELATED_PAGE_SIZE = 5;
 const PAGE_LINKS = 5;
@@ -41,6 +43,7 @@ async function loadRelated<T>(
   if (response.items.length === 0 && response.total > 0) {
     // A page past the end shows the last page instead of an empty list.
     response = await fetchPage(pageInfo.limit, pageInfo.offset);
+    pageInfo = pageWindow(pageInfo.page, RELATED_PAGE_SIZE, response.total);
   }
   return { items: response.items, total: response.total, pageInfo };
 }
@@ -146,7 +149,7 @@ export function RelatedLeadsPanel({
         <RelatedProblem
           what="leads"
           reason={result.reason as unknown}
-          retry={here}
+          retry={hrefWith(here, params, {})}
           forbiddenText="Ask an administrator if you need access to leads."
         />
       ) : result.value.total === 0 ? (
@@ -164,10 +167,14 @@ export function RelatedLeadsPanel({
             </thead>
             <tbody>
               {result.value.items.map((lead) => (
-                <tr key={lead.id}>
+                <tr className={styles.relatedRow} key={lead.id}>
                   <Td>
                     <CellTitle
-                      title={<Link href={`/leads/${lead.id}`}>{lead.title}</Link>}
+                      title={
+                        <Link className={styles.relatedLink} href={`/leads/${lead.id}`}>
+                          {lead.title}
+                        </Link>
+                      }
                       meta={lead.number}
                     />
                   </Td>
@@ -207,7 +214,7 @@ export function RelatedOpportunitiesPanel({
         <RelatedProblem
           what="opportunities"
           reason={result.reason as unknown}
-          retry={here}
+          retry={hrefWith(here, params, {})}
           forbiddenText="Ask an administrator if you need access to opportunities."
         />
       ) : result.value.total === 0 ? (
@@ -225,11 +232,16 @@ export function RelatedOpportunitiesPanel({
             </thead>
             <tbody>
               {result.value.items.map((opportunity) => (
-                <tr key={opportunity.id}>
+                <tr className={styles.relatedRow} key={opportunity.id}>
                   <Td>
                     <CellTitle
                       title={
-                        <Link href={`/opportunities/${opportunity.id}`}>{opportunity.name}</Link>
+                        <Link
+                          className={styles.relatedLink}
+                          href={`/opportunities/${opportunity.id}`}
+                        >
+                          {opportunity.name}
+                        </Link>
                       }
                       meta={opportunity.number}
                     />

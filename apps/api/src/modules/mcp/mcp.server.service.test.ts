@@ -240,6 +240,18 @@ describe('curated tools and the local API bridge', () => {
     }
   });
 
+  it('rejects invalid customer filters without running an unfiltered lead search', async () => {
+    const { service, fn } = fakeFetch();
+    for (const customerId of [null, '', 'bad', ['4a5b6c7d-8e9f-4a1b-9c2d-3e4f5a6b7c8d']]) {
+      const response = await service.handlePost(
+        callTool('bos_list_leads', { customerId }),
+        CONTEXT,
+      );
+      expect(resultOf(response).error).toMatchObject({ code: -32602 });
+    }
+    expect(fn).not.toHaveBeenCalled();
+  });
+
   it('rejects a search query shorter than 2 characters without calling the API', async () => {
     const { service, fn } = fakeFetch();
     const response = await service.handlePost(callTool('bos_search', { q: 'a' }), CONTEXT);
