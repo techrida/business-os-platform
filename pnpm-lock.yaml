@@ -507,6 +507,12 @@ importers:
 
   apps/portal:
     dependencies:
+      '@bos/activity-browser':
+        specifier: workspace:*
+        version: link:../../packages/activity-browser
+      '@bos/activity-server':
+        specifier: workspace:*
+        version: link:../../packages/activity-server
       '@bos/bff-core':
         specifier: workspace:*
         version: link:../../packages/bff-core
@@ -613,6 +619,12 @@ importers:
       '@atlaskit/pragmatic-drag-and-drop-hitbox':
         specifier: 'catalog:'
         version: 3.0.0
+      '@bos/activity-browser':
+        specifier: workspace:*
+        version: link:../../packages/activity-browser
+      '@bos/activity-server':
+        specifier: workspace:*
+        version: link:../../packages/activity-server
       '@bos/bff-core':
         specifier: workspace:*
         version: link:../../packages/bff-core
