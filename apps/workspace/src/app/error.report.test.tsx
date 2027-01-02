@@ -3,12 +3,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mountForm } from '@/test/form-interactions';
 import { SessionUnavailableError } from '@/lib/session-unavailable';
+import { captureLeadForm, markStaleRecovery, setRecoveryAccount } from '@/lib/form-recovery';
 
 import RootError from './error';
+
+const leadForm = () => {
+  const form = new FormData();
+  form.set('title', 'Dispatch automation');
+  form.set('companyName', 'Binford Ltd.');
+  return form;
+};
 
 describe('root error reporting', () => {
   afterEach(() => {
     Reflect.deleteProperty(navigator, 'sendBeacon');
+    setRecoveryAccount(null);
   });
 
   it('shows a reference and reports it with the digest and the path, never the message', async () => {
@@ -63,6 +72,42 @@ describe('root error reporting', () => {
       expect(beacon).not.toHaveBeenCalled();
       expect(container.textContent).toContain('Session check temporarily unavailable');
       expect(container.textContent).not.toContain('Reference:');
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('a stale deployment error shows the recovery prompt with entries kept in memory, and sends no report', async () => {
+    const beacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
+    Object.defineProperty(navigator, 'sendBeacon', {
+      value: beacon,
+      configurable: true,
+    });
+    window.history.replaceState(null, '', '/leads/new');
+    setRecoveryAccount('user-a');
+    captureLeadForm('user-a', '/leads/new', leadForm());
+    markStaleRecovery();
+    const { UnrecognizedActionError } =
+      await import('next/dist/client/components/unrecognized-action-error');
+
+    const { container, unmount } = await mountForm(
+      <RootError
+        error={
+          new UnrecognizedActionError(
+            'Server Action "abc" was not found on the server. \nRead more: https://nextjs.org/docs/messages/failed-to-find-server-action',
+          )
+        }
+        retry={vi.fn()}
+      />,
+    );
+    try {
+      expect(beacon).not.toHaveBeenCalled();
+      expect(container.textContent).toContain('This tab is out of date');
+      expect(container.textContent).toContain('Open fresh copy');
+      expect(container.textContent).toContain('Reload this tab');
+      expect(container.textContent).toContain('Unsaved entries from this tab');
+      expect(container.textContent).not.toContain('Reference:');
+      expect(container.textContent).not.toContain('Server Action');
     } finally {
       await unmount();
     }

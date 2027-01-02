@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 
 import { accountLabel } from '@/components/shell/account-label';
+import { FormRecovery } from '@/components/shell/form-recovery';
 import { Header } from '@/components/shell/header';
 import { ShellCountsProvider } from '@/components/shell/shell-counts';
 import { ShellFrame, ShellMain } from '@/components/shell/shell-state';
@@ -60,7 +61,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         />
         <ShellMain>
           <Header />
-          <NumberSystemProvider value={numberSystems}>{children}</NumberSystemProvider>
+          <NumberSystemProvider value={numberSystems}>
+            <FormRecovery account={me?.id ?? session.sub}>{children}</FormRecovery>
+          </NumberSystemProvider>
         </ShellMain>
         <Suspense fallback={null}>
           <TutorialSidebar app="workspace" />
